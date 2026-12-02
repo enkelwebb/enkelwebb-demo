@@ -4,3 +4,5 @@
 *.md
 .assetsignore
 wrangler.*
+# Internt verktyg: öppna filen lokalt i stället
+lankgenerator.html

@@ -41,7 +41,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 | `mall2.html` | Demo template 2 (Premiumpaket). Fictional "Atelier Hår", light sand/terracotta theme, with team, gallery, reviews, Maps |
 | `enkel-webb-formular-public.html` | Order form linked from the website. Blank, customer fills in everything |
 | `enkel-webb-formular.html` | Same form, but prefilled from URL params (`namn, telefon, adress, epost, instagram, facebook`). Oliver sends these links privately |
-| `lankgenerator.html` | Internal tool that builds the prefilled link for the private form |
+| `lankgenerator.html` | Internal tool that builds the prefilled link for the private form. Not deployed (`.assetsignore`); open locally |
 | `leveransguide.html` | Upload guide included in every customer .zip |
 | `samtalsmanus.md` | Cold-call script (not code) |
 
@@ -54,6 +54,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 - `applyPackage()` handles the package switch (locks/unlocks premium sections with `inert`). `?paket=premium` or `?paket=grund` in the URL preselects a package (used by the "Beställ" buttons on `index.html` and by `lankgenerator.html`).
 - All user input shown in the preview goes through `esc()`. Keep it that way: the private form takes values from URL params, so unescaped `innerHTML` would be an XSS hole.
 - **Submission is AJAX** (`submitOrder()`): `fetch` to the Formspree `action` with `Accept: application/json`, urlencoded body. Success hides the form and shows `#form-success` ("Tack för din beställning! Vi har mottagit dina uppgifter och återkommer via e-post."). Failure shows a Swedish message in `#form-status` and keeps the input. If Formspree answers with a captcha error, the form falls back to a normal POST so the order still arrives.
+- `_replyto` is set from `epost` at submit (left out when empty) so Oliver can reply to the customer straight from the inbox.
 - Spam protection: honeypot field `_gotcha` (free on Formspree) plus Formspree's own filtering. No paid Formspree features are used.
 - **No file uploads.** Images and logo are sent separately by e-mail after the order; the form has an optional `bildlank` field (Drive/Dropbox) and a `bilder` choice. Do not reintroduce `<input type="file">`: Formspree's free plan does not accept files.
 - Wording: the form addresses the customer as "du"; the formal terms in `#sec-legal` use "beställaren". The terms and GDPR text are identical in both forms.
@@ -70,8 +71,8 @@ Status checked against the repo on 2026-12-02.
 2. ~~File uploads~~ — removed 2026-12-02 at Oliver's request (no paid Formspree). Images/logo by e-mail, optional link field.
 3. **Phone number:** `index.html` and `leveransguide.html` now use +46 72 213 26 87 (the number that was already displayed on `index.html`; the `tel:` link was a placeholder). Oliver to confirm. No Instagram link anywhere; add one only if Oliver wants it.
 4. ~~`lankgenerator.html` `BASE_URL`~~ — done, now `https://enkelwebben.se/enkel-webb-formular.html`.
-5. **Privacy of internal pages:** `lankgenerator.html` and `enkel-webb-formular.html` have `noindex, nofollow`. They are still publicly reachable. Consider keeping the generator out of the repo and using it locally.
-6. **Cloudflare shows "This project is disconnected from your Git account".** Check that pushes to `main` actually trigger a deploy; reconnect in Cloudflare if not. The repo has no `wrangler.toml`/`wrangler.jsonc`, so Cloudflare's own build settings decide what is served. `.assetsignore` lists files that must not be public (`CLAUDE.md`, `README.md`, `samtalsmanus.md`); verify after deploy that `https://enkelwebben.se/CLAUDE.md` and `/.git/config` return 404.
+5. ~~Privacy of internal pages~~ — `lankgenerator.html` stays in the repo but is excluded from deploy via `.assetsignore`; Oliver opens it locally. `enkel-webb-formular.html` must stay public (customers open it) and has `noindex, nofollow`.
+6. **Cloudflare shows "This project is disconnected from your Git account".** Check that pushes to `main` actually trigger a deploy; reconnect in Cloudflare if not. The repo has no `wrangler.toml`/`wrangler.jsonc`, so Cloudflare's own build settings decide what is served. `.assetsignore` lists files that must not be public (`.git`, all `*.md`, `lankgenerator.html`); verify after deploy that `https://enkelwebben.se/CLAUDE.md` and `/.git/config` return 404.
 7. **`www.enkelwebben.se`** probably does not resolve. Add `www` as a second custom domain or a redirect to the apex.
 8. **Demo template details:** verified in repo: Marcus Holm has a photo, no "Skrolla" text, and the Maps iframe is a generic embed for Kungsgatan 38, Stockholm (fine for a demo; replace per customer). Demo e-mail is now `hej@atelierhar.se` (ASCII).
 9. ~~Verify repo is current~~ — done 2026-12-02. Present in both forms: `updateTotalPrice()`, `#pub-row`, `validateForm()` (wired via `onclick="return validateForm()"`), `villkorsversion` (then `v1.0 — 2026-04-15`), hidden fields `datum`, `_subject`, and `paket`/`pris`. `samtalsmanus.md` is **not** in the repo (it is internal; it does not need to be).

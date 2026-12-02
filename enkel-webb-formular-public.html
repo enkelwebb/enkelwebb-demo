@@ -490,6 +490,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
       <div class="cb-row"><input type="checkbox" id="cb3" name="gdpr_godkand" value="ja" required/><label for="cb3">Jag godkänner att Enkel Webb behandlar mina personuppgifter enligt GDPR-texten ovan.</label></div>
       <div class="cb-row"><input type="checkbox" id="cb4" name="kontakt_godkand" value="ja"/><label for="cb4">Jag godkänner att Enkel Webb kontaktar mig via e-post och telefon angående min beställning.</label></div>
       <input type="hidden" name="datum" id="hidden-datum"/>
+      <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
       <input type="hidden" name="villkorsversion" value="v1.1 — 2026-12-02"/>
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
       <!-- Spamskydd (honeypot): fältet är dolt för människor, Formspree kastar inskick där det är ifyllt -->
@@ -1051,6 +1052,10 @@ async function submitOrder(e) {
   setSending(true);
   showStatus('');
   document.getElementById('hidden-datum').value = new Date().toLocaleDateString('sv-SE');
+  // Svara-knappen i inkorgen går direkt till kunden (skickas bara om e-post är ifylld)
+  const replyTo = document.getElementById('hidden-replyto');
+  replyTo.value = document.getElementById('f-epost').value.trim();
+  replyTo.disabled = !replyTo.value;
 
   try {
     const res = await fetch(form.action, {
