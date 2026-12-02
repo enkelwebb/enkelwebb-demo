@@ -50,9 +50,12 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 - Live preview panel on the right, themed by style / colour / font choices.
 - Premium-only sections (extended text, team, reviews) are greyed and locked until Premiumpaket is chosen. Typed input must survive switching package.
 - `updateTotalPrice()` computes base price + 500 kr if publiceringshjälp is chosen, and shows/hides `#pub-row` in the order summary.
-- `validateForm()` blocks submit unless required fields and checkboxes `cb1`, `cb2`, `cb3` are checked.
+- `validateForm()` blocks submit unless required fields are filled, at least one of phone/e-mail is given, and checkboxes `cb1`, `cb2`, `cb3` are checked.
+- `applyPackage()` handles the package switch (locks/unlocks premium sections with `inert`). `?paket=premium` or `?paket=grund` in the URL preselects a package (used by the "Beställ" buttons on `index.html` and by `lankgenerator.html`).
+- All user input shown in the preview goes through `esc()`. Keep it that way: the private form takes values from URL params, so unescaped `innerHTML` would be an XSS hole.
 - Price inputs get " kr" appended on blur. Services repeater has a duration dropdown (5-minute steps).
-- Hidden fields sent with every submission: `datum`, `villkorsversion`, `_subject`, `paket`, `pris`.
+- Fields sent with every submission besides the visible ones: `datum`, `villkorsversion`, `_subject`, `paket`, `pris` (base price), `totalpris` (incl. publiceringshjälp), and the consent checkboxes `villkor_godkanda`, `bestallning_bekraftad`, `gdpr_godkand`, `kontakt_godkand` (value `ja`).
+- Opening hours are sent as `oppnar_<dag>`, `stanger_<dag>`, `stangt_<dag>` with `mandag` … `sondag`.
 - **`villkorsversion` is currently `v1.0 — 2026-04-15`.** If the terms text in `#sec-legal` changes, bump this in *both* forms.
 
 ## Known issues / TODO (in priority order)
@@ -61,21 +64,23 @@ Status checked against the repo on 2026-12-02.
 
 1. ~~Formspree ID~~ — done. Both forms post to `https://formspree.io/f/mkokoolj`. Oliver should send one test order and confirm it reaches `enkelwebb@outlook.com`. Do not change the `action` without asking.
 2. **File uploads will probably not arrive.** The forms have `<input type="file">` (`bild_filer`, `team_bild_N`) but the `<form>` has no `enctype="multipart/form-data"`, and Formspree only supports attachments on paid plans. The form already offers "link" and "send by email" as image options. Either upgrade, drop the upload fields in favour of link/email, or accept it. Raise this with Oliver before choosing.
-3. **`index.html` placeholder phone:** `tel:+46700000000` in the contact section. Ask Oliver for the real number. (Template links now point to `/mall1.html` and `/mall2.html`. There is no Instagram link on `index.html` or `leveransguide.html`; add one only if Oliver wants it.)
+3. **Phone number:** `index.html` and `leveransguide.html` now use +46 72 213 26 87 (the number that was already displayed on `index.html`; the `tel:` link was a placeholder). Oliver to confirm. No Instagram link anywhere; add one only if Oliver wants it.
 4. ~~`lankgenerator.html` `BASE_URL`~~ — done, now `https://enkelwebben.se/enkel-webb-formular.html`.
 5. **Privacy of internal pages:** `lankgenerator.html` and `enkel-webb-formular.html` have `noindex, nofollow`. They are still publicly reachable. Consider keeping the generator out of the repo and using it locally.
-6. **Cloudflare shows "This project is disconnected from your Git account".** Check that pushes to `main` actually trigger a deploy; reconnect in Cloudflare if not. The repo has no `wrangler.toml`/`wrangler.jsonc`, so Cloudflare's own build settings decide what is served. `.assetsignore` lists files that must not be public (`CLAUDE.md`, `README.md`, `samtalsmanus.md`); verify after deploy that `https://enkelwebben.se/CLAUDE.md` returns 404.
+6. **Cloudflare shows "This project is disconnected from your Git account".** Check that pushes to `main` actually trigger a deploy; reconnect in Cloudflare if not. The repo has no `wrangler.toml`/`wrangler.jsonc`, so Cloudflare's own build settings decide what is served. `.assetsignore` lists files that must not be public (`CLAUDE.md`, `README.md`, `samtalsmanus.md`); verify after deploy that `https://enkelwebben.se/CLAUDE.md` and `/.git/config` return 404.
 7. **`www.enkelwebben.se`** probably does not resolve. Add `www` as a second custom domain or a redirect to the apex.
-8. **Demo template details:** verified in repo: Marcus Holm has a photo, no "Skrolla" text, and the Maps iframe is a generic embed for Kungsgatan 38, Stockholm (fine for a demo; replace per customer). Email `hej@atelierhår.se` contains a non-ASCII character — do not copy into customer sites.
+8. **Demo template details:** verified in repo: Marcus Holm has a photo, no "Skrolla" text, and the Maps iframe is a generic embed for Kungsgatan 38, Stockholm (fine for a demo; replace per customer). Demo e-mail is now `hej@atelierhar.se` (ASCII).
 9. ~~Verify repo is current~~ — done 2026-12-02. Present in both forms: `updateTotalPrice()`, `#pub-row`, `validateForm()` (wired via `onclick="return validateForm()"`), `villkorsversion` `v1.0 — 2026-04-15`, hidden fields `datum`, `_subject`, and `paket`/`pris`. `samtalsmanus.md` is **not** in the repo (it is internal; it does not need to be).
-10. Missing polish: favicon, `<meta name="description">`, Open Graph tags on `index.html`.
+10. ~~Missing polish~~ — done: favicon (inline SVG), meta description, Open Graph tags on `index.html`; meta description in both templates.
 11. **Wording difference in the legal text.** The public form addresses the customer ("er", "ni", "dina uppgifter"); the private form says "kunden" in third person, including in the terms and GDPR text, even though the customer is the one reading it. Same `villkorsversion`. Ask Oliver before aligning, since it touches the terms text.
+12. **VAT sentence in the terms looks wrong.** `#sec-legal` says "Priset är exklusive moms om beställaren är privatperson." Prices to consumers must normally be shown including VAT, and if Enkel Webb is not VAT-registered there is no VAT to add at all. Ask Oliver (and ideally an accountant) what is true, then fix the text in both forms and bump `villkorsversion`.
+13. **Submit lands on Formspree's own (English) thank-you page.** A Swedish in-page confirmation would need an AJAX submit; check Formspree's captcha settings first, since AJAX submits fail when its reCAPTCHA is on.
 
 ## Conventions
 
 - Swedish for all visible text. Short, plain sentences. No exaggerated sales language.
 - Keep each page a single self-contained HTML file (inline CSS + JS). No build tooling unless Oliver asks.
 - Design language for the company site: warm beige background, near-black ink, dark green accent (`#3D5A45`), fonts Syne + Epilogue. Templates keep their own palettes.
-- When customising a template for a customer: replace shop name, texts, services/prices, address, hours, phone, email, Instagram, images, Bokadirekt link, Maps embed; **delete the `.demo-banner` element**; set `<title>` without "DEMO"; remove unused sections for Grundpaket.
+- When customising a template for a customer: replace shop name, texts, services/prices, address, hours, phone, email, Instagram, images, Bokadirekt link, Maps embed; **delete the `.demo-banner` element** (the nav moves to the top by itself); set `<title>` without "DEMO"; update `<meta name="description">`; remove unused sections for Grundpaket. The footer year is set by JS (`.js-year`).
 - Do not weaken or reword the legal text (what is included / not included, change rounds, payment terms, GDPR note) without asking Oliver, and bump `villkorsversion` if it changes. This text is not legal advice and has not been reviewed by a lawyer or accountant. Invoices must meet Skatteverket requirements (this is handled outside the repo).
 - Ask before pushing anything that changes pricing, terms, or the form's `action`.

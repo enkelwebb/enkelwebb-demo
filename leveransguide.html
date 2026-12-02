@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex"/>
 <title>Enkel Webb — Leveransguide</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Epilogue:wght@300;400&display=swap" rel="stylesheet"/>
 <style>
@@ -74,6 +75,9 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 
 @media(max-width:600px){
   .page{padding:32px 20px;}
+  .providers th,.providers td{padding:10px 6px;}
+  .badge{margin-left:0;margin-top:4px;}
+  .footer{flex-direction:column;gap:8px;text-align:center;}
   .contact-box{grid-template-columns:1fr;}
   .header h1{font-size:1.6rem;}
 }
@@ -117,7 +121,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
         <div class="file-icon">📖</div>
         <div>
           <div class="file-name">leveransguide.html</div>
-          <div class="file-desc">Det här dokumentet. Behöver inte laddas upp.</div>
+          <div class="file-desc">Det här dokumentet. Ska inte laddas upp.</div>
         </div>
       </div>
     </div>
@@ -183,7 +187,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
         <span class="step-num">04</span>
         <div class="step-content">
           <h3>Ladda upp filerna</h3>
-          <p>Ladda upp <code>index.html</code> och mappen <code>images/</code> (om den finns) till rätt mapp. Se till att <code>index.html</code> ligger direkt i rooten — inte i en undermapp.</p>
+          <p>Ladda upp <code>index.html</code> och mappen <code>images/</code> (om den finns) till rätt mapp. Se till att <code>index.html</code> ligger direkt i den mappen — inte i en undermapp.</p>
           <div class="tip">De flesta filhanterare har en "Ladda upp"-knapp eller drag-and-drop-stöd.</div>
         </div>
       </div>
@@ -237,7 +241,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
       </div>
       <div>
         <div class="contact-item-label">Telefon</div>
-        <div class="contact-item-val">+46 70 000 00 00</div>
+        <div class="contact-item-val"><a href="tel:+46722132687">+46 72 213 26 87</a></div>
       </div>
     </div>
   </div>

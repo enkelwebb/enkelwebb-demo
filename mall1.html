@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>DEMO — Salongen Strand</title>
+  <meta name="description" content="Salongen Strand i Karlstad. Klippning, färgning och styling. Boka din tid online via Bokadirekt."/>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Barlow:wght@300;400;500&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet"/>
   <style>
     :root {
@@ -40,14 +41,22 @@
       font-weight: 700;
       font-size: 0.75rem;
       letter-spacing: 0.2em;
-      padding: 7px;
+      padding: 7px 12px;
       text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      height: 29px;
+      line-height: 15px;
     }
+    .demo-banner a { color: inherit; }
+    /* När demo-bannern tas bort hamnar menyn automatiskt högst upp */
+    .demo-banner + nav { top: 29px; }
 
     /* ── NAV ── */
     nav {
       position: fixed;
-      top: 29px; left: 0; right: 0;
+      top: 0; left: 0; right: 0;
       z-index: 100;
       display: flex;
       justify-content: space-between;
@@ -441,28 +450,34 @@
       .info-section { padding: 64px 24px; }
       .info-grid { grid-template-columns: 1fr; gap: 32px; }
       footer { flex-direction: column; gap: 12px; text-align: center; }
+      .demo-banner { letter-spacing: 0.1em; font-size: 0.65rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal, .hero-tag, .hero-title, .hero-sub, .hero-cta, .hero-eyebrow, .hero-actions { opacity: 1; transform: none; animation: none; transition: none; }
     }
   </style>
 </head>
 <body>
 
   <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-  <div class="demo-banner">⚠ DEMOSITE — Ej ett riktigt företag — dittnamn.se</div>
+  <div class="demo-banner">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">Enkel Webb</a></div>
 
   <!-- NAV -->
   <nav>
-    <a href="#" class="nav-logo">Salongen Strand</a>
-    <a href="https://www.bokadirekt.se" target="_blank" class="nav-book">Boka nu</a>
+    <a href="#top" class="nav-logo">Salongen Strand</a>
+    <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka nu</a>
   </nav>
 
   <!-- HERO -->
-  <section class="hero">
+  <section class="hero" id="top">
     <div class="hero-bg"></div>
     <div class="hero-content">
       <p class="hero-tag">Est. 2012 &nbsp;·&nbsp; Karlstad</p>
       <h1 class="hero-title">Känn<br>dig<br><span>Bäst.</span><br>Alltid.</h1>
       <p class="hero-sub">Professionell hårvård för dig. Boka din tid idag och låt oss ta hand om resten.</p>
-      <a href="https://www.bokadirekt.se" target="_blank" class="hero-cta">
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="hero-cta">
         Boka din tid
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       </a>
@@ -513,7 +528,7 @@
       <p class="section-label">Redo?</p>
       <h2 class="section-title">Boka din<br><span style="color:var(--gold)">nästa tid</span></h2>
       <p class="section-body">Enkel och snabb bokning online. Välj tjänst, välj tid — vi tar hand om resten.</p>
-      <a href="https://www.bokadirekt.se" target="_blank" class="btn-gold">
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="btn-gold">
         Boka via Bokadirekt
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       </a>
@@ -548,7 +563,7 @@
         <p class="info-block-value">
           <a href="tel:+4654456789">+46 54 456 78 90</a><br>
           <a href="mailto:hej@salongenstrand.se">hej@salongenstrand.se</a><br>
-          <a href="https://www.instagram.com" target="_blank">@salongenstrand</a>
+          <a href="https://www.instagram.com" target="_blank" rel="noopener">@salongenstrand</a>
         </p>
       </div>
     </div>
@@ -557,10 +572,11 @@
   <!-- FOOTER -->
   <footer>
     <span class="footer-logo">Salongen Strand</span>
-    <span class="footer-copy">© 2025 Salongen Strand. Alla rättigheter förbehållna.</span>
+    <span class="footer-copy">© <span class="js-year">2026</span> Salongen Strand. Alla rättigheter förbehållna.</span>
   </footer>
 
   <script>
+    document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
     const reveals = document.querySelectorAll('.reveal');
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(e => {
