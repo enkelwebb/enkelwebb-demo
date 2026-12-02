@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
 <title>Enkel Webb — Beställningsformulär</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Epilogue:ital,wght@0,300;0,400;1,300&family=Playfair+Display:ital,wght@0,700;1,400&family=Barlow+Condensed:wght@400;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet"/>
 <style>
@@ -27,13 +28,16 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .topbar-right{display:flex;gap:28px;align-items:center;}
 .summary-chip{font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,0.45);}
 .summary-chip span{color:var(--white);font-weight:600;margin-left:5px;}
-.summary-price{font-family:'Syne',sans-serif;font-size:0.95rem;font-weight:800;color:#C9A84C;letter-spacing:0.05em;}
+.summary-chip,.topbar-logo{white-space:nowrap;}
+@media(max-width:1280px){.chip-wide{display:none;}}
+@media(max-width:1060px){.chip-mid{display:none;}}
+.summary-price{font-family:'Syne',sans-serif;font-size:0.95rem;font-weight:800;color:#C9A84C;letter-spacing:0.05em;white-space:nowrap;}
 
 /* MAIN LAYOUT — form left, preview right, both full use of space */
 .page-layout{display:grid;grid-template-columns:1fr 380px;min-height:calc(100vh - 46px);}
 
 /* FORM */
-.form-wrap{padding:40px 48px;border-right:1px solid var(--rule);}
+.form-wrap{padding:40px 48px;border-right:1px solid var(--rule);min-width:0;}
 .form-title{font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;letter-spacing:-0.02em;margin-bottom:4px;}
 .form-subtitle{font-size:0.82rem;color:var(--mid);margin-bottom:40px;line-height:1.6;}
 
@@ -45,7 +49,9 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 
 /* PACKAGE RADIO CARDS */
 .pkg-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-.pkg-card input{display:none;}
+.pkg-card{position:relative;}
+.pkg-card input,.design-opt input,.color-opt input,.radio-opt input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;}
+.pkg-card input:focus-visible+label,.design-opt input:focus-visible+label,.color-opt input:focus-visible+label,.radio-opt:has(input:focus-visible){outline:2px solid var(--green);outline-offset:2px;}
 .pkg-card label{display:block;border:1.5px solid var(--rule);background:var(--white);padding:20px 22px;cursor:pointer;transition:border-color 0.2s;position:relative;}
 .pkg-card input:checked+label{border-color:var(--ink);}
 .pkg-card input:checked+label::after{content:'✓';position:absolute;top:14px;right:16px;font-size:0.75rem;color:var(--green);font-weight:700;}
@@ -90,42 +96,33 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 
 /* RADIO OPTIONS */
 .radio-opts{display:flex;flex-direction:column;gap:6px;}
-.radio-opt{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1.5px solid var(--rule);background:var(--white);cursor:pointer;transition:border-color 0.15s;}
-.radio-opt input{display:none;}
+.radio-opt{position:relative;display:flex;align-items:center;gap:10px;padding:10px 14px;border:1.5px solid var(--rule);background:var(--white);cursor:pointer;transition:border-color 0.15s;}
 .rdot{width:15px;height:15px;border:1.5px solid var(--light);border-radius:50%;flex-shrink:0;position:relative;transition:border-color 0.15s;}
 .radio-opt:has(input:checked){border-color:var(--ink);}
 .radio-opt:has(input:checked) .rdot{border-color:var(--ink);}
 .radio-opt:has(input:checked) .rdot::after{content:'';position:absolute;inset:3px;background:var(--ink);border-radius:50%;}
 .radio-opt-text{font-size:0.82rem;color:var(--ink);}
 
-/* UPLOAD AREA */
-.upload-area{border:1.5px dashed var(--rule);background:var(--white);padding:24px;text-align:center;cursor:pointer;transition:border-color 0.2s;margin-top:10px;}
-.upload-area:hover{border-color:var(--ink);}
-.upload-area p{font-size:0.78rem;color:var(--mid);margin-top:6px;}
-
 /* DESIGN GRID */
 .design-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:20px;}
-.design-opt input{display:none;}
+.design-opt{position:relative;}
 .design-opt label{display:block;border:1.5px solid var(--rule);background:var(--white);padding:13px;cursor:pointer;text-align:center;transition:border-color 0.2s;font-size:0.78rem;color:var(--mid);line-height:1.4;}
 .design-opt input:checked+label{border-color:var(--ink);color:var(--ink);font-weight:500;}
 .color-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:20px;}
-.color-opt input{display:none;}
+.color-opt{position:relative;}
 .color-opt label{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;border:1.5px solid var(--rule);background:var(--white);cursor:pointer;font-size:0.7rem;color:var(--mid);text-align:center;transition:border-color 0.2s;}
 .color-opt input:checked+label{border-color:var(--ink);color:var(--ink);font-weight:500;}
 .cswatch{width:28px;height:28px;border-radius:50%;border:1px solid rgba(0,0,0,0.07);}
 
 /* TEAM */
 .team-member{border:1.5px solid var(--rule);background:var(--white);padding:14px;margin-bottom:8px;}
-.team-member-header{display:grid;grid-template-columns:1fr 1fr 36px;gap:8px;margin-bottom:8px;}
+.team-member-header{display:grid;grid-template-columns:1fr 1fr 36px;gap:8px;}
 .team-member-header input{background:var(--bg);border:1.5px solid var(--rule);color:var(--ink);font-family:'Epilogue',sans-serif;font-size:0.83rem;padding:8px 10px;outline:none;width:100%;transition:border-color 0.2s;}
 .team-member-header input:focus{border-color:var(--ink);}
-.team-img-upload{display:none;margin-top:8px;}
-.team-img-upload-area{border:1.5px dashed var(--rule);background:var(--bg);padding:12px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:0.76rem;color:var(--mid);transition:border-color 0.2s;}
-.team-img-upload-area:hover{border-color:var(--ink);}
 
 /* LOCKED SECTIONS */
 .locked-sec{opacity:0.4;pointer-events:none;margin-top:20px;transition:opacity 0.3s;}
-.locked-sec.unlocked{opacity:1;pointer-events:all;}
+.locked-sec.unlocked{opacity:1;pointer-events:auto;}
 .locked-badge{display:inline-flex;align-items:center;gap:5px;font-size:0.65rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--mid);border:1px solid var(--rule);padding:4px 10px;margin-bottom:14px;background:var(--rule);}
 .locked-sec.unlocked .locked-badge{background:#EAF2EB;border-color:var(--green);color:var(--green);}
 
@@ -145,6 +142,15 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 /* SUBMIT */
 .btn-submit{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;font-family:'Syne',sans-serif;font-size:0.82rem;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:var(--white);background:var(--green);border:none;padding:18px;cursor:pointer;transition:background 0.2s;margin-top:20px;}
 .btn-submit:hover{background:var(--green-light);}
+
+.form-status{display:none;margin-top:14px;padding:12px 14px;border:1.5px solid var(--red);background:#FBEDEB;color:var(--ink);font-size:0.8rem;line-height:1.6;}
+.form-status a{color:var(--ink);}
+.hp-field{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;}
+.success-box{border:1.5px solid var(--green);background:var(--white);padding:40px 32px;}
+.success-icon{width:44px;height:44px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;margin-bottom:20px;}
+.success-box h2{font-family:'Syne',sans-serif;font-size:1.4rem;font-weight:800;letter-spacing:-0.02em;margin-bottom:10px;}
+.success-box p{font-size:0.9rem;color:var(--mid);line-height:1.7;margin-top:6px;}
+.success-box a{color:var(--green);}
 
 /* ══ PREVIEW PANEL ══ */
 .preview-panel{position:sticky;top:46px;height:calc(100vh - 46px);background:#0A0A0A;display:flex;flex-direction:column;overflow:hidden;}
@@ -201,6 +207,19 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
   .topbar-right{gap:12px;}
   .summary-chip:not(:last-child){display:none;}
   .pkg-cards{grid-template-columns:1fr;}
+  .topbar{padding:12px 20px;gap:12px;}
+  .topbar-logo{font-size:0.72rem;white-space:normal;min-width:0;overflow-wrap:anywhere;}
+  .fg,.fg.w3{grid-template-columns:1fr;}
+  .fg .field[style*="visibility:hidden"]{display:none;}
+  .svc-header{display:none;}
+  .svc-row{grid-template-columns:1fr 1fr 36px;padding-bottom:8px;border-bottom:1px solid var(--rule);}
+  .svc-row input:first-child{grid-column:1 / -1;}
+  .design-grid{grid-template-columns:1fr;}
+  .color-grid{grid-template-columns:1fr 1fr;}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto;}
+  .section-hl{animation:none;}
 }
 </style>
 </head>
@@ -211,8 +230,8 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
   <div class="topbar-logo">Enkel Webb — Beställningsformulär</div>
   <div class="topbar-right">
     <div class="summary-chip">Paket: <span id="sp-pkg">Grundpaket</span></div>
-    <div class="summary-chip">Leverans: <span>Inom 48h</span></div>
-    <div class="summary-chip">Betalning: <span>Faktura 14 dagar</span></div>
+    <div class="summary-chip chip-wide">Förhandsvisning: <span>Inom 48 h från komplett underlag</span></div>
+    <div class="summary-chip chip-mid">Betalning: <span>Faktura 14 dagar</span></div>
     <div class="summary-price" id="sp-price">3 000 kr</div>
   </div>
 </div>
@@ -240,7 +259,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
               <li>Bokningsknapp till Bokadirekt</li>
               <li>Adress, öppettider &amp; kontakt</li>
               <li>Mobilanpassad &amp; snabb</li>
-              <li>Leverans inom 48h</li>
+              <li>Förhandsvisning inom 48 h från komplett underlag</li>
             </ul>
           </label>
         </div>
@@ -260,6 +279,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
         </div>
       </div>
       <input type="hidden" name="pris" id="hidden-price" value="3000"/>
+      <input type="hidden" name="totalpris" id="hidden-total" value="3000 kr"/>
     </div>
 
     <!-- ── 2. GRUNDINFORMATION ── -->
@@ -318,11 +338,11 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
       <div class="fsec-title">Textinnehåll</div>
       <div class="fg w1">
         <div class="field"><label>Kort beskrivning av verksamheten *</label>
-          <textarea name="beskrivning" id="f-beskrivning" rows="3" placeholder="Berätta kort om salongen — vad ni erbjuder och vad som gör er unika."></textarea>
+          <textarea name="beskrivning" id="f-beskrivning" rows="3" placeholder="Berätta kort om salongen — vad den erbjuder och vad som gör den unik."></textarea>
         </div>
       </div>
       <div class="fg w1">
-        <div class="field"><label>Vad vill ni att kunder ska känna när de besöker sidan?</label>
+        <div class="field"><label>Vad vill du att kunderna ska känna när de besöker sidan?</label>
           <textarea name="kansla" rows="2" placeholder="T.ex. trygghet, exklusivitet, välkomnande..."></textarea>
         </div>
       </div>
@@ -332,7 +352,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
         </div>
       </div>
       <!-- PREMIUM LOCKED -->
-      <div class="locked-sec" id="lock-text">
+      <div class="locked-sec" id="lock-text" inert>
         <div class="locked-badge" id="badge-text">🔒 Ingår i Premiumpaket</div>
         <div class="fg w1" style="margin-top:0">
           <div class="field"><label>Om oss — längre beskrivning</label>
@@ -341,7 +361,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
         </div>
         <div class="fg w1">
           <div class="field"><label>Längre beskrivning av behandlingar</label>
-            <textarea name="behandlingar" rows="3" placeholder="Beskriv era behandlingar och tekniker mer ingående..."></textarea>
+            <textarea name="behandlingar" rows="3" placeholder="Beskriv behandlingarna och teknikerna mer ingående..."></textarea>
           </div>
         </div>
       </div>
@@ -349,29 +369,17 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 
     <!-- ── 5. BILDER ── -->
     <div class="fsec" id="sec-imgs">
-      <div class="fsec-title">Bilder</div>
-      <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px">Vill ni använda egna bilder?</div>
+      <div class="fsec-title">Bilder och logotyp</div>
+      <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>enkelwebb@outlook.com</strong> och skriv salongens namn i ämnesraden.</p>
+      <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px">Vill du använda egna bilder?</div>
       <div class="radio-opts">
-        <label class="radio-opt"><input type="radio" name="bilder" value="upload" onchange="showImgSec('upload')"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag laddar upp bilder direkt</span></label>
-        <label class="radio-opt"><input type="radio" name="bilder" value="link" onchange="showImgSec('link')"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag skickar en länk (Drive / Dropbox / WeTransfer)</span></label>
-        <label class="radio-opt"><input type="radio" name="bilder" value="email" onchange="showImgSec('email')"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag mejlar bilderna separat</span></label>
-        <label class="radio-opt"><input type="radio" name="bilder" value="none" onchange="showImgSec('none')" checked/><div class="rdot"></div><span class="radio-opt-text">Nej — använd neutrala exempelbilder tills vidare</span></label>
+        <label class="radio-opt"><input type="radio" name="bilder" value="Egna bilder skickas via e-post eller länk"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag skickar egna bilder och/eller logotyp</span></label>
+        <label class="radio-opt"><input type="radio" name="bilder" value="Exempelbilder" checked/><div class="rdot"></div><span class="radio-opt-text">Nej — använd neutrala exempelbilder tills vidare</span></label>
       </div>
-      <div id="img-upload" style="display:none;margin-top:10px">
-        <div class="upload-area" onclick="document.getElementById('img-files').click()">
-          <div style="font-size:1.3rem">📁</div>
-          <p>Klicka för att ladda upp bilder</p>
-          <p style="font-size:0.7rem;color:var(--light)">JPG, PNG, WEBP</p>
-        </div>
-        <input type="file" id="img-files" name="bild_filer" multiple accept="image/*" style="display:none"/>
+      <div class="fg w1" style="margin-top:14px">
+        <div class="field"><label>Länk till bildmaterial (valfritt)</label><input type="text" name="bildlank" placeholder="Länk till Google Drive eller Dropbox"/></div>
       </div>
-      <div id="img-link" style="display:none;margin-top:10px">
-        <div class="field"><label>Länk till bilder</label><input type="text" name="bildlank" placeholder="https://drive.google.com/..."/></div>
-      </div>
-      <div id="img-email" style="display:none;margin-top:10px">
-        <p style="font-size:0.8rem;color:var(--mid);padding:12px;background:var(--white);border:1px solid var(--rule)">✓ Skicka bilderna till <strong>enkelwebb@outlook.com</strong> med ämnet: <em>Bilder — [Salongens namn]</em></p>
-      </div>
-      <div id="img-none" style="margin-top:10px">
+      <div class="fg w1" style="margin-bottom:0">
         <div class="field"><label>Önskemål om bildkänsla (valfritt)</label><input type="text" name="bildonskemal" placeholder="T.ex. ljust och luftigt, naturlig miljö..."/></div>
       </div>
     </div>
@@ -403,19 +411,19 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
       </div>
 
       <div class="fg w1" style="margin-bottom:0">
-        <div class="field"><label>Referenssida ni gillar stilen på (valfritt)</label><input type="text" name="referens" placeholder="https://..."/></div>
+        <div class="field"><label>Referenssida du gillar stilen på (valfritt)</label><input type="text" name="referens" placeholder="https://..."/></div>
       </div>
 
       <!-- PREMIUM: TEAM -->
-      <div class="locked-sec" id="lock-team">
+      <div class="locked-sec" id="lock-team" inert>
         <div class="locked-badge" id="badge-team">🔒 Ingår i Premiumpaket — Teamet</div>
-        <div style="font-size:0.76rem;color:var(--mid);margin-bottom:10px">Lägg till era frisörer. Namn och roll är det viktigaste — bild är valfritt.</div>
+        <div style="font-size:0.76rem;color:var(--mid);margin-bottom:10px">Lägg till salongens frisörer. Namn och roll räcker. Bilder på personalen skickar du via e-post eller länk tillsammans med övriga bilder.</div>
         <div id="team-list"></div>
         <button type="button" class="btn-add" onclick="addTeam()" style="margin-top:4px">+ Lägg till frisör</button>
       </div>
 
       <!-- PREMIUM: REVIEWS -->
-      <div class="locked-sec" id="lock-reviews">
+      <div class="locked-sec" id="lock-reviews" inert>
         <div class="locked-badge" id="badge-reviews">🔒 Ingår i Premiumpaket — Omdömen</div>
         <div class="fg w1" style="margin-top:0">
           <div class="field"><label>Kundomdömen att visa på sidan (valfritt)</label>
@@ -429,8 +437,8 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
     <div class="fsec" id="sec-other">
       <div class="fsec-title">Övriga önskemål</div>
       <div class="fg w1">
-        <div class="field"><label>Finns det något annat ni vill ha med eller tänkt på?</label>
-          <textarea name="ovrigt" rows="4" placeholder="T.ex. speciella önskemål om layout, text, funktioner, eller annat ni vill lyfta..."></textarea>
+        <div class="field"><label>Finns det något annat du vill ha med eller som vi ska tänka på?</label>
+          <textarea name="ovrigt" rows="4" placeholder="T.ex. speciella önskemål om layout, text, funktioner, eller annat du vill lyfta..."></textarea>
         </div>
       </div>
     </div>
@@ -438,10 +446,10 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
     <!-- ── 8. TILLVAL: PUBLICERING ── -->
     <div class="fsec" id="sec-pub">
       <div class="fsec-title">Tillval — Publiceringshjälp</div>
-      <p class="fsec-note">Enkel Webb levererar färdiga HTML/CSS-filer i .zip-format. Kunden ansvarar för domän, webbhotell och uppladdning om inget annat avtalas. Publiceringshjälp kan erbjudas mot extra avgift.</p>
+      <p class="fsec-note">Du får färdiga HTML/CSS-filer i en .zip-fil. Domän, webbhotell och uppladdning ordnar du själv, och eventuella kostnader för dem ingår inte i engångspriset. Vill du ha hjälp med uppladdningen kan du välja publiceringshjälp.</p>
       <div class="radio-opts">
-        <label class="radio-opt"><input type="radio" name="publicering" value="nej" checked onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Nej tack — kunden laddar upp själv</span></label>
-        <label class="radio-opt"><input type="radio" name="publicering" value="ja" onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Ja tack — Publiceringshjälp (+500 kr) &nbsp;<span style="font-size:0.72rem;color:var(--mid)">Enkel Webb hjälper till att ladda upp sidan på kundens webbhotell</span></span></label>
+        <label class="radio-opt"><input type="radio" name="publicering" value="nej" checked onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Nej tack — jag laddar upp själv</span></label>
+        <label class="radio-opt"><input type="radio" name="publicering" value="ja" onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Ja tack — Publiceringshjälp (+500 kr) &nbsp;<span style="font-size:0.72rem;color:var(--mid)">Enkel Webb laddar upp sidan på ditt webbhotell</span></span></label>
       </div>
     </div>
 
@@ -453,39 +461,52 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
         <div class="order-row"><span>Paket</span><strong id="legal-pkg">Grundpaket</strong></div>
         <div class="order-row"><span>Ingår</span><strong id="legal-inc">En sida med all info + bokningsknapp</strong></div>
         <div class="order-row"><span>Ändringsrundor</span><strong id="legal-changes">1 ändringsrunda ingår</strong></div>
-        <div class="order-row"><span>Leveranstid</span><strong>Förhandsvisning inom 48h · Filer efter betalning</strong></div>
+        <div class="order-row"><span>Leveranstid</span><strong>Förhandsvisning inom 48 h från komplett underlag · Filer efter betalning</strong></div>
         <div class="order-row"><span>Betalningsvillkor</span><strong>Faktura 14 dagar</strong></div>
         <div class="order-row"><span>Överlämning</span><strong>.zip-filer levereras efter full betalning</strong></div>
-        <div class="order-row" id="pub-row" style="display:none"><span>Publiceringshjälp</span><strong>+500 kr — uppladdning på kundens webbhotell</strong></div>
+        <div class="order-row" id="pub-row" style="display:none"><span>Publiceringshjälp</span><strong>+500 kr — uppladdning på ditt webbhotell</strong></div>
         <div class="order-total"><span>Totalt</span><span id="legal-price">3 000 kr</span></div>
       </div>
       <div class="legal-text">
         <strong>Villkor — läs igenom innan du skickar:</strong><br><br>
-        <strong>Vad som ingår:</strong> Anpassning av vald HTML/CSS-mall med kundens information, bilder och design. Grundpaket inkluderar 1 ändringsrunda efter leverans. Premiumpaket inkluderar 2 ändringsrundor. Extra ändringar utöver detta debiteras separat och avtalas vid behov.<br><br>
-        <strong>Vad som inte ingår:</strong> Domän, webbhotell och uppladdning ingår inte om inget annat avtalats. Löpande uppdateringar efter leverans ingår inte. Bokadirekt-abonnemang och externa bokningssystem ingår inte. Copywriting från noll ingår i begränsad omfattning. Större designändringar utöver mallen ingår inte.<br><br>
-        <strong>Leverans:</strong> Enkel Webb levererar färdiga HTML/CSS-filer i .zip-format. En förhandsvisning skickas för godkännande innan betalning. Filerna levereras efter att full betalning mottagits.<br><br>
-        <strong>Betalning:</strong> Faktura med 14 dagars betalningsvillkor skickas efter godkänd förhandsvisning. Priset är exklusive moms om beställaren är privatperson.<br><br>
-        <strong>Bindande avtal:</strong> Beställningen blir bindande när detta formulär skickas in och villkoren godkänns nedan.
+        <strong>Vad som ingår:</strong> Anpassning av vald HTML/CSS-mall med beställarens information, bilder och önskad design. Grundpaket inkluderar 1 ändringsrunda efter leverans. Premiumpaket inkluderar 2 ändringsrundor. Extra ändringar utöver detta debiteras separat och avtalas vid behov.<br><br>
+        <strong>Vad som inte ingår:</strong> Domän, webbhotell och uppladdning ingår inte om inget annat avtalats. Eventuella kostnader för domän, webbhotell och externa tjänster ingår inte i engångspriset och betalas av beställaren direkt till respektive leverantör. Löpande uppdateringar efter leverans ingår inte. Bokadirekt-abonnemang och externa bokningssystem ingår inte. Copywriting från noll ingår i begränsad omfattning. Större designändringar utöver mallen ingår inte.<br><br>
+        <strong>Leverans:</strong> Enkel Webb levererar färdiga HTML/CSS-filer i .zip-format. En förhandsvisning skickas för godkännande inom 48 timmar från att komplett underlag har mottagits, det vill säga uppgifterna i detta formulär samt eventuella bilder och logotyp. Filerna levereras efter att full betalning mottagits.<br><br>
+        <strong>Betalning:</strong> Faktura med 14 dagars betalningsvillkor skickas till beställaren efter godkänd förhandsvisning. Samtliga priser anges i svenska kronor.<br><br>
+        <strong>Bindande avtal:</strong> Beställningen blir bindande när beställaren skickar in detta formulär och godkänner villkoren nedan.
       </div>
+
+      <!-- GDPR -->
       <div style="font-size:0.74rem;color:var(--mid);padding:12px 14px;background:var(--white);border:1px solid var(--rule);margin-bottom:20px;line-height:1.7;">
-        <strong style="color:var(--ink)">Personuppgifter (GDPR):</strong> Genom att skicka formuläret godkänner kunden att Enkel Webb behandlar uppgifterna för att kunna skapa offert, genomföra beställningen och kontakta kunden kring hemsidan. Uppgifterna sparas endast så länge de behövs för uppdraget, bokföring och eventuell uppföljning. Uppgifterna delas inte med tredje part utöver vad som krävs för tjänstens utförande.
+        <strong style="color:var(--ink)">Personuppgifter (GDPR):</strong> Genom att skicka formuläret godkänner du att Enkel Webb behandlar dina uppgifter för att kunna skapa offert, genomföra beställningen och kontakta dig kring hemsidan. Uppgifterna sparas endast så länge de behövs för uppdraget, bokföring och eventuell uppföljning. Uppgifterna delas inte med tredje part utöver vad som krävs för tjänstens utförande.
       </div>
       <div class="fg">
         <div class="field"><label>Ditt namn *</label><input type="text" name="godkannare_namn" required placeholder="För- och efternamn"/></div>
         <div class="field"><label>Företagets namn *</label><input type="text" name="godkannare_foretag" required placeholder="Salongens officiella namn"/></div>
       </div>
-      <div class="cb-row"><input type="checkbox" id="cb1" required/><label for="cb1">Jag har läst och godkänner villkoren ovan, inklusive vad som ingår och inte ingår.</label></div>
-      <div class="cb-row"><input type="checkbox" id="cb2" required/><label for="cb2">Jag bekräftar att jag beställer <strong id="cb-pkg">Grundpaketet</strong> för <strong id="cb-price">3 000 kr</strong> och att beställningen är bindande vid inskick.</label></div>
-      <div class="cb-row"><input type="checkbox" id="cb3" required/><label for="cb3">Jag godkänner att Enkel Webb behandlar mina personuppgifter enligt GDPR-texten ovan.</label></div>
-      <div class="cb-row"><input type="checkbox" id="cb4"/><label for="cb4">Jag godkänner att Enkel Webb kontaktar mig via e-post och telefon angående min beställning.</label></div>
+      <div class="cb-row"><input type="checkbox" id="cb1" name="villkor_godkanda" value="ja" required/><label for="cb1">Jag har läst och godkänner villkoren ovan, inklusive vad som ingår och inte ingår.</label></div>
+      <div class="cb-row"><input type="checkbox" id="cb2" name="bestallning_bekraftad" value="ja" required/><label for="cb2">Jag bekräftar att jag beställer <strong id="cb-pkg">Grundpaketet</strong> för <strong id="cb-price">3 000 kr</strong> och att beställningen är bindande vid inskick.</label></div>
+      <div class="cb-row"><input type="checkbox" id="cb3" name="gdpr_godkand" value="ja" required/><label for="cb3">Jag godkänner att Enkel Webb behandlar mina personuppgifter enligt GDPR-texten ovan.</label></div>
+      <div class="cb-row"><input type="checkbox" id="cb4" name="kontakt_godkand" value="ja"/><label for="cb4">Jag godkänner att Enkel Webb kontaktar mig via e-post och telefon angående min beställning.</label></div>
       <input type="hidden" name="datum" id="hidden-datum"/>
-      <input type="hidden" name="villkorsversion" value="v1.0 — 2026-04-15"/>
+      <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
+      <input type="hidden" name="villkorsversion" value="v1.1 — 2026-12-02"/>
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
+      <!-- Spamskydd (honeypot): fältet är dolt för människor, Formspree kastar inskick där det är ifyllt -->
+      <div class="hp-field" aria-hidden="true"><label>Lämna tomt<input type="text" name="_gotcha" tabindex="-1" autocomplete="off"/></label></div>
       <button type="submit" class="btn-submit" onclick="return validateForm()">Skicka beställning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
-      <p style="font-size:0.7rem;color:var(--mid);margin-top:10px;text-align:center">Beställningen skickas direkt till Enkel Webb. Kunden får en bekräftelse via e-post.</p>
+      <div class="form-status" id="form-status" role="alert"></div>
+      <p style="font-size:0.7rem;color:var(--mid);margin-top:10px;text-align:center">Din beställning skickas direkt till Enkel Webb. Vi återkommer via e-post.</p>
     </div>
 
   </form>
+
+  <div id="form-success" class="success-box" role="status" style="display:none">
+    <div class="success-icon">✓</div>
+    <h2>Tack för din beställning!</h2>
+    <p>Vi har mottagit dina uppgifter och återkommer via e-post.</p>
+    <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>
+  </div>
 </div>
 
 <!-- ══════════════════ PREVIEW ══════════════════ -->
@@ -539,7 +560,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
     <!-- footer -->
     <div class="mini-footer" id="p-footer">
       <div class="mini-footer-logo" id="p-footer-logo">Salongen</div>
-      <div class="mini-footer-copy" id="p-footer-copy">© 2025 Salongen</div>
+      <div class="mini-footer-copy" id="p-footer-copy">© 2026 Salongen</div>
     </div>
   </div>
 </div>
@@ -550,6 +571,11 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 // ══════════════════════════════════════════
 // THEMES
 // ══════════════════════════════════════════
+// Skyddar förhandsvisningen mot HTML i inmatade fält
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 const THEMES = {
   // stil=dark, farg=gold  (default)
   dark_gold: {
@@ -717,9 +743,9 @@ function syncPreview() {
 
   document.getElementById('p-logo').textContent = namn;
   document.getElementById('p-footer-logo').textContent = namn;
-  document.getElementById('p-footer-copy').textContent = `© 2025 ${namn}`;
-  document.getElementById('p-iv1').innerHTML = adress.replace(/, /g,'<br>');
-  document.getElementById('p-iv3').innerHTML = `${telefon}<br>${epost}`;
+  document.getElementById('p-footer-copy').textContent = `© ${new Date().getFullYear()} ${namn}`;
+  document.getElementById('p-iv1').innerHTML = esc(adress).replace(/, /g,'<br>');
+  document.getElementById('p-iv3').innerHTML = `${esc(telefon)}<br>${esc(epost)}`;
 }
 
 ['f-namn','f-adress','f-telefon','f-epost'].forEach(id => {
@@ -730,6 +756,7 @@ function syncPreview() {
 // HOURS TABLE
 // ══════════════════════════════════════════
 const DAYS = ['Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag','Söndag'];
+const DAY_KEYS = ['mandag','tisdag','onsdag','torsdag','fredag','lordag','sondag'];
 const DEF_OPEN  = ['09:00','09:00','09:00','09:00','09:00','10:00',''];
 const DEF_CLOSE = ['18:00','18:00','18:00','18:00','18:00','16:00',''];
 const DEF_SHUT  = [false,false,false,false,false,false,true];
@@ -755,9 +782,9 @@ function buildHours() {
     tr.id = `hr-${i}`;
     tr.innerHTML = `
       <td>${day}</td>
-      <td><select name="oppnar_${i}" id="ho-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_OPEN[i])}</select></td>
-      <td><select name="stanger_${i}" id="hc-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_CLOSE[i])}</select></td>
-      <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${i}" ${DEF_SHUT[i]?'checked':''} onchange="toggleDay(this,${i})"/>Stängt</label></td>`;
+      <td><select name="oppnar_${DAY_KEYS[i]}" id="ho-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_OPEN[i])}</select></td>
+      <td><select name="stanger_${DAY_KEYS[i]}" id="hc-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_CLOSE[i])}</select></td>
+      <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${DAY_KEYS[i]}" value="ja" ${DEF_SHUT[i]?'checked':''} onchange="toggleDay(this,${i})"/>Stängt</label></td>`;
     tbody.appendChild(tr);
   });
   // listen for changes to update preview
@@ -775,7 +802,7 @@ function toggleDay(cb, i) {
 function syncHoursPreview() {
   let lines = [];
   DAYS.forEach((day, i) => {
-    const shut = document.querySelector(`[name="stangt_${i}"]`)?.checked;
+    const shut = document.querySelector(`[name="stangt_${DAY_KEYS[i]}"]`)?.checked;
     if (shut) return;
     const open  = document.getElementById(`ho-${i}`)?.value || '';
     const close = document.getElementById(`hc-${i}`)?.value || '';
@@ -810,8 +837,8 @@ function addService(name='', price='', duration='') {
   row.className = 'svc-row';
   row.id = `svc-${id}`;
   row.innerHTML = `
-    <input type="text" name="tjanst_${id}" value="${name}" placeholder="Tjänstens namn" oninput="updatePreviewSvcs()"/>
-    <input type="text" name="pris_${id}" value="${price}" placeholder="0" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
+    <input type="text" name="tjanst_${id}" value="${esc(name)}" placeholder="Tjänstens namn" oninput="updatePreviewSvcs()"/>
+    <input type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
     <select name="tid_${id}">${buildDurationOptions(duration)}</select>
     <button type="button" class="btn-remove" onclick="removeService(${id})">×</button>`;
   document.getElementById('svc-list').appendChild(row);
@@ -830,7 +857,7 @@ function priceFocus(el) {
 }
 function priceBlur(el) {
   const raw = el.value.replace(/\s*kr$/i,'').trim();
-  if (raw && !isNaN(raw.replace(',','.'))) {
+  if (raw && !isNaN(raw.replace(/\s/g,'').replace(',','.'))) {
     el.value = raw + ' kr';
   }
 }
@@ -860,8 +887,8 @@ function updatePreviewSvcs() {
     div.style.background = t.svcBg;
     div.style.borderRight = `1px solid ${isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)'}`;
     div.innerHTML = `
-      <div class="mini-svc-name" style="font-family:${f.body}">${name}</div>
-      <div class="mini-svc-price" style="color:${t.accent};font-family:${f.head}">${price ? price+' kr' : ''}</div>
+      <div class="mini-svc-name" style="font-family:${f.body}">${esc(name)}</div>
+      <div class="mini-svc-price" style="color:${t.accent};font-family:${f.head}">${price ? esc(price)+' kr' : ''}</div>
       ${time ? `<div class="mini-svc-time" style="color:${t.mid}">${time}</div>` : ''}`;
     container.appendChild(div);
     count++;
@@ -880,45 +907,24 @@ function addTeam() {
   wrap.id = `team-${id}`;
   wrap.innerHTML = `
     <div class="team-member-header">
-      <input type="text" name="team_namn_${id}" placeholder="Namn" oninput="toggleTeamImg(${id})"/>
+      <input type="text" name="team_namn_${id}" placeholder="Namn"/>
       <input type="text" name="team_roll_${id}" placeholder="Roll / specialitet"/>
       <button type="button" class="btn-remove" onclick="document.getElementById('team-${id}').remove()">×</button>
-    </div>
-    <div class="team-img-upload" id="team-img-${id}">
-      <div class="team-img-upload-area" onclick="document.getElementById('timg-${id}').click()">
-        📷 <span>Lägg till bild på personen (valfritt)</span>
-      </div>
-      <input type="file" id="timg-${id}" name="team_bild_${id}" accept="image/*" style="display:none"/>
     </div>`;
   document.getElementById('team-list').appendChild(wrap);
-}
-
-function toggleTeamImg(id) {
-  const nameVal = document.querySelector(`[name="team_namn_${id}"]`)?.value.trim();
-  const imgDiv = document.getElementById(`team-img-${id}`);
-  if (imgDiv) imgDiv.style.display = nameVal ? 'block' : 'none';
-}
-
-// ══════════════════════════════════════════
-// IMAGE SECTION
-// ══════════════════════════════════════════
-function showImgSec(type) {
-  document.getElementById('img-upload').style.display = type==='upload' ? 'block' : 'none';
-  document.getElementById('img-link').style.display   = type==='link'   ? 'block' : 'none';
-  document.getElementById('img-email').style.display  = type==='email'  ? 'block' : 'none';
-  document.getElementById('img-none').style.display   = type==='none'   ? 'block' : 'none';
 }
 
 // ══════════════════════════════════════════
 // PACKAGE TOGGLE
 // ══════════════════════════════════════════
-document.querySelectorAll('input[name="paket"]').forEach(r => {
-  r.addEventListener('change', () => {
-    const isPremium = r.value.includes('5 000');
+function applyPackage() {
+  {
+    const isPremium = !!document.querySelector('input[name="paket"]:checked')?.value.includes('5 000');
     document.getElementById('hidden-price').value = isPremium ? '5000' : '3000';
 
     ['lock-text','lock-team','lock-reviews'].forEach(id => {
       document.getElementById(id).classList.toggle('unlocked', isPremium);
+      document.getElementById(id).inert = !isPremium;
     });
 
     const badges = {
@@ -939,17 +945,15 @@ document.querySelectorAll('input[name="paket"]').forEach(r => {
     document.getElementById('legal-changes').textContent = changes;
     document.getElementById('cb-pkg').textContent        = pkg + 'et';
     updateTotalPrice();
-  });
-});
+  }
+}
+document.querySelectorAll('input[name="paket"]').forEach(r => r.addEventListener('change', applyPackage));
 
 // ══════════════════════════════════════════
 // URL PREFILL
 // ══════════════════════════════════════════
 function getParam(k) { return new URLSearchParams(window.location.search).get(k) || ''; }
 
-// ══════════════════════════════════════════
-// INIT
-// ══════════════════════════════════════════
 // ══════════════════════════════════════════
 // TOTAL PRICE (paket + publicering)
 // ══════════════════════════════════════════
@@ -962,6 +966,7 @@ function updateTotalPrice() {
   document.getElementById('sp-price').textContent    = formatted;
   document.getElementById('legal-price').textContent = formatted;
   document.getElementById('cb-price').textContent    = formatted;
+  document.getElementById('hidden-total').value = formatted;
   const pubRow = document.getElementById('pub-row');
   if (pubRow) pubRow.style.display = isPub ? 'flex' : 'none';
 }
@@ -988,6 +993,17 @@ function validateForm() {
     }
   }
 
+  const tel  = document.getElementById('f-telefon');
+  const mail = document.getElementById('f-epost');
+  if (!tel.value.trim() && !mail.value.trim()) {
+    tel.style.borderColor = '#C0392B';
+    mail.style.borderColor = '#C0392B';
+    tel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    tel.focus();
+    alert('Fyll i telefonnummer eller e-post så att vi kan nå dig.');
+    return false;
+  }
+
   const checkboxes = [
     { id: 'cb1', msg: 'Du måste godkänna villkoren för att fortsätta.' },
     { id: 'cb2', msg: 'Du måste bekräfta beställningen för att fortsätta.' },
@@ -1004,6 +1020,75 @@ function validateForm() {
   }
 
   return true;
+}
+
+// ══════════════════════════════════════════
+// INSKICK (AJAX till Formspree, svensk bekräftelse på sidan)
+// ══════════════════════════════════════════
+function setSending(on) {
+  const btn = document.querySelector('.btn-submit');
+  btn.disabled = on;
+  btn.style.opacity = on ? '0.6' : '';
+  btn.firstChild.textContent = on ? 'Skickar … ' : 'Skicka beställning ';
+}
+
+function showStatus(html) {
+  const box = document.getElementById('form-status');
+  box.innerHTML = html;
+  box.style.display = html ? 'block' : 'none';
+  if (html) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function showSuccess() {
+  const egnaBilder = document.querySelector('input[name="bilder"]:checked')?.value.startsWith('Egna');
+  document.getElementById('orderForm').style.display = 'none';
+  document.querySelectorAll('.form-title, .form-subtitle').forEach(el => el.style.display = 'none');
+  document.getElementById('success-img').style.display = egnaBilder ? 'block' : 'none';
+  document.getElementById('form-success').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function submitOrder(e) {
+  e.preventDefault();
+  const form = e.target;
+  if (form.dataset.sending === '1') return;
+  form.dataset.sending = '1';
+  setSending(true);
+  showStatus('');
+  document.getElementById('hidden-datum').value = new Date().toLocaleDateString('sv-SE');
+  // Svara-knappen i inkorgen går direkt till kunden (skickas bara om e-post är ifylld)
+  const replyTo = document.getElementById('hidden-replyto');
+  replyTo.value = document.getElementById('f-epost').value.trim();
+  replyTo.disabled = !replyTo.value;
+
+  try {
+    const res = await fetch(form.action, {
+      method: 'POST',
+      body: new URLSearchParams(new FormData(form)),
+      headers: { 'Accept': 'application/json' }
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (res.ok) { showSuccess(); return; }
+
+    const errs = Array.isArray(data.errors) ? data.errors : [];
+    if (errs.some(x => /captcha/i.test(`${x.code || ''} ${x.message || ''}`))) {
+      // Formspree kräver captcha för formuläret: skicka på vanligt sätt så att beställningen ändå kommer fram
+      HTMLFormElement.prototype.submit.call(form);
+      return;
+    }
+    const err = new Error(errs.map(x => x.message).filter(Boolean).join(' ') || `HTTP ${res.status}`);
+    err.fromServer = true;
+    throw err;
+  } catch (err) {
+    console.error('Inskicket misslyckades:', err);
+    const why = err.fromServer
+      ? 'Något gick fel hos vår formulärtjänst. Vänta en stund och försök igen.'
+      : 'Kontrollera din internetanslutning och försök igen.';
+    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Inget har skickats ännu, så dina uppgifter finns kvar i formuläret. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
+    setSending(false);
+    form.dataset.sending = '';
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1025,13 +1110,36 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   buildHours();
-  addService('Klippning','350','30min');
-  addService('Färgning','799','60min');
-  addService('Klippning & Färg','1099','90min');
+  addService('Klippning','350 kr','30min');
+  addService('Färgning','799 kr','60min');
+  addService('Klippning & Färg','1 099 kr','90min');
+
+  // förval av paket via länk, t.ex. ?paket=premium
+  const paketParam = new URLSearchParams(location.search).get('paket');
+  if (paketParam === 'premium') document.getElementById('pkg2').checked = true;
+  if (paketParam === 'grund')   document.getElementById('pkg1').checked = true;
+
+  // koppla etiketter till sina fält (skärmläsare, klick på etiketten)
+  document.querySelectorAll('.field').forEach((f, i) => {
+    const l = f.querySelector('label'), c = f.querySelector('input, textarea, select');
+    if (l && c && !l.htmlFor) { if (!c.id) c.id = 'fld-' + i; l.htmlFor = c.id; }
+  });
+
+  document.getElementById('orderForm').addEventListener('submit', submitOrder);
 
   updatePreview();
   syncPreview();
-  showImgSec('none');
+  syncState();
+});
+
+// Synka allt som beror på valda alternativ (även när webbläsaren återställer ett ifyllt formulär)
+function syncState() {
+  applyPackage();
+}
+window.addEventListener('pageshow', () => {
+  document.getElementById('orderForm').dataset.sending = '';
+  setSending(false);
+  syncState();
 });
 </script>
 </body>

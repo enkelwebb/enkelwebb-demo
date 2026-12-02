@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>DEMO — Atelier Hår</title>
+  <meta name="description" content="Atelier Hår på Kungsgatan i Stockholm. Klippning, färgning och behandlingar. Boka din tid online via Bokadirekt."/>
   <link href="https://fonts.googleapis.com/css2?family=Tenor+Sans&family=Jost:wght@200;300;400;500&family=Jost:ital,wght@1,300&display=swap" rel="stylesheet"/>
   <style>
     :root {
@@ -41,14 +42,22 @@
       font-weight: 400;
       font-size: 0.68rem;
       letter-spacing: 0.25em;
-      padding: 7px;
+      padding: 7px 12px;
       text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      height: 29px;
+      line-height: 15px;
     }
+    .demo-banner a { color: inherit; }
+    /* När demo-bannern tas bort hamnar menyn automatiskt högst upp */
+    .demo-banner + nav { top: 29px; }
 
     /* ── NAV ── */
     nav {
       position: fixed;
-      top: 29px; left: 0; right: 0;
+      top: 0; left: 0; right: 0;
       z-index: 100;
       display: flex;
       justify-content: space-between;
@@ -723,7 +732,9 @@
     /* ── RESPONSIVE ── */
     @media (max-width: 900px) {
       nav { padding: 18px 24px; }
-      .nav-links { display: none; }
+      .nav-links a:not(.nav-book) { display: none; }
+      .nav-book { padding: 9px 18px; }
+      .demo-banner { letter-spacing: 0.1em; }
       .hero { grid-template-columns: 1fr; }
       .hero-right { display: none; }
       .hero-left { padding: 0 24px 64px; }
@@ -748,34 +759,39 @@
       footer { grid-template-columns: 1fr; gap: 16px; padding: 40px 24px; text-align: center; }
       .footer-right { text-align: center; }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal, .hero-tag, .hero-title, .hero-sub, .hero-cta, .hero-eyebrow, .hero-actions { opacity: 1; transform: none; animation: none; transition: none; }
+    }
   </style>
 </head>
 <body>
 
   <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-  <div class="demo-banner">⚠ Demosite — Ej ett riktigt företag — dittnamn.se</div>
+  <div class="demo-banner">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">Enkel Webb</a></div>
 
   <!-- NAV -->
   <nav>
-    <a href="#" class="nav-logo">Atelier Hår</a>
+    <a href="#top" class="nav-logo">Atelier Hår</a>
     <div class="nav-links">
       <a href="#om-oss">Om oss</a>
       <a href="#tjanster">Tjänster</a>
       <a href="#teamet">Teamet</a>
       <a href="#galleri">Galleri</a>
       <a href="#hitta-oss">Kontakt</a>
-      <a href="https://www.bokadirekt.se" target="_blank" class="nav-book">Boka nu</a>
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka nu</a>
     </div>
   </nav>
 
   <!-- HERO -->
-  <section class="hero">
+  <section class="hero" id="top">
     <div class="hero-left">
-      <p class="hero-eyebrow">Premiumpåvård sedan 2010 · Stockholm</p>
+      <p class="hero-eyebrow">Premiumhårvård sedan 2010 · Stockholm</p>
       <h1 class="hero-title">Hårvård<br>som en<br><em>konst.</em></h1>
       <p class="hero-sub">Vi skapar mer än stilar — vi skapar självförtroende. Välkommen till en salong där varje detalj är genomtänkt och varje besök är en upplevelse.</p>
       <div class="hero-actions">
-        <a href="https://www.bokadirekt.se" target="_blank" class="btn-primary">Boka din tid</a>
+        <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="btn-primary">Boka din tid</a>
         <a href="#tjanster" class="btn-ghost">Se våra tjänster</a>
       </div>
     </div>
@@ -795,7 +811,7 @@
       <p class="section-text" style="margin-top:16px">Vi lyssnar. Vi rådgiver. Vi levererar.</p>
       <div class="about-stats">
         <div>
-          <div class="stat-num">14+</div>
+          <div class="stat-num">15+</div>
           <div class="stat-label">År i branschen</div>
         </div>
         <div>
@@ -916,7 +932,7 @@
         </div>
         <p class="review-text">Absolut bästa salongen jag besökt. Sofia förstod exakt vad jag ville ha och resultatet översteg alla förväntningar. Kommer definitivt tillbaka.</p>
         <p class="review-author">Anna K.</p>
-        <p class="review-date">Mars 2025</p>
+        <p class="review-date">Oktober 2026</p>
       </div>
       <div class="review-card reveal reveal-delay-2">
         <div class="review-stars">
@@ -924,7 +940,7 @@
         </div>
         <p class="review-text">Fantastisk atmosfär och otroligt professionellt bemötande. Marcus är en mästare på sin konst — hår som aldrig suttit bättre.</p>
         <p class="review-author">Erik S.</p>
-        <p class="review-date">Februari 2025</p>
+        <p class="review-date">September 2026</p>
       </div>
       <div class="review-card reveal reveal-delay-3">
         <div class="review-stars">
@@ -932,7 +948,7 @@
         </div>
         <p class="review-text">Ida gjorde en fantastisk behandling på mitt sköra hår. Märker verkligen skillnaden. Hela teamet är varmt och professionellt — rekommenderas varmt!</p>
         <p class="review-author">Maja L.</p>
-        <p class="review-date">Januari 2025</p>
+        <p class="review-date">Augusti 2026</p>
       </div>
     </div>
   </section>
@@ -945,7 +961,7 @@
     </div>
     <div class="booking-right reveal reveal-delay-2">
       <p class="section-text">Enkel och snabb bokning online via Bokadirekt. Välj frisör, tjänst och tid — vi tar hand om resten.</p>
-      <a href="https://www.bokadirekt.se" target="_blank" class="btn-white">
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="btn-white">
         Boka via Bokadirekt
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       </a>
@@ -976,17 +992,18 @@
         </div>
         <div class="info-row">
           <span class="info-row-label">E-post</span>
-          <span class="info-row-value"><a href="mailto:hej@atelierhår.se">hej@atelierhår.se</a></span>
+          <span class="info-row-value"><a href="mailto:hej@atelierhar.se">hej@atelierhar.se</a></span>
         </div>
         <div class="info-row">
           <span class="info-row-label">Instagram</span>
-          <span class="info-row-value"><a href="https://www.instagram.com" target="_blank">@atelierhår</a></span>
+          <span class="info-row-value"><a href="https://www.instagram.com" target="_blank" rel="noopener">@atelierhar</a></span>
         </div>
       </div>
     </div>
     <div class="map-container reveal reveal-delay-2">
       <!-- Byt ut src mot kundens Google Maps embed-länk -->
       <iframe
+        title="Karta till salongen"
         src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2034.9!2d18.0635!3d59.3346!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x465f9d3a0b7f9c1f%3A0x1!2sKungsgatan+38%2C+Stockholm!5e0!3m2!1ssv!2sse!4v1"
         allowfullscreen=""
         loading="lazy"
@@ -998,13 +1015,14 @@
   <!-- FOOTER -->
   <footer>
     <span class="footer-logo">Atelier Hår</span>
-    <span class="footer-center">© 2025 Atelier Hår · Alla rättigheter förbehållna</span>
+    <span class="footer-center">© <span class="js-year">2026</span> Atelier Hår · Alla rättigheter förbehållna</span>
     <div class="footer-right">
-      <a href="https://www.bokadirekt.se" target="_blank">Boka via Bokadirekt</a>
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener">Boka via Bokadirekt</a>
     </div>
   </footer>
 
   <script>
+    document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
     const reveals = document.querySelectorAll('.reveal');
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(e => {

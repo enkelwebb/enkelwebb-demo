@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
 <title>Enkel Webb — Länkgenerator</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Epilogue:wght@300;400&display=swap" rel="stylesheet"/>
 <style>
@@ -24,8 +25,8 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 .fg.w1{grid-template-columns:1fr;}
 .field{display:flex;flex-direction:column;gap:5px;}
 .field label{font-size:0.63rem;font-weight:400;letter-spacing:0.15em;text-transform:uppercase;color:#7A756E;}
-.field input{background:#fff;border:1.5px solid #E0DAD2;color:#141210;font-family:'Epilogue',sans-serif;font-size:0.85rem;font-weight:300;padding:10px 12px;outline:none;transition:border-color 0.2s;width:100%;}
-.field input:focus{border-color:#141210;}
+.field input,.field select{background:#fff;border:1.5px solid #E0DAD2;color:#141210;font-family:'Epilogue',sans-serif;font-size:0.85rem;font-weight:300;padding:10px 12px;outline:none;transition:border-color 0.2s;width:100%;}
+.field input:focus,.field select:focus{border-color:#141210;}
 
 .result-box{background:#141210;padding:24px 28px;margin-top:20px;display:none;}
 .result-label{font-size:0.62rem;letter-spacing:0.2em;text-transform:uppercase;color:rgba(255,255,255,0.4);margin-bottom:10px;}
@@ -62,7 +63,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 <div class="page">
 
   <div class="header">
-    <div class="brand">Enkel Webb — Internt verktyg</div>
+    <div class="brand">Enkel Webb — Internt verktyg · öppnas lokalt, publiceras inte</div>
     <h1>Länkgenerator</h1>
     <p>Fyll i det du hittat om kunden — generera sedan en länk att skicka. Kunden öppnar formuläret med uppgifterna ifyllda och behöver bara kontrollera och komplettera.</p>
   </div>
@@ -75,23 +76,30 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
   <div class="card">
     <div class="card-title">Kundinformation</div>
     <div class="fg">
-      <div class="field"><label>Företagsnamn *</label><input type="text" id="g-namn" placeholder="Salongen Strand" oninput="generate()"/></div>
-      <div class="field"><label>Telefonnummer</label><input type="text" id="g-telefon" placeholder="+46 54 123 45 67" oninput="generate()"/></div>
+      <div class="field"><label for="g-namn">Företagsnamn *</label><input type="text" id="g-namn" placeholder="Salongen Strand" oninput="generate()"/></div>
+      <div class="field"><label for="g-telefon">Telefonnummer</label><input type="text" id="g-telefon" placeholder="+46 54 123 45 67" oninput="generate()"/></div>
     </div>
     <div class="fg w1">
-      <div class="field"><label>Adress</label><input type="text" id="g-adress" placeholder="Storgatan 22, 652 24 Karlstad" oninput="generate()"/></div>
+      <div class="field"><label for="g-adress">Adress</label><input type="text" id="g-adress" placeholder="Storgatan 22, 652 24 Karlstad" oninput="generate()"/></div>
     </div>
     <div class="fg">
-      <div class="field"><label>E-post</label><input type="email" id="g-epost" placeholder="hej@salong.se" oninput="generate()"/></div>
-      <div class="field"><label>Instagram</label><input type="text" id="g-instagram" placeholder="@salongen" oninput="generate()"/></div>
+      <div class="field"><label for="g-epost">E-post</label><input type="email" id="g-epost" placeholder="hej@salong.se" oninput="generate()"/></div>
+      <div class="field"><label for="g-instagram">Instagram</label><input type="text" id="g-instagram" placeholder="@salongen" oninput="generate()"/></div>
     </div>
-    <div class="fg w1">
-      <div class="field"><label>Facebook</label><input type="text" id="g-facebook" placeholder="@salongen" oninput="generate()"/></div>
+    <div class="fg">
+      <div class="field"><label for="g-facebook">Facebook</label><input type="text" id="g-facebook" placeholder="@salongen" oninput="generate()"/></div>
+      <div class="field"><label for="g-paket">Förvalt paket</label>
+        <select id="g-paket" onchange="generate()">
+          <option value="">Inget förval</option>
+          <option value="grund">Grundpaket</option>
+          <option value="premium">Premiumpaket</option>
+        </select>
+      </div>
     </div>
   </div>
 
   <!-- GENERATE BUTTON -->
-  <button class="btn btn-generate" onclick="generate()">
+  <button type="button" class="btn btn-generate" onclick="generate()">
     Generera länk
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
   </button>
@@ -124,8 +132,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 </div>
 
 <script>
-// ── Byt ut denna URL mot din riktiga GitHub Pages-adress ──
-const BASE_URL = 'https://AutoGadgetHive.github.io/enkelwebb-demo/enkel-webb-formular.html';
+const BASE_URL = 'https://enkelwebben.se/enkel-webb-formular.html';
 
 function generate() {
   const namn      = document.getElementById('g-namn').value.trim();
@@ -134,6 +141,7 @@ function generate() {
   const epost     = document.getElementById('g-epost').value.trim();
   const instagram = document.getElementById('g-instagram').value.trim();
   const facebook  = document.getElementById('g-facebook').value.trim();
+  const paket     = document.getElementById('g-paket').value;
 
   if (!namn) {
     document.getElementById('result-box').style.display = 'none';
@@ -147,6 +155,7 @@ function generate() {
   if (epost)     params.set('epost', epost);
   if (instagram) params.set('instagram', instagram);
   if (facebook)  params.set('facebook', facebook);
+  if (paket)     params.set('paket', paket);
 
   const url = `${BASE_URL}?${params.toString()}`;
 
@@ -157,15 +166,30 @@ function generate() {
 
 function copyLink() {
   const url = document.getElementById('result-url').textContent;
-  navigator.clipboard.writeText(url).then(() => {
-    const btn = document.getElementById('copy-btn');
+  const btn = document.getElementById('copy-btn');
+  const done = () => {
     btn.textContent = '✓ Kopierad!';
     btn.classList.add('copied');
     setTimeout(() => {
-      btn.innerHTML = '📋 Kopiera länk';
+      btn.textContent = '📋 Kopiera länk';
       btn.classList.remove('copied');
     }, 2000);
-  });
+  };
+  // Fallback om webbläsaren inte tillåter urklipp (t.ex. när filen öppnas lokalt)
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok) done(); else prompt('Kopiera länken:', url);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(done, fallback);
+  } else {
+    fallback();
+  }
 }
 </script>
 </body>

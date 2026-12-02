@@ -3,7 +3,20 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Enkel Webb — Hemsidor för småföretag</title>
+  <title>Enkel Webb — Hemsidor för frisörer och småföretag</title>
+  <meta name="description" content="Färdiga hemsidor för frisörer och småföretag. Fast pris från 3 000 kr, engångsbetalning, bokningsknapp till Bokadirekt."/>
+  <meta name="theme-color" content="#EDEAE3"/>
+  <link rel="canonical" href="https://enkelwebben.se/"/>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%233D5A45'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='28' font-weight='700' fill='%23F8F6F1' text-anchor='middle'%3EEW%3C/text%3E%3C/svg%3E"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:locale" content="sv_SE"/>
+  <meta property="og:site_name" content="Enkel Webb"/>
+  <meta property="og:title" content="Enkel Webb — Hemsidor för frisörer och småföretag"/>
+  <meta property="og:description" content="Färdiga hemsidor med fast pris från 3 000 kr. Engångsbetalning, bokningsknapp till Bokadirekt."/>
+  <meta property="og:url" content="https://enkelwebben.se/"/>
+  <meta property="og:image" content="https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1200&q=80"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Epilogue:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet"/>
   <style>
     :root {
@@ -39,8 +52,10 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 28px 56px;
-      mix-blend-mode: multiply;
+      padding: 22px 56px;
+      background: rgba(237,234,227,0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
     }
 
     .nav-logo {
@@ -238,8 +253,6 @@
       padding-top: 4px;
     }
 
-    .step-content { }
-
     .step-title {
       font-family: 'Syne', sans-serif;
       font-size: 1.05rem;
@@ -288,7 +301,6 @@
       overflow: hidden;
       text-decoration: none;
       display: block;
-      group: true;
     }
 
     .template-preview {
@@ -602,6 +614,15 @@
     }
     .price-cta:hover { background: var(--bg); gap: 18px; }
 
+    .price-addon {
+      grid-column: 1 / -1;
+      padding: 28px 56px 0;
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.55);
+      text-align: center;
+    }
+    .price-addon strong { color: var(--white); font-weight: 400; }
+
     /* ── CONTACT ── */
     .contact {
       padding: 120px 56px;
@@ -612,8 +633,6 @@
       background: var(--section-alt);
       border-top: 1px solid var(--rule);
     }
-
-    .contact-left { }
 
     .contact-form-btn {
       display: inline-flex;
@@ -746,23 +765,28 @@
       .pricing { grid-template-columns: 1fr; padding: 72px 24px; }
       .contact { grid-template-columns: 1fr; padding: 72px 24px; gap: 48px; }
       footer { flex-direction: column; gap: 12px; text-align: center; padding: 28px 24px; }
-      body { cursor: auto; }
-      .cursor, .cursor-ring { display: none; }
+      .hero-title { font-size: clamp(2.2rem, 11.5vw, 3.8rem); }
+      .price-card { padding: 48px 28px; }
+      .price-amount { font-size: 2.8rem; }
+      .price-addon { padding: 24px 0 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal, .hero-tag, .hero-title, .hero-bottom, .hero-top-label { opacity: 1; transform: none; animation: none; transition: none; }
     }
   </style>
 </head>
 <body>
 
-
-
   <!-- NAV -->
   <nav>
-    <a href="#" class="nav-logo">Enkel Webb</a>
+    <a href="#top" class="nav-logo">Enkel Webb</a>
     <a href="#kontakt" class="nav-contact">Kontakta oss</a>
   </nav>
 
   <!-- HERO -->
-  <section class="hero">
+  <section class="hero" id="top">
     <div class="hero-number">EW</div>
     <div class="hero-top-label">Hemsidor · Småföretag · Sverige</div>
     <div class="hero-content">
@@ -802,14 +826,14 @@
         <span class="step-num">02</span>
         <div class="step-content">
           <p class="step-title">Vi anpassar den</p>
-          <p class="step-desc">Du skickar oss ditt namn, adress, priser och bilder. Vi byter ut all information och gör sidan till din — inom 48 timmar.</p>
+          <p class="step-desc">Du skickar oss ditt namn, adress, priser och bilder. Vi byter ut all information och gör sidan till din. Inom 48 timmar från att vi fått allt underlag får du en förhandsvisning.</p>
         </div>
       </div>
       <div class="step reveal reveal-delay-3">
         <span class="step-num">03</span>
         <div class="step-content">
           <p class="step-title">Du får filerna</p>
-          <p class="step-desc">Vi levererar klara filer som du enkelt laddar upp hos ett webbhotell för några kronor i månaden. Engångsbetalning — inga dolda kostnader.</p>
+          <p class="step-desc">Vi levererar klara filer som du laddar upp hos ett webbhotell. Hemsidan betalar du en gång. Domän och webbhotell betalar du själv direkt till din leverantör.</p>
         </div>
       </div>
     </div>
@@ -826,8 +850,8 @@
     </div>
     <div class="templates">
 
-      <!-- MALL 1 — byt ut href mot din riktiga GitHub-länk -->
-      <a href="https://enkelwebb.github.io/enkelwebb-demo/mall1.html" target="_blank" class="template-card reveal reveal-delay-1">
+      <!-- MALL 1 -->
+      <a href="/mall1.html" target="_blank" rel="noopener" class="template-card reveal reveal-delay-1">
         <div class="template-tag">Grundmall</div>
         <div class="template-preview">
           <div class="preview-inner preview-1">
@@ -874,8 +898,8 @@
         </div>
       </a>
 
-      <!-- MALL 2 — byt ut href mot din riktiga GitHub-länk -->
-      <a href="https://enkelwebb.github.io/enkelwebb-demo/mall2.html" target="_blank" class="template-card reveal reveal-delay-2">
+      <!-- MALL 2 -->
+      <a href="/mall2.html" target="_blank" rel="noopener" class="template-card reveal reveal-delay-2">
         <div class="template-tag premium">Premiummall</div>
         <div class="template-preview">
           <div class="preview-inner preview-2">
@@ -940,16 +964,17 @@
       <p class="price-label">Grundpaket</p>
       <p class="price-name">Grundmall</p>
       <p class="price-amount">3 000<span style="font-size:1.5rem;font-weight:400"> kr</span></p>
-      <p class="price-note">Engångsbetalning · Inga löpande kostnader</p>
+      <p class="price-note">Engångsbetalning · Domän och webbhotell ingår inte</p>
       <div class="price-features">
         <div class="price-feature"><div class="price-feature-dot"></div>En sida med all viktig information</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Bokningsknapp länkad till Bokadirekt</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Adress, öppettider & kontakt</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Mobilanpassad & snabb</div>
-        <div class="price-feature"><div class="price-feature-dot"></div>Leverans inom 48 timmar</div>
+        <div class="price-feature"><div class="price-feature-dot"></div>Förhandsvisning inom 48 h från komplett underlag</div>
+        <div class="price-feature"><div class="price-feature-dot"></div>1 ändringsrunda ingår</div>
       </div>
-      <a href="#kontakt" class="price-cta">
-        Kom igång
+      <a href="enkel-webb-formular-public.html?paket=grund" class="price-cta">
+        Beställ grundpaket
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       </a>
     </div>
@@ -957,19 +982,21 @@
       <p class="price-label">Premiumpaket</p>
       <p class="price-name">Premiummall</p>
       <p class="price-amount">5 000<span style="font-size:1.5rem;font-weight:400"> kr</span></p>
-      <p class="price-note">Engångsbetalning · Inga löpande kostnader</p>
+      <p class="price-note">Engångsbetalning · Domän och webbhotell ingår inte</p>
       <div class="price-features">
         <div class="price-feature"><div class="price-feature-dot"></div>Allt i grundpaketet</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Bildgalleri med dina egna foton</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Möt teamet — presentation av personal</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Kundrecensioner</div>
         <div class="price-feature"><div class="price-feature-dot"></div>Google Maps inbäddad karta</div>
+        <div class="price-feature"><div class="price-feature-dot"></div>2 ändringsrundor ingår</div>
       </div>
-      <a href="#kontakt" class="price-cta">
-        Kom igång
+      <a href="enkel-webb-formular-public.html?paket=premium" class="price-cta">
+        Beställ premiumpaket
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
       </a>
     </div>
+    <p class="price-addon">Tillval: <strong>publiceringshjälp +500 kr</strong> — vi laddar upp sidan på ditt webbhotell åt dig.</p>
   </section>
 
   <!-- CONTACT -->
@@ -983,7 +1010,7 @@
       </a>
     </div>
     <div class="contact-right reveal reveal-delay-2">
-      <a href="tel:+46700000000" class="contact-row">
+      <a href="tel:+46722132687" class="contact-row">
         <span class="contact-row-label">Telefon</span>
         <span class="contact-row-value">+46 72 213 26 87</span>
       </a>
@@ -997,11 +1024,11 @@
   <!-- FOOTER -->
   <footer>
     <span class="footer-logo">Enkel Webb</span>
-    <span class="footer-copy">© 2025 Enkel Webb · Alla rättigheter förbehållna</span>
+    <span class="footer-copy">© <span id="year">2026</span> Enkel Webb · Alla rättigheter förbehållna</span>
   </footer>
 
   <script>
-
+    document.getElementById('year').textContent = new Date().getFullYear();
 
     // Scroll reveal
     const reveals = document.querySelectorAll('.reveal');

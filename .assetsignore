@@ -1,0 +1,8 @@
+# Filer som inte ska publiceras på enkelwebben.se
+.git
+.github
+*.md
+.assetsignore
+wrangler.*
+# Internt verktyg: öppna filen lokalt i stället
+lankgenerator.html
