@@ -457,6 +457,25 @@
       html { scroll-behavior: auto; }
       .reveal, .hero-tag, .hero-title, .hero-sub, .hero-cta, .hero-eyebrow, .hero-actions { opacity: 1; transform: none; animation: none; transition: none; }
     }
+  
+    /* ── MOBIL ── */
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    .hero { height: 100vh; height: 100svh; }
+    @media (max-width: 768px) {
+      .hero { min-height: 560px; }
+      .section-label, .info-block-label { font-size: 0.75rem; }
+      .demo-banner { font-size: 0.68rem; letter-spacing: 0.06em; }
+      .nav-logo { font-size: 1.15rem; }
+      .nav-book { padding: 12px 18px; }
+      .info-block-value a { display: inline-block; padding: 8px 0; }
+      .info-block-value { line-height: 1.6; }
+      .hero-cta, .btn-gold { padding: 18px 28px; }
+    }
+      @media (max-width: 768px) {
+      .demo-banner { font-size: 0.7rem; letter-spacing: 0.04em; }
+      .nav-logo { padding: 10px 0; margin: -10px 0; }
+      .hero { height: auto; min-height: 100vh; min-height: 100svh; padding-top: 130px; }
+    }
   </style>
 </head>
 <body>

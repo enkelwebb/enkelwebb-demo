@@ -764,6 +764,39 @@
       html { scroll-behavior: auto; }
       .reveal, .hero-tag, .hero-title, .hero-sub, .hero-cta, .hero-eyebrow, .hero-actions { opacity: 1; transform: none; animation: none; transition: none; }
     }
+  
+    /* ── MOBIL ── */
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    /* ankarlänkar hamnar inte under den fasta menyn */
+    section[id] { scroll-margin-top: 130px; }
+    @media (max-width: 900px) {
+      section[id] { scroll-margin-top: 104px; }
+      .hero { height: auto; min-height: 100vh; min-height: 100svh; padding-top: 110px; }
+      .hero-left { padding: 24px 24px 56px; }
+      .hero-actions { gap: 20px 28px; flex-wrap: wrap; }
+      .btn-primary { padding: 16px 32px; }
+      .btn-ghost { padding: 12px 0 4px; }
+      .about-stats { gap: 24px 32px; flex-wrap: wrap; }
+      .section-eyebrow, .hero-eyebrow, .service-num, .info-row-label, .footer-center, .footer-right, .stat-label, .review-date, .team-role { font-size: 0.75rem; }
+      .demo-banner { font-size: 0.68rem; }
+      .info-row { grid-template-columns: 96px 1fr; }
+      .info-row-value a, .footer-right a { display: inline-block; padding: 8px 0; }
+      .info-row-value { line-height: 1.6; }
+      .map-container { height: 320px; }
+      .review-card { padding: 36px 24px; }
+      .service-card { padding: 32px 22px; }
+    }
+    @media (max-width: 480px) {
+      nav { padding: 14px 16px; }
+      .nav-logo { font-size: 1rem; letter-spacing: 0.08em; }
+      .nav-book { padding: 11px 14px; letter-spacing: 0.1em !important; }
+      .services-list { grid-template-columns: 1fr; }
+      .gallery-grid { grid-template-rows: 180px 180px 180px; }
+    }
+      @media (max-width: 768px) {
+      .demo-banner { font-size: 0.7rem; letter-spacing: 0.04em; }
+      .nav-logo { padding: 10px 0; margin: -10px 0; }
+    }
   </style>
 </head>
 <body>

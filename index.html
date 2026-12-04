@@ -775,6 +775,19 @@
       html { scroll-behavior: auto; }
       .reveal, .hero-tag, .hero-title, .hero-bottom, .hero-top-label { opacity: 1; transform: none; animation: none; transition: none; }
     }
+  
+    /* ── MOBIL ── */
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 76px; }
+    .hero { min-height: 100vh; min-height: 100svh; padding-top: 110px; }
+    .nav-logo, .nav-contact { padding: 14px 0; margin: -14px 0; }
+    @media (max-width: 860px) {
+      .hero-tag, .section-label, .template-tag, .price-label, .contact-row-label, .step-num { font-size: 0.75rem; }
+      .footer-copy { font-size: 0.75rem; }
+      .contact-form-btn { width: 100%; justify-content: center; text-align: center; letter-spacing: 0.08em; padding: 18px 20px; }
+      .price-cta { width: 100%; justify-content: center; padding: 16px 20px; }
+      .template-info { padding: 22px 20px; }
+      .contact-row { padding: 20px 0; }
+    }
   </style>
 </head>
 <body>

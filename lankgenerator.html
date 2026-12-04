@@ -57,6 +57,19 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
   .page{padding:32px 20px;}
   .fg{grid-template-columns:1fr;}
 }
+
+/* ── MOBIL ── */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+@media(max-width:600px){
+  .field input,.field select{font-size:16px;min-height:44px;}
+  .field label{font-size:0.72rem;}
+  .header h1{font-size:1.5rem;}
+  .card{padding:22px 18px;}
+  .result-actions .btn{flex:1;justify-content:center;min-height:44px;}
+}
+
+.field input,.field select{font-size:16px;}
+.field label,.step-n{font-size:0.72rem;}
 </style>
 </head>
 <body>
@@ -77,7 +90,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
     <div class="card-title">Kundinformation</div>
     <div class="fg">
       <div class="field"><label for="g-namn">Företagsnamn *</label><input type="text" id="g-namn" placeholder="Salongen Strand" oninput="generate()"/></div>
-      <div class="field"><label for="g-telefon">Telefonnummer</label><input type="text" id="g-telefon" placeholder="+46 54 123 45 67" oninput="generate()"/></div>
+      <div class="field"><label for="g-telefon">Telefonnummer</label><input type="tel" id="g-telefon" placeholder="+46 54 123 45 67" oninput="generate()"/></div>
     </div>
     <div class="fg w1">
       <div class="field"><label for="g-adress">Adress</label><input type="text" id="g-adress" placeholder="Storgatan 22, 652 24 Karlstad" oninput="generate()"/></div>

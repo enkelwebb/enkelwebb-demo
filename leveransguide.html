@@ -81,6 +81,25 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
   .contact-box{grid-template-columns:1fr;}
   .header h1{font-size:1.6rem;}
 }
+
+/* ── MOBIL ── */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+@media(max-width:600px){
+  .section-label,.providers th,.badge,.contact-item-label,.step-num{font-size:0.72rem;}
+  .contact-item-val a{display:inline-block;padding:8px 0;}
+  .step{grid-template-columns:40px 1fr;gap:14px;}
+  .step-content code{word-break:break-word;}
+}
+
+.section-label,.providers th,.contact-item-label{font-size:0.72rem;}
+.badge,.step-num{font-size:0.72rem;}
+@media(max-width:600px){
+  .providers{table-layout:fixed;}
+  .providers th{letter-spacing:0.06em;padding:8px 4px;}
+  .providers th:nth-child(2),.providers td:nth-child(2){width:72px;}
+  .providers td{padding:10px 4px;overflow-wrap:anywhere;}
+}
+.contact-item-val a{display:inline-block;padding:10px 0;margin:-10px 0;}
 </style>
 </head>
 <body>
