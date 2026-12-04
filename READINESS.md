@@ -10,7 +10,7 @@
 
 ## Verified on the live site
 - Homepage correct telephone href: tel:+46722132687; contact email unchanged.
-- Basic and premium demos load on the same domain, labelled fictional demos, with noindex metadata. Basic demo phone href matches its display text.
+- Basic and premium demos load on the same domain, labelled fictional demos, with noindex metadata. Basic demo phone href matches its display text. The premium demo map rendered its map region and directions controls.
 - The public order form preselects the premium package from its link.
 - Live totals change correctly: 3000 / 3500 / 5000 / 5500 kr, including the optional 500 kr publishing help.
 - Required-field validation blocks the incomplete form and focuses the missing company name.
@@ -26,7 +26,7 @@
 - Added www.enkelwebben.se to the existing Worker. Both apex and www appear in Worker Domains and proxied DNS records.
 - Cloudflare shows an active certificate covering www.
 - Enabled a permanent 301 redirect from https://www.enkelwebben.se/* to https://enkelwebben.se/${1}, preserving query strings.
-- Final browser lookup for www still returned ERR_NAME_NOT_RESOLVED. DNS propagation/cache is a possible cause; end-to-end www redirect remains unverified. Use the working apex address in outreach.
+- After the initial DNS delay, www resolved successfully. Verified https://www.enkelwebben.se/ redirects to the apex; http://www.enkelwebben.se/enkel-webb-formular-public?paket=grund redirects to the HTTPS apex form with the query intact and Grundpaket selected.
 
 ## Implemented code fixes
 - Public asset allowlist, Swedish 404, sitemap and robots.
