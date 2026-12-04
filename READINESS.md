@@ -1,54 +1,52 @@
-# Enkel Webb — readiness review, 4 December 2026
+# Enkel Webb - readiness review, 4 December 2026
 
-## Confirmed on production
-- The apex HTTPS site loads.
-- A single clearly labelled test order was accepted by Formspree; Oliver confirmed receipt in the destination inbox.
-- Both demo links load.
-- The production domain serves an older release: terms v1.0, placeholder telephone href, obsolete upload option, missing SEO metadata, and the old English Formspree thank-you flow.
-- www.enkelwebben.se returned ERR_NAME_NOT_RESOLVED.
+## Deployment confirmed
+- Cloudflare's existing GitHub app access to enkelwebb/enkelwebb-demo was restored with Oliver's explicit approval. Other selected repositories were preserved.
+- Commit 371854fd8fd5da7c58913c3c5f33ff198c9c50ef deployed successfully to the existing Worker enkelwebb.
+- Cloudflare showed version 8bb7b978 Ready, serving 100% of production traffic at 13:53 Stockholm time.
+- The previous live release was from May 12; the current source fixes are now visible on https://enkelwebben.se/.
+- Production branch: main. Root: /. Build command: empty. Deploy command: npx wrangler deploy.
+- wrangler.jsonc defines static assets. .assetsignore allows only public website files. This does not make the public GitHub repository private.
 
-## Changes prepared in this revision
-- Explicit static-assets configuration for the existing Cloudflare Worker `enkelwebb`.
-- Public-file allowlist, Swedish 404 page, robots.txt and sitemap.xml.
-- Booking URL field in both order forms.
-- Submission validation in the submit handler, timeout and honest error wording for uncertain receipt.
-- Premium-only fields excluded from basic AJAX orders; typed values are retained in the page.
-- Changing package or publishing option clears the order confirmation checkbox so the customer confirms the revised total.
-- Accessible labels for repeated fields, telephone keyboard, form navigation home, reduced-motion and no-JavaScript content visibility.
-- Fictional demos use noindex; corrected basic demo phone href.
-- No changes to prices, legal terms, VAT statements, or the Formspree destination.
+## Verified on the live site
+- Homepage correct telephone href: tel:+46722132687; contact email unchanged.
+- Basic and premium demos load on the same domain, labelled fictional demos, with noindex metadata. Basic demo phone href matches its display text.
+- The public order form preselects the premium package from its link.
+- Live totals change correctly: 3000 / 3500 / 5000 / 5500 kr, including the optional 500 kr publishing help.
+- Required-field validation blocks the incomplete form and focuses the missing company name.
+- Booking URL field is present. File upload controls are absent; image delivery instructions use email or a link.
+- Premium text survives switching to basic and back. The deployed form has named consent fields and uses the existing Formspree endpoint.
+- No form console errors were captured during these checks.
+- robots.txt and sitemap.xml load; Cloudflare prepends its managed robots policy.
+- /CLAUDE.md and /lankgenerator.html show the branded Swedish 404 page.
+- Always Use HTTPS was enabled; navigating to http://enkelwebben.se/ ended at HTTPS.
+- A single explicitly labelled non-order test was accepted by Formspree before deployment; Oliver confirmed receipt in Outlook. No additional completed order was submitted.
 
-## Deployment
-The existing project notes describe Cloudflare Workers Builds connected to this repository:
-- Worker: `enkelwebb`
-- Production branch: `main`
-- Root directory: repository root
-- Build command: empty (plain HTML/CSS/JS)
-- Deploy command: `npx wrangler deploy`
-- Configuration: `wrangler.jsonc`
+## Domain configuration
+- Added www.enkelwebben.se to the existing Worker. Both apex and www appear in Worker Domains and proxied DNS records.
+- Cloudflare shows an active certificate covering www.
+- Enabled a permanent 301 redirect from https://www.enkelwebben.se/* to https://enkelwebben.se/${1}, preserving query strings.
+- Final browser lookup for www still returned ERR_NAME_NOT_RESOLVED. DNS propagation/cache is a possible cause; end-to-end www redirect remains unverified. Use the working apex address in outreach.
 
-Reconnect the existing Git integration if disconnected, then deploy the current main commit. Do not create a replacement Worker or remove the existing apex custom domain.
-Add www through the existing Worker custom-domain setup or an appropriate redirect; do not guess an apex IP.
-The source allowlist excludes internal notes, the link generator, test scripts and configuration. It does not make this public GitHub repository private.
-
-After deployment verify:
-1. Homepage telephone href is tel:+46722132687 and metadata is present.
-2. Both order forms use v1.1 terms, no upload fields, correct total and named consent values.
-3. Basic/premium + publishing totals are 3000/3500/5000/5500 kr.
-4. Swedish success view, package preselection and mobile layouts work.
-5. Missing paths, /CLAUDE.md, /lankgenerator.html and /.git/config return 404.
-6. www resolves correctly; HTTP redirects to HTTPS.
-7. Customer booking links are customised for every delivery.
+## Implemented code fixes
+- Public asset allowlist, Swedish 404, sitemap and robots.
+- Booking URL in both forms; submit-handler validation; timeout and honest uncertain-delivery wording.
+- Premium-only fields excluded from basic AJAX orders while retaining typed UI values.
+- Package/publishing changes clear the confirmation checkbox so customers reconfirm the changed total.
+- Accessible repeat-field labels, telephone keyboard, link home, reduced motion and no-JavaScript content visibility.
+- Existing source corrections to contact links, pricing promises, images-by-email, metadata and v1.1 terms are now deployed.
+- Prices, VAT claims, legal terms and Formspree destination were not changed during this audit.
 
 ## Owner decisions still open
-- VAT: Oliver has not confirmed status and will check with Skatteverket. Do not invent a VAT registration/exemption claim or change the advertised prices.
+- VAT: Oliver has not confirmed status and will check with Skatteverket. Do not invent registration/exemption claims or change prices.
 - Confirm the supplier identity/contact details to publish and use on invoices.
-- Review the privacy notice and terms before taking real paid orders; no legal compliance certification was performed.
-- Define practical hosting/domain choices and handover steps for customers who buy publishing help.
-- Google Search Console verification/indexing is not confirmed.
+- Complete/review the privacy notice and terms before real paid orders; no legal compliance certification was performed.
+- Define practical hosting/domain choices and handover steps for customers buying publishing help.
+- A Google verification TXT record exists; Search Console account access and sitemap submission/indexing were not verified.
 
 ## Verification limits
-`node tests/forms.test.cjs` passed 38 behavior checks and syntax checks for every inline script.
-The test harness mocks the DOM and network; it is not a browser layout test.
-The in-app browser could not reach the local preview. Cloudflare administration requires an authenticated session.
-A new production order was not submitted after source changes; only the old production form's delivery was tested.
+- node tests/forms.test.cjs passed 38 behavior checks and syntax checks for every inline script. It mocks DOM/network and is not a browser layout test.
+- Desktop live rendering was inspected. The browser viewport override did not reliably apply, so a true phone-width browser pass is still outstanding.
+- The new Swedish success flow and network/CAPTCHA fallbacks were checked in the local harness, not by a second real submission.
+- One generic animation-related console error appeared in a reused demo tab; its source was not identified. Form checks had no captured errors.
+- Client-specific booking links, images, content rights and hosting must be verified for each delivered customer site.
