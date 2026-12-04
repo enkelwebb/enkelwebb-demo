@@ -220,6 +220,44 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
   html{scroll-behavior:auto;}
   .section-hl{animation:none;}
 }
+
+/* ── MOBIL ── */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px;}
+@media(max-width:860px){
+  /* 16 px hindrar att iPhone zoomar in när man trycker i ett fält */
+  .field input,.field textarea,.field select,.svc-row input,.svc-row select,.hours-table select,.team-member-header input{font-size:16px;}
+  .field label,.hours-table th,.locked-badge{font-size:0.75rem;}
+  .fsec-note,.pkg-features li{font-size:0.8rem;}
+  .hours-table td{padding:3px 2px;}
+  .hours-table td:first-child{width:auto;font-size:0.85rem;padding-right:6px;}
+  .hours-table select{min-height:44px;padding:8px 4px;}
+  .hours-closed-cb{padding:10px 0 10px 4px;font-size:0.8rem;}
+  .hours-closed-cb input{width:20px;height:20px;flex-shrink:0;}
+  .svc-row{grid-template-columns:1fr 1fr 44px;}
+  .svc-row input,.svc-row select{min-height:44px;}
+  .btn-remove{width:44px;height:44px;}
+  .team-member-header{grid-template-columns:1fr 44px;}
+  .team-member-header input:first-child{grid-column:1;grid-row:1;}
+  .team-member-header button{grid-column:2;grid-row:1;}
+  .team-member-header input:nth-child(2){grid-column:1 / -1;grid-row:2;}
+  .team-member-header input{min-height:44px;}
+  .radio-opt{min-height:48px;}
+  .cb-row{gap:12px;}
+  .cb-row input[type=checkbox]{width:22px;height:22px;margin-top:0;}
+  .cb-row label{font-size:0.85rem;}
+  .btn-add{padding:13px 18px;}
+}
+@media(max-width:400px){
+  .hours-closed-cb span{display:none;}
+  .hours-table th:last-child{width:auto !important;}
+}
+@media(max-width:860px){.hours-title{font-size:0.75rem !important;}}
+.hp-field input{font-size:16px;}
+.order-row{gap:14px;}
+.order-row span{flex-shrink:0;}
+.order-row strong{text-align:right;}
+@media(max-width:860px){.order-box{padding:24px 20px;}}
+
 </style>
 </head>
 <body>
@@ -286,24 +324,24 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
       <div class="fsec-title">Grundinformation</div>
       <p class="fsec-note">Fyll i dina uppgifter nedan. Lämna tomt om något saknas — vi kan fylla i det senare.</p>
       <div class="fg">
-        <div class="field"><label>Företagsnamn *</label><input type="text" name="foretagsnamn" id="f-namn" required placeholder="Salongens namn" oninput="syncPreview()"/></div>
-        <div class="field"><label>Telefonnummer</label><input type="text" name="telefon" id="f-telefon" placeholder="+46 70 000 00 00" oninput="syncPreview()"/></div>
+        <div class="field"><label>Företagsnamn *</label><input type="text" name="foretagsnamn" id="f-namn" autocomplete="organization" required placeholder="Salongens namn" oninput="syncPreview()"/></div>
+        <div class="field"><label>Telefonnummer</label><input type="tel" name="telefon" id="f-telefon" autocomplete="tel" placeholder="+46 70 000 00 00" oninput="syncPreview()"/></div>
       </div>
       <div class="fg w1">
-        <div class="field"><label>Adress</label><input type="text" name="adress" id="f-adress" placeholder="Storgatan 1, 123 45 Stad" oninput="syncPreview()"/></div>
+        <div class="field"><label>Adress</label><input type="text" name="adress" id="f-adress" autocomplete="street-address" placeholder="Storgatan 1, 123 45 Stad" oninput="syncPreview()"/></div>
       </div>
       <div class="fg">
-        <div class="field"><label>E-post</label><input type="email" name="epost" id="f-epost" placeholder="hej@salong.se"/></div>
-        <div class="field"><label>Instagram</label><input type="text" name="instagram" id="f-instagram" placeholder="@salong"/></div>
+        <div class="field"><label>E-post</label><input type="email" name="epost" id="f-epost" autocomplete="email" autocapitalize="none" placeholder="hej@salong.se"/></div>
+        <div class="field"><label>Instagram</label><input type="text" name="instagram" id="f-instagram" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
       </div>
       <div class="fg">
-        <div class="field"><label>Facebook</label><input type="text" name="facebook" id="f-facebook" placeholder="@salong"/></div>
+        <div class="field"><label>Facebook</label><input type="text" name="facebook" id="f-facebook" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
         <div class="field" style="visibility:hidden"></div>
       </div>
 
       <!-- ÖPPETTIDER -->
       <div style="margin-top:16px">
-        <div style="font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);margin-bottom:10px">Öppettider</div>
+        <div class="hours-title" style="font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);margin-bottom:10px">Öppettider</div>
         <table class="hours-table" id="hours-table">
           <thead>
             <tr>
@@ -376,7 +414,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
         <label class="radio-opt"><input type="radio" name="bilder" value="Exempelbilder" checked/><div class="rdot"></div><span class="radio-opt-text">Nej — använd neutrala exempelbilder tills vidare</span></label>
       </div>
       <div class="fg w1" style="margin-top:14px">
-        <div class="field"><label>Länk till bildmaterial (valfritt)</label><input type="text" name="bildlank" placeholder="Länk till Google Drive eller Dropbox"/></div>
+        <div class="field"><label>Länk till bildmaterial (valfritt)</label><input type="text" name="bildlank" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Länk till Google Drive eller Dropbox"/></div>
       </div>
       <div class="fg w1" style="margin-bottom:0">
         <div class="field"><label>Önskemål om bildkänsla (valfritt)</label><input type="text" name="bildonskemal" placeholder="T.ex. ljust och luftigt, naturlig miljö..."/></div>
@@ -410,7 +448,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
       </div>
 
       <div class="fg w1" style="margin-bottom:0">
-        <div class="field"><label>Referenssida du gillar stilen på (valfritt)</label><input type="text" name="referens" placeholder="https://..."/></div>
+        <div class="field"><label>Referenssida du gillar stilen på (valfritt)</label><input type="text" name="referens" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://..."/></div>
       </div>
 
       <!-- PREMIUM: TEAM -->
@@ -482,8 +520,8 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
       </div>
 
       <div class="fg">
-        <div class="field"><label>Ditt namn *</label><input type="text" name="godkannare_namn" required placeholder="För- och efternamn"/></div>
-        <div class="field"><label>Företagets namn *</label><input type="text" name="godkannare_foretag" required placeholder="Salongens officiella namn"/></div>
+        <div class="field"><label>Ditt namn *</label><input type="text" name="godkannare_namn" autocomplete="name" required placeholder="För- och efternamn"/></div>
+        <div class="field"><label>Företagets namn *</label><input type="text" name="godkannare_foretag" autocomplete="organization" required placeholder="Salongens officiella namn"/></div>
       </div>
       <div class="cb-row"><input type="checkbox" id="cb1" name="villkor_godkanda" value="ja" required/><label for="cb1">Jag har läst och godkänner villkoren ovan, inklusive vad som ingår och inte ingår.</label></div>
       <div class="cb-row"><input type="checkbox" id="cb2" name="bestallning_bekraftad" value="ja" required/><label for="cb2">Jag bekräftar att jag beställer <strong id="cb-pkg">Grundpaketet</strong> för <strong id="cb-price">3 000 kr</strong> och att beställningen är bindande vid inskick.</label></div>
@@ -785,7 +823,7 @@ function buildHours() {
       <td>${day}</td>
       <td><select name="oppnar_${DAY_KEYS[i]}" id="ho-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_OPEN[i])}</select></td>
       <td><select name="stanger_${DAY_KEYS[i]}" id="hc-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_CLOSE[i])}</select></td>
-      <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${DAY_KEYS[i]}" value="ja" ${DEF_SHUT[i]?'checked':''} onchange="toggleDay(this,${i})"/>Stängt</label></td>`;
+      <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${DAY_KEYS[i]}" value="ja" ${DEF_SHUT[i]?'checked':''} onchange="toggleDay(this,${i})" aria-label="${day} stängt"/><span>Stängt</span></label></td>`;
     tbody.appendChild(tr);
   });
   // listen for changes to update preview
@@ -839,7 +877,7 @@ function addService(name='', price='', duration='') {
   row.id = `svc-${id}`;
   row.innerHTML = `
     <input type="text" name="tjanst_${id}" value="${esc(name)}" placeholder="Tjänstens namn" oninput="updatePreviewSvcs()"/>
-    <input type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
+    <input type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" inputmode="numeric" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
     <select name="tid_${id}">${buildDurationOptions(duration)}</select>
     <button type="button" class="btn-remove" onclick="removeService(${id})">×</button>`;
   document.getElementById('svc-list').appendChild(row);
