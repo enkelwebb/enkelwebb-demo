@@ -1,9 +1,22 @@
 {
   "name": "enkelwebb",
   "compatibility_date": "2026-12-04",
+  // Workern körs bara för /admin och /api/*. Allt annat serveras som vanliga filer.
+  "main": "src/worker.js",
   "assets": {
     "directory": ".",
+    "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "html_handling": "auto-trailing-slash"
-  }
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/admin", "/admin/*", "/api/*"]
+  },
+  // Databasen för säljlistan och besöksstatistiken. Skapas automatiskt vid första deploy.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "enkelwebb-admin" }
+  ],
+  // Natt-städning av besöksstatistiken (03:17 UTC).
+  "triggers": { "crons": ["17 3 * * *"] },
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html"], "fallthrough": false }
+  ]
 }

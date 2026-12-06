@@ -30,6 +30,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
   - Do **not** add manual A records for the root or www. The Worker's custom domain manages its own DNS record. Auto-imported Loopia A records previously broke routing and were deleted.
 - **Form backend:** Formspree, delivering to `enkelwebb@outlook.com`
 - **Deploy:** Cloudflare builds from Git. Build command: none. Deploy command: `npx wrangler deploy`.
+- **Worker code (since 2026-12-06):** `src/worker.js` runs only for `/admin*` and `/api/*` (`run_worker_first` in `wrangler.jsonc`); every other path is served as a static file. It needs the D1 database `enkelwebb-admin` (binding `DB`, auto-provisioned by `wrangler deploy`) and the secret `ADMIN_PASSWORD` (at least 12 characters, set in the Cloudflare dashboard, never in the repo). The nightly cron (`17 3 * * *`) deletes old visitor salts, hits older than 400 days and old login failures.
 - No build step, no framework, no dependencies. Plain HTML/CSS/JS, one self-contained file per page. Fonts from Google Fonts, stock photos from Unsplash.
 
 ## Files
@@ -44,6 +45,11 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 | `lankgenerator.html` | Internal tool that builds the prefilled link for the private form. Not deployed (`.assetsignore`); open locally |
 | `leveransguide.html` | Upload guide included in every customer .zip |
 | `samtalsmanus.md` | Cold-call script (not code) |
+| `src/worker.js` | Worker: admin login (HMAC-signed `__Host-` cookie, 8 failed logins per 15 min per IP), JSON API under `/api/admin/`, cookie-free visitor counter at `/api/hit`, nightly cleanup |
+| `src/leads.js` | Lead logic shared by the Worker and tests: phone normalisation, chain detection, website check (dead / parked / Bokadirekt-only / social-only / old / not mobile-friendly), domain guessing, score 0–100 |
+| `src/admin.html` | The admin app at `enkelwebben.se/admin`: Översikt, Ring (one salon at a time), Lista, Hitta salonger, Besökare. Inline JS runs under a nonce CSP, so no inline event handlers |
+| `src/login.html` | Login page |
+| `tests/leads.test.mjs` | `node tests/leads.test.mjs` — offline checks of `src/leads.js` |
 
 ## Order form behaviour (both versions share the code)
 
@@ -86,7 +92,7 @@ Status checked against the repo on 2026-12-02.
 - Swedish for all visible text. Short, plain sentences. No exaggerated sales language.
 - Keep each page a single self-contained HTML file (inline CSS + JS). No build tooling unless Oliver asks.
 - Design language for the company site: warm beige background, near-black ink, dark green accent (`#3D5A45`), fonts Syne + Epilogue. Templates keep their own palettes.
-- When customising a template for a customer: replace shop name, texts, services/prices, address, hours, phone, email, Instagram, images, Bokadirekt link, Maps embed; **delete the `.demo-banner` element** (the nav moves to the top by itself); set `<title>` without "DEMO"; update `<meta name="description">`; remove unused sections for Grundpaket. The footer year is set by JS (`.js-year`).
+- When customising a template for a customer: replace shop name, texts, services/prices, address, hours, phone, email, Instagram, images, Bokadirekt link, Maps embed; **delete the `.demo-banner` element** (the nav moves to the top by itself); set `<title>` without "DEMO"; update `<meta name="description">`; remove unused sections for Grundpaket. The footer year is set by JS (`.js-year`). **Delete the `<!-- STATISTIK … -->` script tag** at the end of the template (it only sends from enkelwebben.se, so a forgotten one does nothing, but customers should not ship it).
 - Do not weaken or reword the legal text (what is included / not included, change rounds, payment terms, GDPR note) without asking Oliver, and bump `villkorsversion` if it changes. This text is not legal advice and has not been reviewed by a lawyer or accountant. Invoices must meet Skatteverket requirements (this is handled outside the repo).
 - Ask before pushing anything that changes pricing, terms, or the form's `action`.
 
@@ -94,3 +100,12 @@ Status checked against the repo on 2026-12-02.
 ## Readiness review — 2026-12-04
 
 See `READINESS.md` for current deployment blockers and verification. Production was still serving v1.0 despite main containing v1.1; Formspree delivery was tested and Oliver confirmed receipt. VAT remains undecided at Oliver's request. `wrangler.jsonc` now declares the existing static Worker and `.assetsignore` is a public-file allowlist. Forms now collect an optional booking URL, validate inside the submit handler, clear order confirmation after price-option changes, and use an honest network-failure message. Run `node tests/forms.test.cjs` for offline regression checks. Demo noindex tags must be removed when creating a real customer's production site.
+
+
+## Admin and lead tool — 2026-12-06
+
+- Salons come from OpenStreetMap (`shop=hairdresser`, optional `shop=barber`) via Overpass, queried **from the browser** in the admin (keeps Worker CPU low; Overpass allows CORS). Google Places was not used: its terms forbid storing phone numbers and other place data. Bokadirekt is not scraped; it is detected when a salon's own site links to it or its listed website is a Bokadirekt page, otherwise Oliver checks with the Bokadirekt button before calling.
+- Chain signals: built-in list in `src/leads.js`, `brand:wikidata` in OSM, the `blocklist` table (filled when Oliver marks a salon as Kedja), the same website host in two towns (shared builder hosts excluded via `isSharedHost`), and the same name in 3+ towns (only flagged as unsure).
+- "Fel i listan" reasons (`wrong_reason`) and the Listans kvalitet table on Översikt are the feedback loop for improving the tool. Export CSV gives all labelled rows.
+- Visitor stats: `sendBeacon('/api/hit')` from `index.html`, both forms (event `order` on success) and the demo templates; `tel:`/`mailto:` clicks are events. No cookies. Visitor id = SHA-256 of a random per-day salt + IP + user agent, truncated; the salt is deleted after a day. Logged-in admin visits and bots are not counted. The privacy notice should mention this before it is finalised (Oliver's decision; legal text untouched).
+- Local test: `npx wrangler dev --local --var ADMIN_PASSWORD:<12+ chars>` then open `http://127.0.0.1:8787/admin`.
