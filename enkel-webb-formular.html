@@ -4,9 +4,13 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex, nofollow"/>
+<meta name="referrer" content="no-referrer"/>
 <title>Enkel Webb — Beställningsformulär</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Epilogue:ital,wght@0,300;0,400;1,300&family=Playfair+Display:ital,wght@0,700;1,400&family=Barlow+Condensed:wght@400;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet"/>
 <style>
+.topbar-logo a{color:inherit;text-decoration:none;}
+:focus-visible{outline:3px solid #8B6517;outline-offset:3px;}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto;}*,*::before,*::after{animation:none!important;transition:none!important;}}
 :root {
   --bg: #F2EFE9;
   --white: #FAFAF8;
@@ -265,7 +269,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
 <!-- TOPBAR -->
 <div class="topbar">
-  <div class="topbar-logo">Enkel Webb — Beställningsformulär</div>
+  <div class="topbar-logo"><a href="/">Enkel Webb — Beställningsformulär</a></div>
   <div class="topbar-right">
     <div class="summary-chip">Paket: <span id="sp-pkg">Grundpaket</span></div>
     <div class="summary-chip chip-wide">Förhandsvisning: <span>Inom 48 h från komplett underlag</span></div>
@@ -326,7 +330,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <p class="fsec-note">Jag har förhandsifyllt det jag hittade online. Kontrollera och ändra vid behov — lämna tomt om uppgiften saknas.</p>
       <div class="fg">
         <div class="field"><label>Företagsnamn *</label><input type="text" name="foretagsnamn" id="f-namn" autocomplete="organization" required placeholder="Salongens namn" oninput="syncPreview()"/></div>
-        <div class="field"><label>Telefonnummer</label><input type="tel" name="telefon" id="f-telefon" autocomplete="tel" placeholder="+46 70 000 00 00" oninput="syncPreview()"/></div>
+        <div class="field"><label>Telefonnummer</label><input type="tel" autocomplete="tel" name="telefon" id="f-telefon" placeholder="+46 70 000 00 00" oninput="syncPreview()"/></div>
       </div>
       <div class="fg w1">
         <div class="field"><label>Adress</label><input type="text" name="adress" id="f-adress" autocomplete="street-address" placeholder="Storgatan 1, 123 45 Stad" oninput="syncPreview()"/></div>
@@ -339,6 +343,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
         <div class="field"><label>Facebook</label><input type="text" name="facebook" id="f-facebook" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
         <div class="field" style="visibility:hidden"></div>
       </div>
+
+      <div class="fg w1">
+        <div class="field"><label for="f-bokning">Länk till din bokningssida (valfritt)</label><input type="url" name="bokningslank" id="f-bokning" placeholder="https://www.bokadirekt.se/places/..." aria-describedby="booking-help"/></div>
+      </div>
+      <p class="fsec-note" id="booking-help">Har du ingen bokningssida? Lämna tomt så kommer vi överens om hur kunderna ska boka.</p>
 
       <!-- ÖPPETTIDER -->
       <div style="margin-top:16px">
@@ -376,7 +385,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="fsec-title">Textinnehåll</div>
       <div class="fg w1">
         <div class="field"><label>Kort beskrivning av verksamheten *</label>
-          <textarea name="beskrivning" id="f-beskrivning" rows="3" placeholder="Berätta kort om salongen — vad den erbjuder och vad som gör den unik."></textarea>
+          <textarea name="beskrivning" id="f-beskrivning" required rows="3" placeholder="Berätta kort om salongen — vad den erbjuder och vad som gör den unik."></textarea>
         </div>
       </div>
       <div class="fg w1">
@@ -532,7 +541,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
       <!-- Spamskydd (honeypot): fältet är dolt för människor, Formspree kastar inskick där det är ifyllt -->
       <div class="hp-field" aria-hidden="true"><label>Lämna tomt<input type="text" name="_gotcha" tabindex="-1" autocomplete="off"/></label></div>
-      <button type="submit" class="btn-submit" onclick="return validateForm()">Skicka beställning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+      <button type="submit" class="btn-submit" >Skicka beställning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
       <div class="form-status" id="form-status" role="alert"></div>
       <p style="font-size:0.7rem;color:var(--mid);margin-top:10px;text-align:center">Din beställning skickas direkt till Enkel Webb. Vi återkommer via e-post.</p>
     </div>
@@ -542,7 +551,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
   <div id="form-success" class="success-box" role="status" style="display:none">
     <div class="success-icon">✓</div>
     <h2>Tack för din beställning!</h2>
-    <p>Vi har mottagit dina uppgifter och återkommer via e-post.</p>
+    <p>Vi har mottagit dina uppgifter och återkommer via e-post eller telefon.</p>
     <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>
   </div>
 </div>
@@ -820,8 +829,8 @@ function buildHours() {
     tr.id = `hr-${i}`;
     tr.innerHTML = `
       <td>${day}</td>
-      <td><select name="oppnar_${DAY_KEYS[i]}" id="ho-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_OPEN[i])}</select></td>
-      <td><select name="stanger_${DAY_KEYS[i]}" id="hc-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_CLOSE[i])}</select></td>
+      <td><select aria-label="${day} öppnar" name="oppnar_${DAY_KEYS[i]}" id="ho-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_OPEN[i])}</select></td>
+      <td><select aria-label="${day} stänger" name="stanger_${DAY_KEYS[i]}" id="hc-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_CLOSE[i])}</select></td>
       <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${DAY_KEYS[i]}" value="ja" ${DEF_SHUT[i]?'checked':''} onchange="toggleDay(this,${i})" aria-label="${day} stängt"/><span>Stängt</span></label></td>`;
     tbody.appendChild(tr);
   });
@@ -875,10 +884,10 @@ function addService(name='', price='', duration='') {
   row.className = 'svc-row';
   row.id = `svc-${id}`;
   row.innerHTML = `
-    <input type="text" name="tjanst_${id}" value="${esc(name)}" placeholder="Tjänstens namn" oninput="updatePreviewSvcs()"/>
-    <input type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" inputmode="numeric" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
-    <select name="tid_${id}">${buildDurationOptions(duration)}</select>
-    <button type="button" class="btn-remove" onclick="removeService(${id})">×</button>`;
+    <input aria-label="Tjänst ${id}" type="text" name="tjanst_${id}" value="${esc(name)}" placeholder="Tjänstens namn" oninput="updatePreviewSvcs()"/>
+    <input aria-label="Pris för tjänst ${id}" inputmode="decimal" type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
+    <select aria-label="Tid för tjänst ${id}" name="tid_${id}">${buildDurationOptions(duration)}</select>
+    <button type="button" class="btn-remove" aria-label="Ta bort tjänst ${id}" onclick="removeService(${id})">×</button>`;
   document.getElementById('svc-list').appendChild(row);
   updatePreviewSvcs();
 }
@@ -945,9 +954,9 @@ function addTeam() {
   wrap.id = `team-${id}`;
   wrap.innerHTML = `
     <div class="team-member-header">
-      <input type="text" name="team_namn_${id}" placeholder="Namn"/>
-      <input type="text" name="team_roll_${id}" placeholder="Roll / specialitet"/>
-      <button type="button" class="btn-remove" onclick="document.getElementById('team-${id}').remove()">×</button>
+      <input aria-label="Namn på medarbetare ${id}" type="text" name="team_namn_${id}" placeholder="Namn"/>
+      <input aria-label="Roll för medarbetare ${id}" type="text" name="team_roll_${id}" placeholder="Roll / specialitet"/>
+      <button type="button" class="btn-remove" aria-label="Ta bort medarbetare ${id}" onclick="document.getElementById('team-${id}').remove()">×</button>
     </div>`;
   document.getElementById('team-list').appendChild(wrap);
 }
@@ -1089,6 +1098,7 @@ function showSuccess() {
 async function submitOrder(e) {
   e.preventDefault();
   const form = e.target;
+  if (!form.reportValidity() || !validateForm()) return;
   if (form.dataset.sending === '1') return;
   form.dataset.sending = '1';
   setSending(true);
@@ -1099,10 +1109,19 @@ async function submitOrder(e) {
   replyTo.value = document.getElementById('f-epost').value.trim();
   replyTo.disabled = !replyTo.value;
 
+  const payload = new FormData(form);
+  if (!document.getElementById('pkg2').checked) {
+    for (const key of [...payload.keys()]) {
+      if (key === 'om_oss' || key === 'behandlingar' || key === 'omdomen' || key.startsWith('team_')) payload.delete(key);
+    }
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
   try {
     const res = await fetch(form.action, {
       method: 'POST',
-      body: new URLSearchParams(new FormData(form)),
+      body: new URLSearchParams(payload),
+      signal: controller.signal,
       headers: { 'Accept': 'application/json' }
     });
     let data = {};
@@ -1123,9 +1142,11 @@ async function submitOrder(e) {
     const why = err.fromServer
       ? 'Något gick fel hos vår formulärtjänst. Vänta en stund och försök igen.'
       : 'Kontrollera din internetanslutning och försök igen.';
-    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Inget har skickats ännu, så dina uppgifter finns kvar i formuläret. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
+    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Vi kunde inte bekräfta att beställningen kom fram. Dina uppgifter finns kvar. Kontakta oss innan du skickar igen om du är osäker, så undviker vi dubbla beställningar. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
     setSending(false);
     form.dataset.sending = '';
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -1164,6 +1185,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('orderForm').addEventListener('submit', submitOrder);
+  document.querySelectorAll('input[name="paket"], input[name="publicering"]').forEach(el => {
+    el.addEventListener('change', () => { document.getElementById('cb2').checked = false; });
+  });
 
   updatePreview();
   syncPreview();

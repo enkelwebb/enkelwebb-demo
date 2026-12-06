@@ -89,3 +89,8 @@ Status checked against the repo on 2026-12-02.
 - When customising a template for a customer: replace shop name, texts, services/prices, address, hours, phone, email, Instagram, images, Bokadirekt link, Maps embed; **delete the `.demo-banner` element** (the nav moves to the top by itself); set `<title>` without "DEMO"; update `<meta name="description">`; remove unused sections for Grundpaket. The footer year is set by JS (`.js-year`).
 - Do not weaken or reword the legal text (what is included / not included, change rounds, payment terms, GDPR note) without asking Oliver, and bump `villkorsversion` if it changes. This text is not legal advice and has not been reviewed by a lawyer or accountant. Invoices must meet Skatteverket requirements (this is handled outside the repo).
 - Ask before pushing anything that changes pricing, terms, or the form's `action`.
+
+
+## Readiness review — 2026-12-04
+
+See `READINESS.md` for current deployment blockers and verification. Production was still serving v1.0 despite main containing v1.1; Formspree delivery was tested and Oliver confirmed receipt. VAT remains undecided at Oliver's request. `wrangler.jsonc` now declares the existing static Worker and `.assetsignore` is a public-file allowlist. Forms now collect an optional booking URL, validate inside the submit handler, clear order confirmation after price-option changes, and use an honest network-failure message. Run `node tests/forms.test.cjs` for offline regression checks. Demo noindex tags must be removed when creating a real customer's production site.
