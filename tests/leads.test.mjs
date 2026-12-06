@@ -1,0 +1,113 @@
+// Tester för src/leads.js (hur salonger bedöms). Kör: node tests/leads.test.mjs
+import assert from 'node:assert/strict';
+import * as L from '../src/leads.js';
+
+let n = 0;
+const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
+const ok = (v, m) => { assert.ok(v, m); n++; };
+
+// Telefonnummer
+eq(L.normPhone('054-12 34 56'), '+4654123456');
+eq(L.normPhone('+46 (0)70 123 45 67'), '+46701234567');
+eq(L.normPhone('0046 8 123 456 78'), '+46812345678');
+eq(L.normPhone('+46 054 12 34 56'), '+4654123456');
+eq(L.normPhone('070-123 45 67; 054-11 22 33'), '+46701234567');
+eq(L.normPhone('hej'), null);
+eq(L.normPhone(''), null);
+eq(L.fmtPhone('+46701234567'), '070-123 45 67');
+eq(L.fmtPhone('+46812345678'), '08-123 456 78');
+eq(L.fmtPhone('+4654123456'), '054-12 34 56');
+
+// Länkar
+eq(L.classifyUrl('https://www.bokadirekt.se/places/salong-x-123').kind, 'bokadirekt');
+eq(L.classifyUrl('https://m.facebook.com/salongx').kind, 'social');
+eq(L.classifyUrl('https://www.instagram.com/salongx').kind, 'social');
+eq(L.classifyUrl('https://www.timma.se/salongx').platform, 'Timma');
+eq(L.classifyUrl('https://salongx.se').kind, 'site');
+eq(L.fixUrl('salongx.se'), 'https://salongx.se/');
+eq(L.fixUrl('localhost'), null);
+
+// Kedjor och osäkra
+eq(L.judgeLead({ name: 'Nikita Hair Karlstad' }).chain, 1);
+eq(L.judgeLead({ name: 'Cutters' }).chain, 1);
+eq(L.judgeLead({ name: 'Salong Björn Axén' }).chain, 1);
+eq(L.judgeLead({ name: 'Salong Strand' }).chain, 0);
+eq(L.judgeLead({ name: 'Hårfin', brand: 'Q123' }).chain, 1);
+eq(L.judgeLead({ name: 'Klipp & Stil' }, [{ kind: 'name', pattern: 'klipp och stil' }]).chain, 1);
+eq(L.judgeLead({ name: 'X', website: 'https://www.kedja.se' }, [{ kind: 'domain', pattern: 'kedja.se' }]).chain, 1);
+ok(L.judgeLead({ name: 'Nagelstudio Lisa' }).unsure);
+eq(L.judgeLead({ name: 'Hår & Naglar Lisa' }).unsure, null);
+
+// Domängissningar
+ok(L.guessDomains('Salong Hårfin').includes('salongharfin.se'));
+ok(L.guessDomains('Salong Hårfin').includes('harfin.se'));
+ok(L.guessDomains('Frisör Anna & Co').length <= 4);
+
+// Låtsade hemsidor
+const sites = {
+  'https://modern.se/': { status: 200, html: `<html><head><title>Modern Hår</title><meta name="viewport" content="width=device-width"></head><body>${'Välkommen till Modern Hår i Karlstad. '.repeat(10)} © 2026</body></html>` },
+  'https://gammal.se/': { status: 200, html: `<html><head><title>Gammal</title></head><body><table>${'Klippning och färg. '.repeat(10)}</table>Copyright 2014 Gammal Salong</body></html>` },
+  'https://medbd.se/': { status: 200, html: `<html><head><meta name="viewport" content="x"></head><body>${'Boka tid hos oss. '.repeat(10)} <a href="https://www.bokadirekt.se/places/medbd-555">Boka</a> © 2025</body></html>` },
+  'https://parkerad.se/': { status: 200, html: '<html><body>Denna domän är parkerad hos Loopia. Domänen är till salu.</body></html>' },
+  'https://omdirigerad.se/': { status: 200, url: 'https://www.bokadirekt.se/places/omdir-1', html: '<html>Bokadirekt</html>' },
+  'https://salongharfin.se/': { status: 200, html: `<html><head><meta name="viewport" content="x"></head><body>${'Salong Hårfin – din frisör i Kristinehamn. '.repeat(5)} Ring 0550-123 45</body></html>` },
+  'https://harfin.se/': { status: 200, html: `<html><body>${'Hårfin i Malmö, annan salong. '.repeat(10)}</body></html>` },
+};
+const fakeFetch = async (url) => {
+  const s = sites[url];
+  if (!s) throw new TypeError('fetch failed');
+  const res = new Response(s.html, { status: s.status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  Object.defineProperty(res, 'url', { value: s.url || url });
+  return res;
+};
+const now = new Date('2026-12-06T12:00:00Z');
+
+let r = await L.checkLead({ name: 'Modern Hår', website: 'modern.se', city: 'Karlstad' }, fakeFetch, now);
+eq(r.web_status, 'ok'); eq(r.info.viewport, true); eq(r.info.year, 2026);
+let s = L.scoreLead({ ...r, web_info: r.info, phone: '+4654123456' }, now);
+ok(s.score < 30, 'modern hemsida ska få låg poäng: ' + s.score);
+
+r = await L.checkLead({ name: 'Gammal', website: 'https://gammal.se' }, fakeFetch, now);
+eq(r.web_status, 'ok'); eq(r.info.viewport, false); eq(r.info.year, 2014);
+s = L.scoreLead({ ...r, web_info: r.info, phone: '+4654123456' }, now);
+ok(s.score >= 70 && /mobilanpassad/.test(s.why) && /gammal/.test(s.why), JSON.stringify(s));
+
+r = await L.checkLead({ name: 'Med BD', website: 'https://medbd.se' }, fakeFetch, now);
+eq(r.bokadirekt_url, 'https://www.bokadirekt.se/places/medbd-555');
+
+r = await L.checkLead({ name: 'Parkerad', website: 'https://parkerad.se' }, fakeFetch, now);
+eq(r.web_status, 'parked');
+
+r = await L.checkLead({ name: 'Omdirigerad', website: 'https://omdirigerad.se' }, fakeFetch, now);
+eq(r.web_status, 'bokadirekt');
+
+r = await L.checkLead({ name: 'Död', website: 'https://finnsinte.se' }, fakeFetch, now);
+eq(r.web_status, 'dead');
+
+r = await L.checkLead({ name: 'Bara BD', website: 'https://www.bokadirekt.se/places/x-1' }, fakeFetch, now);
+eq(r.web_status, 'bokadirekt');
+s = L.scoreLead({ ...r, phone: '+4654123456' }, now);
+eq(s.score, 95);
+
+// Ingen hemsida angiven: gissning hittar rätt salong (namn + ort), inte en namne i annan stad
+r = await L.checkLead({ name: 'Salong Hårfin', city: 'Kristinehamn', phone: '+4655012345' }, fakeFetch, now);
+eq(r.web_status, 'ok'); eq(r.info.guessedFrom, 'salongharfin.se');
+r = await L.checkLead({ name: 'Hårfin', city: 'Karlstad' }, fakeFetch, now);
+eq(r.web_status, 'possible', 'namne i annan stad ska bara bli "möjlig"');
+r = await L.checkLead({ name: 'Ingen Sajt Alls', city: 'Arvika' }, fakeFetch, now);
+eq(r.web_status, 'none');
+s = L.scoreLead({ ...r, phone: '+4657012345' }, now);
+eq(s.score, 85);
+s = L.scoreLead({ ...r, phone: null }, now);
+eq(s.score, 45);
+r = await L.checkLead({ name: 'Ingen Sajt', facebook: 'https://facebook.com/x' }, fakeFetch, now);
+eq(r.web_status, 'social');
+
+eq(L.scoreLead({ chain: 1, chain_reason: 'x', web_status: 'none' }).score, 0);
+
+// Rensning av inkommande poster
+const c = L.cleanIncoming({ name: '  Salong <b>X</b>\n', phone: '054-11 22 33', website: 'x.se', lat: '59.4', lon: 'abc' }, 'Karlstad');
+eq(c.city, 'Karlstad'); eq(c.phone, '+4654112233'); eq(c.lon, null); eq(c.website, 'https://x.se/');
+eq(L.cleanIncoming({ name: '' }, 'X'), null);
+
+console.log(`${n} kontroller av säljverktyget gick igenom.`);

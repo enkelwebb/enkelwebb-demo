@@ -1062,5 +1062,14 @@
     reveals.forEach(el => observer.observe(el));
   </script>
 
+<!-- Besöksstatistik utan cookies (se /admin). Skickar bara från enkelwebben.se. -->
+<script>
+(function(){
+  if(!/(^|\.)enkelwebben\.se$/.test(location.hostname)||navigator.webdriver||!navigator.sendBeacon)return;
+  function send(e){try{navigator.sendBeacon('/api/hit',JSON.stringify({p:location.pathname,r:document.referrer,e:e||'pv'}));}catch(_){}}
+  window.ewTrack=send;send('pv');
+  document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="tel:"],a[href^="mailto:"]');if(a)send(a.getAttribute('href').indexOf('tel:')===0?'tel':'mail');});
+})();
+</script>
 </body>
 </html>

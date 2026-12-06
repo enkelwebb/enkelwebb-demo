@@ -1,0 +1,1197 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#141210"/>
+<title>Enkel Webb Admin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%233D5A45'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='16' text-anchor='middle' fill='%23fff'%3EEW%3C/text%3E%3C/svg%3E"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Epilogue:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#EDEAE3; --panel:#FAF8F4; --panel2:#F3F0EA; --line:#DCD5CA; --line2:#E8E2D8;
+  --ink:#141210; --muted:#6E685F; --faint:#9A938A;
+  --green:#3D5A45; --green-d:#2F4836; --green-soft:#E1E9E0; --green-ink:#28402F;
+  --sand:#EFE4CC; --sand-ink:#6B5220; --red:#B54A33; --red-soft:#F6E3DF; --red-ink:#7A2618;
+  --blue-soft:#E2E8EF; --blue-ink:#2C4560;
+  --radius:10px; --nav-h:64px;
+  color-scheme:light;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font-family:'Epilogue',system-ui,sans-serif;font-size:15px;line-height:1.45;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--green-ink);text-underline-offset:.18em}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+h1,h2,h3,.syne{font-family:'Syne',sans-serif;letter-spacing:-.01em}
+.hidden{display:none !important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── Topp och navigering ── */
+.top{position:sticky;top:0;z-index:30;background:var(--ink);color:#fff;display:flex;align-items:center;gap:20px;padding:0 24px;height:60px}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:.95rem;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.logo span{color:#A9C3AE;font-weight:600;letter-spacing:.12em;font-size:.72rem;margin-left:8px}
+.tabs{display:flex;gap:4px;flex:1;justify-content:center}
+.tab{display:flex;align-items:center;gap:8px;background:none;border:0;color:rgba(255,255,255,.66);padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:500;font-size:.9rem;white-space:nowrap}
+.tab svg{width:18px;height:18px;flex-shrink:0}
+.tab:hover{color:#fff;background:rgba(255,255,255,.07)}
+.tab[aria-current="page"]{color:#fff;background:rgba(255,255,255,.13)}
+.tab .count{background:#A9C3AE;color:var(--ink);border-radius:20px;font-size:.7rem;font-weight:600;padding:1px 7px}
+.top-right{display:flex;gap:6px;align-items:center}
+.icon-btn{background:none;border:0;color:rgba(255,255,255,.7);padding:9px;border-radius:8px;cursor:pointer;display:grid;place-items:center;min-width:40px;min-height:40px}
+.icon-btn:hover{color:#fff;background:rgba(255,255,255,.08)}
+.icon-btn svg{width:19px;height:19px}
+
+main{max-width:1340px;margin:0 auto;padding:28px 24px 60px}
+.view-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.view-head h1{font-size:1.75rem;font-weight:800;line-height:1.1}
+.view-head p{color:var(--muted);margin-top:4px;font-size:.92rem}
+.view-head select{width:auto;max-width:100%}
+main{overflow-x:clip}
+.call-name{min-width:0}
+
+/* ── Kort och rutnät ── */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.card h2{font-size:1rem;font-weight:700;margin-bottom:4px}
+.card .sub{color:var(--muted);font-size:.85rem;margin-bottom:14px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:repeat(3,1fr)}
+.span2{grid-column:span 2}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;min-width:0}
+.kpi .label{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.kpi .value{font-family:'Syne',sans-serif;font-weight:700;font-size:1.9rem;line-height:1.15;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpi .note{font-size:.8rem;color:var(--muted);margin-top:2px}
+.kpi.accent{background:var(--green);border-color:var(--green);color:#fff}
+.kpi.accent .label,.kpi.accent .note{color:rgba(255,255,255,.75)}
+.kpi button.link{color:inherit}
+
+/* ── Knappar och fält ── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--line);background:#fff;color:var(--ink);padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:500;font-size:.9rem;min-height:42px;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn svg{width:17px;height:17px}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.primary:hover{background:var(--green-d);border-color:var(--green-d)}
+.btn.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.danger{color:var(--red-ink);border-color:#E3C2BA}
+.btn.danger:hover{border-color:var(--red)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.big{min-height:56px;font-size:1.05rem;padding:12px 22px;border-radius:10px}
+button.link{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:.18em;color:var(--green-ink);font-size:inherit}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field>span{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500}
+input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=search],select,textarea{width:100%;background:#fff;border:1.5px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px;font-size:.95rem;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--ink)}
+textarea{resize:vertical;min-height:80px;line-height:1.45}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row.end{justify-content:flex-end}
+.stack{display:flex;flex-direction:column;gap:12px}
+
+/* Växlar (svarade, intresserad …) */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:.9rem;font-weight:500;min-height:42px;user-select:none}
+.chip input{position:absolute;opacity:0;pointer-events:none}
+.chip .box{width:18px;height:18px;border:1.5px solid var(--faint);border-radius:5px;display:grid;place-items:center;flex-shrink:0;background:#fff}
+.chip .box svg{width:12px;height:12px;opacity:0;color:#fff}
+.chip:has(input:checked){background:var(--green-soft);border-color:var(--green);color:var(--green-ink)}
+.chip:has(input:checked) .box{background:var(--green);border-color:var(--green)}
+.chip:has(input:checked) .box svg{opacity:1}
+.chip:has(input:focus-visible){outline:3px solid var(--green);outline-offset:2px}
+.chip.warn:has(input:checked){background:var(--red-soft);border-color:var(--red);color:var(--red-ink)}
+.chip.warn:has(input:checked) .box{background:var(--red);border-color:var(--red)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{border:0;background:none;padding:8px 13px;cursor:pointer;font-size:.88rem;min-height:40px;color:var(--muted);font-weight:500}
+.seg button+button{border-left:1.5px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+
+/* Märken */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:500;padding:4px 10px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--line2);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.badge::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0;opacity:.8}
+.badge.plain::before{display:none}
+.badge.good{background:var(--green-soft);color:var(--green-ink);border-color:#C8D6C7}
+.badge.warn{background:var(--sand);color:var(--sand-ink);border-color:#E2D2AE}
+.badge.bad{background:var(--red-soft);color:var(--red-ink);border-color:#EBC9C0}
+.badge.info{background:var(--blue-soft);color:var(--blue-ink);border-color:#CBD5E1}
+.score{display:inline-grid;place-items:center;min-width:42px;height:28px;border-radius:7px;font-family:'Syne',sans-serif;font-weight:700;font-size:.85rem;font-variant-numeric:tabular-nums;padding:0 8px}
+.score.hi{background:var(--green);color:#fff}
+.score.mid{background:var(--sand);color:var(--sand-ink)}
+.score.lo{background:var(--panel2);color:var(--faint);border:1px solid var(--line2)}
+.notice{background:var(--sand);color:var(--sand-ink);border-radius:8px;padding:10px 12px;font-size:.88rem;display:flex;gap:8px;align-items:flex-start}
+.notice.bad{background:var(--red-soft);color:var(--red-ink)}
+.notice.info{background:var(--blue-soft);color:var(--blue-ink)}
+.notice svg{width:17px;height:17px;flex-shrink:0;margin-top:1px}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+.num{font-variant-numeric:tabular-nums}
+
+/* ── Ring-läget ── */
+.call-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.call-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.call-head{padding:22px 24px 18px;border-bottom:1px solid var(--line2)}
+.call-pos{font-size:.78rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}
+.call-name{font-size:1.7rem;font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+.call-addr{color:var(--muted);margin-top:6px}
+.call-why{margin-top:12px;font-size:.92rem}
+.call-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.step{padding:18px 24px;border-bottom:1px solid var(--line2)}
+.step:last-child{border-bottom:0}
+.step-title{display:flex;align-items:center;gap:10px;font-family:'Syne',sans-serif;font-weight:700;font-size:.95rem;margin-bottom:12px}
+.step-n{width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:.75rem;flex-shrink:0}
+.step.locked{opacity:.5}
+.quicklinks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.quicklinks a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border:1.5px solid var(--line);border-radius:8px;background:#fff;text-decoration:none;color:var(--ink);font-size:.8rem;font-weight:500;text-align:center;min-height:56px;justify-content:center}
+.quicklinks a:hover{border-color:var(--ink)}
+.quicklinks a.off{opacity:.4;pointer-events:none}
+.quicklinks svg{width:18px;height:18px;color:var(--green)}
+.tel-btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;background:var(--green);color:#fff;border-radius:12px;padding:16px;text-decoration:none;font-family:'Syne',sans-serif;font-weight:700;font-size:1.35rem;letter-spacing:.01em;min-height:64px}
+.tel-btn svg{width:22px;height:22px}
+.tel-btn:hover{background:var(--green-d)}
+.tel-btn[aria-disabled="true"]{background:#B9B3A9;pointer-events:none}
+.outcome{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.queue-side .card{padding:16px}
+.queue-list{list-style:none;display:flex;flex-direction:column;max-height:520px;overflow:auto;margin:0 -16px}
+.queue-list li button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line2);padding:10px 16px;cursor:pointer}
+.queue-list li button:hover{background:var(--panel2)}
+.queue-list li button[aria-current="true"]{background:var(--green-soft)}
+.queue-list .qn{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.queue-list .qc{font-size:.8rem;color:var(--muted)}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.empty h3{color:var(--ink);font-size:1.15rem;margin-bottom:6px}
+
+/* ── Lista ── */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.toolbar .search{flex:1 1 240px}
+.toolbar select{width:auto;min-width:150px}
+.table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{text-align:left;font-weight:500;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:11px 10px;border-bottom:1px solid var(--line);background:var(--panel2);white-space:nowrap;position:sticky;top:0}
+td{padding:9px 10px;border-bottom:1px solid var(--line2);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#fff}
+td.c,th.c{text-align:center}
+.lname{font-weight:600;background:none;border:0;padding:0;cursor:pointer;text-align:left;color:var(--ink);font-size:.92rem}
+.lname:hover{text-decoration:underline;text-underline-offset:.18em}
+.lcity{display:block;font-size:.8rem;color:var(--muted)}
+.cb{width:20px;height:20px;accent-color:var(--green);cursor:pointer}
+.cards{display:none}
+.lead-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.lead-card+.lead-card{margin-top:10px}
+.lc-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.lc-flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.mini{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:999px;padding:6px 11px;font-size:.8rem;background:#fff;cursor:pointer;min-height:36px}
+.mini input{width:16px;height:16px;accent-color:var(--green)}
+.more{margin-top:14px;text-align:center}
+
+/* ── Diagram ── */
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart .bar{fill:var(--green)}
+.chart .bar-hit{fill:transparent;cursor:default}
+.chart .bar-hit:hover+.bar,.chart .bar.on{fill:var(--green-d)}
+.chart .grid-l{stroke:var(--line2);stroke-width:1}
+.chart .axis-t{fill:var(--muted);font-size:11px;font-family:'Epilogue',sans-serif}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:.8rem;padding:7px 10px;border-radius:7px;white-space:nowrap;transform:translate(-50%,-100%);margin-top:-8px;z-index:5;line-height:1.35}
+.tip b{font-weight:600}
+.hbars{display:flex;flex-direction:column;gap:9px}
+.hbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:.88rem}
+.hbar .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .v{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.hbar .track{grid-column:1 / -1;height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
+.hbar .fill{height:100%;background:var(--green);border-radius:0 4px 4px 0;min-width:2px}
+.funnel{display:flex;flex-direction:column;gap:12px}
+.fstep{display:grid;grid-template-columns:130px minmax(0,1fr) 56px;gap:12px;align-items:center;font-size:.9rem}
+.fstep .track{height:30px;background:var(--panel2);border-radius:6px;overflow:hidden}
+.fstep .fill{height:100%;background:var(--green);border-radius:0 6px 6px 0;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-weight:600;font-size:.82rem;min-width:28px}
+.fstep .pct{color:var(--muted);font-size:.82rem;text-align:right;font-variant-numeric:tabular-nums}
+.qtable td,.qtable th{padding:8px 8px}
+.legend-note{font-size:.8rem;color:var(--muted);margin-top:10px}
+
+/* ── Hämta ── */
+.progress{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;margin:10px 0 6px}
+.progress div{height:100%;background:var(--green);width:0;transition:width .3s}
+.log{font-size:.88rem;display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.log .ok{color:var(--green-ink)}
+.log .err{color:var(--red-ink)}
+
+/* ── Panel (detaljer) ── */
+dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;height:100%;max-height:100%;width:min(560px,100%);max-width:100%;border:0;background:var(--panel);box-shadow:-20px 0 60px -30px rgba(0,0,0,.4);padding:0;overflow:auto}
+dialog.drawer::backdrop{background:rgba(20,18,16,.35)}
+.drawer-head{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:16px 20px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;z-index:2}
+.drawer-head h2{font-size:1.3rem;font-weight:800;overflow-wrap:anywhere}
+.drawer-body{padding:18px 20px 40px;display:flex;flex-direction:column;gap:18px}
+.drawer-body h3{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-family:'Epilogue',sans-serif;font-weight:600;margin-bottom:8px}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:.9rem}
+.kv dt{color:var(--muted)}
+.kv dd{overflow-wrap:anywhere}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;font-size:.9rem;z-index:100;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);max-width:calc(100% - 32px)}
+.toast.err{background:var(--red)}
+.loading{padding:60px;text-align:center;color:var(--muted)}
+
+/* ── Mobil ── */
+@media (max-width:980px){
+  .tabs .tab span.tl{display:none}
+  .call-layout{grid-template-columns:1fr}
+  .queue-side{order:2}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .g3{grid-template-columns:1fr 1fr}
+}
+@media (max-width:720px){
+  body{font-size:15px;padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
+  .top{padding:0 12px 0 16px;height:54px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--ink);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px;justify-content:space-around;border-top:1px solid rgba(255,255,255,.08)}
+  .tab{flex-direction:column;gap:3px;font-size:.7rem;padding:6px 4px;flex:1;min-height:52px;justify-content:center}
+  .tabs .tab span.tl{display:block}
+  .tab .count{position:absolute;margin:-30px 0 0 26px;font-size:.62rem;padding:0 5px}
+  .tab{position:relative}
+  main{padding:18px 14px 40px}
+  .view-head h1{font-size:1.45rem}
+  .g2,.g3{grid-template-columns:1fr}
+  .span2{grid-column:auto}
+  .kpi{padding:13px 14px}
+  .kpi .value{font-size:1.5rem}
+  .card{padding:16px}
+  .call-head{padding:18px 16px 14px}
+  .call-name{font-size:1.4rem}
+  .step{padding:16px}
+  .quicklinks{grid-template-columns:repeat(4,1fr);gap:6px}
+  .quicklinks a{font-size:.72rem;padding:8px 2px}
+  .table-wrap{display:none}
+  .cards{display:block}
+  .toolbar select{flex:1 1 140px;min-width:0}
+  .view-head .row,.view-head select{width:100%}
+  input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=search],select,textarea{font-size:16px}
+  .fstep{grid-template-columns:96px minmax(0,1fr) 48px;gap:8px;font-size:.84rem}
+  .fg{grid-template-columns:1fr}
+  .kv{grid-template-columns:100px 1fr}
+  .toast{bottom:calc(var(--nav-h) + 16px)}
+  .logo span{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="logo">Enkel Webb<span>Admin</span></div>
+  <nav class="tabs" aria-label="Huvudmeny">
+    <button class="tab" data-view="oversikt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="tl">Översikt</span></button>
+    <button class="tab" data-view="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg><span class="tl">Ring</span><span class="count hidden" id="ring-count"></span></button>
+    <button class="tab" data-view="lista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="tl">Lista</span></button>
+    <button class="tab" data-view="hamta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tl">Hitta salonger</span></button>
+    <button class="tab" data-view="besok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span class="tl">Besökare</span></button>
+  </nav>
+  <div class="top-right">
+    <button class="icon-btn" id="refresh" title="Uppdatera" aria-label="Uppdatera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg></button>
+    <form method="post" action="/admin/logout"><button class="icon-btn" title="Logga ut" aria-label="Logga ut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg></button></form>
+  </div>
+</header>
+
+<main>
+  <!-- ÖVERSIKT -->
+  <section id="v-oversikt" class="view hidden" aria-labelledby="h-oversikt">
+    <div class="view-head">
+      <div><h1 id="h-oversikt">Översikt</h1><p id="ov-sub">Läget i säljlistan och på sajten.</p></div>
+      <button class="btn primary" data-goto="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>Börja ringa</button>
+    </div>
+    <div id="ov-body"><div class="loading">Laddar …</div></div>
+  </section>
+
+  <!-- RING -->
+  <section id="v-ring" class="view hidden" aria-labelledby="h-ring">
+    <div class="view-head">
+      <div><h1 id="h-ring">Ring</h1><p>En salong i taget. Kontrollera, ring, fyll i resultatet.</p></div>
+      <div class="row">
+        <label class="sr" for="ring-area">Område</label>
+        <select id="ring-area"></select>
+        <label class="sr" for="ring-min">Lägsta poäng</label>
+        <select id="ring-min">
+          <option value="60">Poäng 60+ (rekommenderat)</option>
+          <option value="80">Bara 80+</option>
+          <option value="0">Alla</option>
+        </select>
+      </div>
+    </div>
+    <div id="ring-body"></div>
+  </section>
+
+  <!-- LISTA -->
+  <section id="v-lista" class="view hidden" aria-labelledby="h-lista">
+    <div class="view-head">
+      <div><h1 id="h-lista">Lista</h1><p id="list-count">&nbsp;</p></div>
+      <div class="row">
+        <a class="btn" href="/api/admin/export.csv" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Exportera (Excel)</a>
+        <button class="btn" data-goto="hamta">+ Lägg till</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <label class="sr" for="f-q">Sök</label>
+      <input type="search" id="f-q" class="search" placeholder="Sök namn, ort, telefon …"/>
+      <label class="sr" for="f-status">Visa</label>
+      <select id="f-status">
+        <option value="active">Aktiva (ej fel/kedja)</option>
+        <option value="tocall">Att ringa</option>
+        <option value="follow">Uppföljning</option>
+        <option value="noanswer">Svarade inte</option>
+        <option value="interested">Intresserade</option>
+        <option value="email">Får mejla</option>
+        <option value="ordered">Beställt</option>
+        <option value="wrong">Fel i listan</option>
+        <option value="chain">Kedjor</option>
+        <option value="dnc">Ring inte</option>
+        <option value="unchecked">Hemsida ej kontrollerad</option>
+        <option value="all">Alla</option>
+      </select>
+      <label class="sr" for="f-area">Område</label>
+      <select id="f-area"></select>
+      <label class="sr" for="f-sort">Sortera</label>
+      <select id="f-sort">
+        <option value="score">Poäng</option>
+        <option value="name">Namn</option>
+        <option value="city">Ort</option>
+        <option value="last">Senast ringd</option>
+        <option value="new">Senast tillagd</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Salong</th><th>Telefon</th><th>Hemsida</th><th>Bokadirekt</th><th class="c">Poäng</th>
+          <th class="c" title="Kontrollerad – OK att ringa">Kontr.</th><th class="c">Svarade</th><th class="c" title="Lite intresserad">Intr.</th><th class="c" title="OK att skicka mejl">Mejl</th><th class="c">Beställt</th>
+        </tr></thead>
+        <tbody id="list-rows"></tbody>
+      </table>
+    </div>
+    <div class="cards" id="list-cards"></div>
+    <div class="more"><button class="btn hidden" id="list-more">Visa fler</button></div>
+  </section>
+
+  <!-- HITTA SALONGER -->
+  <section id="v-hamta" class="view hidden" aria-labelledby="h-hamta">
+    <div class="view-head">
+      <div><h1 id="h-hamta">Hitta salonger</h1><p>Hämta frisörer i en kommun eller ett län. Verktyget sorterar bort kedjor och kontrollerar hemsidorna.</p></div>
+    </div>
+    <div class="grid g2">
+      <div class="card">
+        <h2>Hämta från OpenStreetMap</h2>
+        <p class="sub">Skriv en kommun (t.ex. <i>Karlstad</i>) eller ett län (t.ex. <i>Värmlands län</i>).</p>
+        <form id="imp-form" class="stack">
+          <label class="field"><span>Kommun eller län</span><input type="text" id="imp-area" required autocomplete="off" placeholder="Karlstad"/></label>
+          <label class="chip"><input type="checkbox" id="imp-barber"/><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5L20 7"/></svg></span>Ta med barberare</label>
+          <div class="row"><button class="btn primary" type="submit" id="imp-go">Hämta salonger</button><button class="btn hidden" type="button" id="imp-stop">Stoppa</button></div>
+        </form>
+        <div id="imp-status" class="hidden">
+          <div class="progress"><div id="imp-bar"></div></div>
+          <div class="small muted" id="imp-prog"></div>
+          <div class="log" id="imp-log"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Så bedöms varje salong</h2>
+        <div class="stack small" style="margin-top:10px">
+          <div><b>Frisör?</b> Bara platser märkta som frisör hämtas. Namn som låter som naglar, fransar eller spa flaggas för kontroll.</div>
+          <div><b>Kedja?</b> Kända kedjor, varumärken i kartdatan, samma hemsida på flera orter och kedjor du själv markerat sorteras bort. Samma namn på tre orter eller fler flaggas.</div>
+          <div><b>Hemsida?</b> Angiven hemsida öppnas och kontrolleras: fungerar den, är den bara Bokadirekt/Facebook, är den mobilanpassad, hur gammal är den. Saknas hemsida provas troliga domäner (t.ex. <i>salongnamn.se</i>).</div>
+          <div><b>Bokadirekt?</b> Hittas automatiskt om hemsidan länkar dit. Annars kollar du med Bokadirekt-knappen innan du ringer.</div>
+          <div class="notice info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>OpenStreetMap har inte alla salonger, och telefonnummer saknas ibland. Lägg till saknade salonger manuellt här bredvid.</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Kontrollera hemsidor</h2>
+        <p class="sub" id="ver-sub">&nbsp;</p>
+        <div class="row"><button class="btn" id="ver-go">Kontrollera resten</button></div>
+        <div id="ver-status" class="hidden"><div class="progress"><div id="ver-bar"></div></div><div class="small muted" id="ver-prog"></div></div>
+      </div>
+      <div class="card">
+        <h2>Lägg till salong manuellt</h2>
+        <p class="sub">T.ex. en salong du hittat på Bokadirekt eller Google Maps.</p>
+        <form id="add-form" class="stack">
+          <label class="field"><span>Namn *</span><input type="text" id="add-name" required maxlength="120"/></label>
+          <div class="fg">
+            <label class="field"><span>Telefon</span><input type="tel" id="add-phone" inputmode="tel"/></label>
+            <label class="field"><span>Ort</span><input type="text" id="add-city"/></label>
+          </div>
+          <label class="field"><span>Adress</span><input type="text" id="add-street"/></label>
+          <label class="field"><span>Hemsida eller Bokadirekt-länk</span><input type="url" id="add-web" inputmode="url" placeholder="https://"/></label>
+          <div><button class="btn primary" type="submit">Lägg till och kontrollera</button></div>
+        </form>
+      </div>
+      <div class="card span2">
+        <h2>Områden</h2>
+        <p class="sub">Hämtade kommuner och län.</p>
+        <div id="areas"></div>
+      </div>
+      <div class="card span2">
+        <h2>Spärrade kedjor</h2>
+        <p class="sub">Fylls på när du markerar en salong som kedja. Inbyggda: Nikita, Cutters, Klippoteket, Björn Axén, Toni&nbsp;&amp;&nbsp;Guy.</p>
+        <div id="blocklist"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BESÖKARE -->
+  <section id="v-besok" class="view hidden" aria-labelledby="h-besok">
+    <div class="view-head">
+      <div><h1 id="h-besok">Besökare</h1><p>enkelwebben.se, räknat utan cookies. Dina egna besök när du är inloggad räknas inte.</p></div>
+      <div class="seg" id="vis-range" role="group" aria-label="Period">
+        <button data-days="7">7 dagar</button><button data-days="30">30 dagar</button><button data-days="90">90 dagar</button><button data-days="365">1 år</button>
+      </div>
+    </div>
+    <div id="vis-body"><div class="loading">Laddar …</div></div>
+  </section>
+</main>
+
+<dialog class="drawer" id="drawer" aria-labelledby="d-title"></dialog>
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+// ── Grunder ───────────────────────────────────────────────
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'html') el.innerHTML = v; // bara för konstanta ikoner
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return el;
+}
+const ICON = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5L20 7"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',
+  google: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+  map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+};
+const icon = name => h('span', { html: ICON[name], style: 'display:contents' });
+
+const WEB_LABEL = { unchecked: 'Ej kontrollerad', none: 'Ingen hemsida hittad', bokadirekt: 'Bara Bokadirekt', booking: 'Bara bokningssida',
+  social: 'Bara Facebook/Instagram', dead: 'Hemsidan fungerar inte', parked: 'Domänen är tom', possible: 'Möjlig hemsida – kolla', ok: 'Har hemsida' };
+const WEB_TONE = { none: 'good', bokadirekt: 'good', booking: 'good', social: 'good', dead: 'good', parked: 'good', possible: 'warn', ok: 'plain', unchecked: 'info' };
+const WRONG = { not_hair: 'Inte en frisör', chain: 'Kedja', has_site: 'Har redan en bra hemsida', wrong_phone: 'Fel telefonnummer', closed: 'Stängd / finns inte', duplicate: 'Dubblett', other: 'Annat fel' };
+const PACKAGES = { grund: 'Grundpaket – 3 000 kr', 'grund+pub': 'Grund + publicering – 3 500 kr', premium: 'Premiumpaket – 5 000 kr', 'premium+pub': 'Premium + publicering – 5 500 kr' };
+const PAGE_NAMES = { '/': 'Startsidan', '/mall1': 'Demo: Grundmall', '/mall2': 'Demo: Premiummall', '/enkel-webb-formular-public': 'Beställningsformulär', '/enkel-webb-formular': 'Formulär (förifyllt)', '/leveransguide': 'Leveransguide', '/404': '404-sidan' };
+const nf = new Intl.NumberFormat('sv-SE');
+const fmt = n => nf.format(n || 0);
+const pct = (a, b) => b ? Math.round(100 * a / b) + ' %' : '–';
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Stockholm' }).format(new Date());
+const addDays = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Stockholm' }).format(new Date(Date.now() + n * 86400000));
+function fmtDate(s) {
+  if (!s) return '';
+  const d = new Date(s.length <= 10 ? s + 'T12:00:00' : s.replace(' ', 'T') + 'Z');
+  return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+}
+let regionNames; try { regionNames = new Intl.DisplayNames(['sv'], { type: 'region' }); } catch { regionNames = null; }
+
+let toastTimer;
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), err ? 6000 : 2600);
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', 'x-ew': '1' }, body: JSON.stringify(body) };
+  const r = await fetch('/api/admin/' + path, { credentials: 'same-origin', ...opts });
+  if (r.status === 401) { location.reload(); throw new Error('Du är utloggad.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Något gick fel (' + r.status + ').');
+  return d;
+}
+
+// ── Data ──────────────────────────────────────────────────
+const S = { leads: [], byId: new Map(), today: today(), view: 'oversikt', ringId: null, skipped: new Set(), listLimit: 150, visDays: 30, summary: null };
+function setLeads(list) { S.leads = list; S.byId = new Map(list.map(l => [l.id, l])); }
+function putLead(l) {
+  if (!l) return;
+  const i = S.leads.findIndex(x => x.id === l.id);
+  if (i >= 0) S.leads[i] = l; else S.leads.push(l);
+  S.byId.set(l.id, l);
+}
+async function loadLeads() { const d = await api('leads'); setLeads(d.leads); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
+
+function areas() {
+  const m = new Map();
+  for (const l of S.leads) m.set(l.area || 'Okänt', (m.get(l.area || 'Okänt') || 0) + 1);
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'sv'));
+}
+function refreshAreaSelects() {
+  for (const id of ['ring-area', 'f-area']) {
+    const sel = $('#' + id), cur = sel.value;
+    sel.replaceChildren(h('option', { value: '' }, 'Alla områden'), ...areas().map(([a, n]) => h('option', { value: a }, `${a} (${n})`)));
+    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  }
+}
+
+// ── Kö för ring-läget ─────────────────────────────────────
+function callable(l) { return !l.chain && !l.wrong_reason && !l.do_not_call && !l.ordered && !!l.phone; }
+function queue() {
+  const area = $('#ring-area').value, min = Number($('#ring-min').value), t = S.today;
+  const yesterday = addDays(-1);
+  const out = [];
+  for (const l of S.leads) {
+    if (!callable(l) || (area && l.area !== area)) continue;
+    let group = null;
+    if (l.follow_up && l.follow_up <= t) group = 0;
+    else if (l.follow_up) continue;
+    else if (!l.attempts && l.score >= min) group = 1;
+    else if (l.attempts && !l.answered && l.attempts < 4 && (l.last_call || '').slice(0, 10) <= yesterday) group = 2;
+    if (group == null) continue;
+    out.push({ l, group });
+  }
+  out.sort((a, b) => a.group - b.group || b.l.score - a.l.score || (a.l.attempts - b.l.attempts) || a.l.id - b.l.id);
+  return out.map(x => x.l);
+}
+function updateRingCount() {
+  const n = queue().filter(l => !S.skipped.has(l.id)).length;
+  const c = $('#ring-count'); c.textContent = n > 99 ? '99+' : n; c.classList.toggle('hidden', !n);
+}
+
+// ── Gemensamma bitar ──────────────────────────────────────
+function scorePill(s) { return h('span', { class: 'score ' + (s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo'), title: 'Poäng: hur bra kandidat salongen är' }, s); }
+function webInfo(l) { try { return JSON.parse(l.web_info || '{}'); } catch { return {}; } }
+function webBadge(l) {
+  const info = webInfo(l);
+  let text = WEB_LABEL[l.web_status] || l.web_status;
+  if (l.web_status === 'booking' && info.platform) text = 'Bara ' + info.platform;
+  if (l.web_status === 'ok') {
+    const extra = [];
+    if (info.viewport === false) extra.push('ej mobilanpassad');
+    if (info.year && info.year <= new Date().getFullYear() - 5) extra.push('© ' + info.year);
+    if (extra.length) text += ' · ' + extra.join(', ');
+  }
+  const tone = l.web_status === 'ok' && (info.viewport === false || (info.year && info.year <= new Date().getFullYear() - 5)) ? 'warn' : (WEB_TONE[l.web_status] || 'plain');
+  return h('span', { class: 'badge ' + tone, title: l.web_url || '' }, text);
+}
+function bdBadge(l) {
+  if (l.has_bokadirekt === 1) return h('span', { class: 'badge good' }, 'Bokadirekt');
+  if (l.has_bokadirekt === 0) return h('span', { class: 'badge plain' }, 'Inget Bokadirekt');
+  return h('span', { class: 'badge plain', style: 'opacity:.75' }, 'Okänt');
+}
+function statusBadges(l) {
+  const b = [];
+  if (l.chain) b.push(h('span', { class: 'badge bad', title: l.chain_reason || '' }, 'Kedja'));
+  if (l.wrong_reason) b.push(h('span', { class: 'badge bad' }, 'Fel: ' + (WRONG[l.wrong_reason] || l.wrong_reason)));
+  if (l.do_not_call) b.push(h('span', { class: 'badge bad' }, 'Ring inte'));
+  if (l.ordered) b.push(h('span', { class: 'badge good' }, 'Beställt' + (l.package ? ' · ' + (PACKAGES[l.package] || '').split(' – ')[0] : '')));
+  else if (l.interested) b.push(h('span', { class: 'badge good' }, 'Intresserad'));
+  if (l.email_ok && !l.ordered) b.push(h('span', { class: 'badge info' }, 'Får mejla'));
+  if (l.follow_up && !l.ordered) b.push(h('span', { class: 'badge warn' }, 'Ring igen ' + fmtDate(l.follow_up)));
+  if (l.attempts && !l.answered) b.push(h('span', { class: 'badge plain' }, 'Ej svar ×' + l.attempts));
+  if (l.kind === 'barber') b.push(h('span', { class: 'badge plain' }, 'Barberare'));
+  return b;
+}
+const q = s => encodeURIComponent(s);
+function links(l) {
+  const place = [l.name, l.street, l.city].filter(Boolean).join(' ');
+  return {
+    google: 'https://www.google.com/search?q=' + q(`"${l.name}" ${l.city || ''}`),
+    bokadirekt: l.bokadirekt_url || ('https://www.google.com/search?q=' + q(`site:bokadirekt.se "${l.name}" ${l.city || ''}`)),
+    map: l.lat ? `https://www.google.com/maps/search/?api=1&query=${q(place)}` : 'https://www.google.com/maps/search/?api=1&query=' + q(place),
+    web: l.web_url || l.website || null,
+  };
+}
+function chip(label, checked, onchange, warn) {
+  const input = h('input', { type: 'checkbox' }); input.checked = !!checked;
+  input.addEventListener('change', () => onchange(input.checked, input));
+  return h('label', { class: 'chip' + (warn ? ' warn' : '') }, input, h('span', { class: 'box', html: ICON.check }), label);
+}
+async function save(id, patch, msg) {
+  try {
+    const d = await api('leads/' + id, patch);
+    putLead(d.lead); updateRingCount();
+    if (msg) toast(msg);
+    return d.lead;
+  } catch (e) { toast(e.message, true); throw e; }
+}
+function wrongMenu(l, after) {
+  const box = h('div', { class: 'stack' });
+  const sel = h('select', { 'aria-label': 'Vad är fel?' }, h('option', { value: '' }, 'Välj vad som är fel …'), ...Object.entries(WRONG).map(([k, v]) => h('option', { value: k }, v)));
+  sel.value = l.wrong_reason || '';
+  const note = h('p', { class: 'small muted' }, 'Sparas för statistiken så att verktyget blir bättre. "Kedja" spärrar namnet och hemsidan för framtida sökningar.');
+  const btn = h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+    const v = sel.value || null;
+    await save(l.id, { wrong_reason: v }, v ? 'Markerad: ' + WRONG[v] : 'Felmarkering borttagen');
+    after && after();
+  } }, 'Spara');
+  box.append(h('div', { class: 'row' }, sel, btn), note);
+  return box;
+}
+
+// ── Navigering ────────────────────────────────────────────
+const VIEWS = ['oversikt', 'ring', 'lista', 'hamta', 'besok'];
+function show(view) {
+  if (!VIEWS.includes(view)) view = 'oversikt';
+  S.view = view;
+  for (const v of VIEWS) $('#v-' + v).classList.toggle('hidden', v !== view);
+  for (const t of $$('.tab')) t.setAttribute('aria-current', t.dataset.view === view ? 'page' : 'false');
+  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+  window.scrollTo(0, 0);
+  render();
+}
+function render() {
+  if (S.view === 'oversikt') renderOverview();
+  else if (S.view === 'ring') renderRing();
+  else if (S.view === 'lista') renderList();
+  else if (S.view === 'hamta') renderHamta();
+  else if (S.view === 'besok') renderVisitors();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-view],[data-goto]');
+  if (t) { e.preventDefault(); show(t.dataset.view || t.dataset.goto); }
+});
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v !== S.view) show(v); });
+
+// ── Diagram (en serie, staplar) ───────────────────────────
+function barChart(data, { value, label, tip, height = 180 }) {
+  const wrap = h('div', { class: 'chart' });
+  const tipEl = h('div', { class: 'tip hidden' });
+  const draw = () => {
+    const W = Math.max(wrap.clientWidth || 600, 260), H = height, padL = 34, padB = 22, padT = 8;
+    const max = Math.max(1, ...data.map(value));
+    const step = niceStep(max);
+    const top = Math.ceil(max / step) * step;
+    const n = data.length, gap = n > 60 ? 1 : 2;
+    const bw = Math.max(1, (W - padL) / n - gap);
+    const y = v => padT + (H - padT - padB) * (1 - v / top);
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.setAttribute('role', 'img');
+    const mk = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+    for (let v = 0; v <= top; v += step) {
+      svg.append(mk('line', { x1: padL, x2: W, y1: y(v), y2: y(v), class: 'grid-l' }));
+      const t = mk('text', { x: padL - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'axis-t' }); t.textContent = fmt(v); svg.append(t);
+    }
+    data.forEach((d, i) => {
+      const x = padL + i * (bw + gap) + gap / 2, v = value(d), yy = y(v), bh = Math.max(0, H - padB - yy);
+      const hit = mk('rect', { x: x - gap / 2, y: padT, width: bw + gap, height: H - padT - padB, class: 'bar-hit' });
+      const r = Math.min(4, bw / 2, bh);
+      const bar = mk('path', { class: 'bar', d: bh > 0 ? `M${x},${H - padB} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${H - padB} Z` : `M${x},${H - padB - 1} h${bw} v1 h${-bw} Z` });
+      hit.addEventListener('mouseenter', () => { tipEl.innerHTML = ''; tipEl.append(...tip(d)); tipEl.style.left = (x + bw / 2) / W * 100 + '%'; tipEl.style.top = yy + 'px'; tipEl.classList.remove('hidden'); bar.classList.add('on'); });
+      hit.addEventListener('mouseleave', () => { tipEl.classList.add('hidden'); bar.classList.remove('on'); });
+      svg.append(hit, bar);
+    });
+    const ticks = n <= 8 ? data.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1];
+    for (const i of ticks) {
+      const t = mk('text', { x: padL + i * (bw + gap) + gap / 2 + bw / 2, y: H - 5, 'text-anchor': i === 0 && n > 8 ? 'start' : i === n - 1 && n > 8 ? 'end' : 'middle', class: 'axis-t' });
+      t.textContent = label(data[i]); svg.append(t);
+    }
+    wrap.replaceChildren(svg, tipEl);
+  };
+  requestAnimationFrame(draw);
+  new ResizeObserver(() => draw()).observe(wrap);
+  return wrap;
+}
+function niceStep(max) {
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const s = [1, 2, 5, 10].map(m => m * p).find(s => s >= raw) || raw;
+  return Math.max(1, s);
+}
+function hbars(rows, total) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  return h('div', { class: 'hbars' }, rows.length ? rows.map(r => h('div', { class: 'hbar' },
+    h('span', { class: 't', title: r.label }, r.label),
+    h('span', { class: 'v' }, fmt(r.n) + (total ? ' · ' + pct(r.n, total) : '')),
+    h('div', { class: 'track' }, h('div', { class: 'fill', style: `width:${(100 * r.n / max).toFixed(1)}%` })))) : h('p', { class: 'muted small' }, 'Inget än.'));
+}
+
+// ── Översikt ──────────────────────────────────────────────
+async function renderOverview() {
+  const body = $('#ov-body');
+  let d;
+  try { d = await api('summary?days=30'); } catch (e) { body.replaceChildren(h('div', { class: 'notice bad' }, e.message)); return; }
+  S.summary = d;
+  const c = d.counts || {};
+  if (!c.total) {
+    body.replaceChildren(h('div', { class: 'card empty' }, h('h3', {}, 'Listan är tom'),
+      h('p', {}, 'Börja med att hämta salonger i en kommun.'), h('p', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', 'data-goto': 'hamta' }, 'Hitta salonger'))));
+    body.append(h('div', { style: 'margin-top:16px' }, visitorsMini(d.visitors)));
+    return;
+  }
+  const kpi = (label, value, note, accent, goto) => h('div', { class: 'kpi' + (accent ? ' accent' : '') },
+    h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null,
+    goto ? h('div', { class: 'note' }, h('button', { class: 'link', 'data-goto': goto }, 'Öppna →')) : null);
+  const kpis = h('div', { class: 'kpis' },
+    kpi('Att ringa', fmt(c.to_call), (c.follow_due ? fmt(c.follow_due) + ' uppföljningar idag' : 'Nya salonger med poäng 60+'), true, 'ring'),
+    kpi('Ringda', fmt(c.called), `${fmt(c.answered)} svarade (${pct(c.answered, c.called)})`),
+    kpi('Intresserade', fmt(c.interested), `${fmt(c.email_ok)} får mejla`),
+    kpi('Beställningar', fmt(c.ordered), d.revenue ? fmt(d.revenue) + ' kr' : 'Inga än'));
+
+  const steps = [['Ringda', c.called], ['Svarade', c.answered], ['Intresserade', c.interested], ['OK att mejla', c.email_ok], ['Beställde', c.ordered]];
+  const funnel = h('div', { class: 'funnel' }, steps.map(([name, n], i) => h('div', { class: 'fstep' },
+    h('span', {}, name),
+    h('div', { class: 'track' }, h('div', { class: 'fill', style: `width:${c.called ? Math.max(4, 100 * (n || 0) / c.called) : 0}%` }, fmt(n))),
+    h('span', { class: 'pct' }, i === 0 ? '' : pct(n, steps[i - 1][1])))));
+
+  const callDays = [];
+  const cd = Object.fromEntries((d.callsDaily || []).map(r => [r.day, r]));
+  for (let i = 29; i >= 0; i--) { const day = addDays(-i); callDays.push({ day, calls: cd[day]?.calls || 0, answered: cd[day]?.answered || 0 }); }
+
+  // Hur träffsäker är listan? (för att förbättra verktyget)
+  const judgedRows = (d.byWeb || []).filter(r => r.n);
+  const quality = h('table', { class: 'qtable' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Verktygets bedömning'), h('th', { class: 'c' }, 'Salonger'), h('th', { class: 'c' }, 'Bedömda'), h('th', { class: 'c' }, 'Fel'), h('th', { class: 'c' }, 'Träffsäkerhet'))),
+    h('tbody', {}, judgedRows.map(r => h('tr', {},
+      h('td', {}, WEB_LABEL[r.web_status] || r.web_status),
+      h('td', { class: 'c num' }, fmt(r.n)), h('td', { class: 'c num' }, fmt(r.judged)), h('td', { class: 'c num' }, fmt(r.wrong)),
+      h('td', { class: 'c num' }, r.judged ? pct(r.judged - r.wrong, r.judged) : '–')))));
+  const wrongList = hbars((d.wrongBy || []).map(r => ({ label: WRONG[r.wrong_reason] || r.wrong_reason, n: r.n })), c.reviewed || 0);
+
+  const areasTbl = h('table', { class: 'qtable' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Område'), h('th', { class: 'c' }, 'Salonger'), h('th', { class: 'c' }, 'Kedjor'), h('th', { class: 'c' }, 'Ringda'), h('th', { class: 'c' }, 'Beställt'))),
+    h('tbody', {}, (d.byArea || []).map(r => h('tr', {}, h('td', {}, r.area || 'Okänt'), h('td', { class: 'c num' }, fmt(r.n)), h('td', { class: 'c num' }, fmt(r.chains)), h('td', { class: 'c num' }, fmt(r.called)), h('td', { class: 'c num' }, fmt(r.ordered))))));
+
+  body.replaceChildren(kpis, h('div', { class: 'grid g2' },
+    h('div', { class: 'card' }, h('h2', {}, 'Från samtal till beställning'), h('p', { class: 'sub' }, 'Hela listan. Procent räknas mot steget före.'), funnel),
+    h('div', { class: 'card' }, h('h2', {}, 'Samtal per dag'), h('p', { class: 'sub' }, 'Senaste 30 dagarna'),
+      barChart(callDays, { value: x => x.calls, label: x => fmtDate(x.day), tip: x => [h('b', {}, fmtDate(x.day)), h('br'), `${x.calls} samtal · ${x.answered} svarade`] })),
+    visitorsMini(d.visitors),
+    h('div', { class: 'card' }, h('h2', {}, 'Listans kvalitet'),
+      h('p', { class: 'sub' }, 'När du markerar "Fel i listan" syns det här. Kedjor du markerar spärras automatiskt vid nästa sökning.'),
+      judgedRows.length ? quality : h('p', { class: 'muted small' }, 'Inga bedömningar än.'),
+      (d.wrongBy || []).length ? h('div', { style: 'margin-top:16px' }, h('h3', { class: 'small', style: 'margin-bottom:8px' }, 'Vanligaste felen'), wrongList) : null),
+    h('div', { class: 'card span2' }, h('h2', {}, 'Områden'), h('div', { style: 'overflow:auto' }, areasTbl))));
+}
+function visitorsMini(v) {
+  if (!v) return h('div');
+  const ev = v.events || {};
+  return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', {}, 'Besökare på sajten'), h('button', { class: 'link small', 'data-goto': 'besok' }, 'Mer →')),
+    h('p', { class: 'sub' }, `${fmt(v.totals.uv)} besökare · ${fmt(v.totals.pv)} sidvisningar · ${fmt(ev.order)} beställningar via formuläret (30 dagar)`),
+    barChart(v.series, { value: x => x.uv, label: x => fmtDate(x.day), tip: x => [h('b', {}, fmtDate(x.day)), h('br'), `${x.uv} besökare · ${x.pv} sidvisningar`] }));
+}
+
+// ── Ring-läget ────────────────────────────────────────────
+function renderRing() {
+  const body = $('#ring-body');
+  const qu = queue();
+  const visible = qu.filter(l => !S.skipped.has(l.id));
+  let lead = S.ringId && S.byId.get(S.ringId);
+  if (!lead || (!callable(lead) && !S.keepRing)) lead = visible[0];
+  S.keepRing = false;
+  if (!lead) {
+    body.replaceChildren(h('div', { class: 'card empty' }, h('h3', {}, S.leads.length ? 'Inga fler att ringa just nu' : 'Listan är tom'),
+      h('p', {}, S.leads.length ? 'Alla salonger i urvalet är ringda eller har en senare uppföljning. Hämta fler salonger eller sänk poänggränsen.' : 'Hämta salonger först.'),
+      S.skipped.size ? h('p', { style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => { S.skipped.clear(); renderRing(); updateRingCount(); } }, `Visa ${S.skipped.size} överhoppade igen`)) : null,
+      h('p', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', 'data-goto': 'hamta' }, 'Hitta salonger'))));
+    return;
+  }
+  S.ringId = lead.id;
+  const pos = visible.findIndex(l => l.id === lead.id);
+  body.replaceChildren(h('div', { class: 'call-layout' }, callCard(lead, pos, visible.length), queueSide(visible, lead)));
+}
+
+function nextLead() {
+  const visible = queue().filter(l => !S.skipped.has(l.id) && l.id !== S.ringId);
+  S.ringId = visible[0]?.id || null;
+  updateRingCount(); renderRing(); window.scrollTo({ top: 0 });
+}
+
+function callCard(l, pos, total) {
+  const L = links(l);
+  const info = webInfo(l);
+  const head = h('div', { class: 'call-head' },
+    h('div', { class: 'call-pos' }, h('span', {}, pos >= 0 ? `${pos + 1} av ${total} i kön` : 'Vald salong'), h('span', {}, l.area || '')),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;flex-wrap:nowrap' }, h('h2', { class: 'call-name' }, l.name), scorePill(l.score)),
+    h('div', { class: 'call-addr' }, [l.street, [l.postcode, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || l.area || ''),
+    h('div', { class: 'call-why' }, l.why || ''),
+    h('div', { class: 'call-badges' }, webBadge(l), bdBadge(l), ...statusBadges(l)),
+    l.unsure ? h('div', { class: 'notice', style: 'margin-top:12px' }, icon('warn'), h('span', {}, l.unsure)) : null,
+    l.notes ? h('div', { class: 'notice info', style: 'margin-top:12px' }, h('span', {}, 'Anteckning: ' + l.notes)) : null,
+    l.attempts ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `Ringd ${l.attempts} ${l.attempts === 1 ? 'gång' : 'gånger'}, senast ${fmtDate(l.last_call)}.`) : null);
+
+  // Steg 1: kontroll
+  const reviewed = chip('Kontrollerad – OK att ringa', l.reviewed, async v => { await save(l.id, { reviewed: v }); renderRing(); });
+  const bdSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Har salongen Bokadirekt?' },
+    ...[[1, 'Har Bokadirekt'], [0, 'Inget Bokadirekt']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(l.has_bokadirekt === v), onclick: async () => {
+      await save(l.id, { has_bokadirekt: l.has_bokadirekt === v ? null : v }); S.keepRing = true; renderRing();
+    } }, t)));
+  const wrongBox = h('div', { class: 'hidden', style: 'margin-top:12px' }, wrongMenu(l, () => nextLead()));
+  const step1 = h('div', { class: 'step' },
+    h('div', { class: 'step-title' }, h('span', { class: 'step-n' }, '1'), 'Kontrollera'),
+    h('div', { class: 'quicklinks' },
+      h('a', { href: L.google, target: '_blank', rel: 'noopener' }, icon('google'), 'Google'),
+      h('a', { href: L.bokadirekt, target: '_blank', rel: 'noopener' }, icon('cal'), 'Bokadirekt'),
+      h('a', { href: L.map, target: '_blank', rel: 'noopener' }, icon('map'), 'Karta'),
+      h('a', { href: L.web || '#', target: '_blank', rel: 'noopener', class: L.web ? '' : 'off', 'aria-disabled': L.web ? null : 'true' }, icon('web'), 'Hemsida')),
+    info.guessedFrom ? h('p', { class: 'small muted', style: 'margin-bottom:10px' }, `Hemsidan hittades genom att prova ${info.guessedFrom}.`) : null,
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, bdSeg),
+    h('div', { class: 'row' }, reviewed, h('button', { class: 'btn ghost', type: 'button', onclick: () => wrongBox.classList.toggle('hidden') }, 'Fel i listan …')),
+    wrongBox);
+
+  // Steg 2: ring
+  const tel = h('a', { class: 'tel-btn', href: 'tel:' + l.phone, 'aria-disabled': l.reviewed ? null : 'true' }, icon('phone'), l.phone_display || l.phone);
+  const step2 = h('div', { class: 'step' + (l.reviewed ? '' : ' locked') },
+    h('div', { class: 'step-title' }, h('span', { class: 'step-n' }, '2'), 'Ring'),
+    tel, l.reviewed ? null : h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Bocka i "Kontrollerad" först.'));
+
+  // Steg 3: resultat
+  const outcomeBox = h('div', { class: 'stack hidden', style: 'margin-top:14px' });
+  const draft = { interested: !!l.interested, email_ok: !!l.email_ok, ordered: !!l.ordered, do_not_call: !!l.do_not_call, email: l.email || '', package: l.package || '', follow_up: l.follow_up || '', notes: l.notes || '' };
+  const emailField = h('label', { class: 'field' + (draft.email_ok ? '' : ' hidden') }, h('span', {}, 'E-post'), h('input', { type: 'email', value: draft.email, autocomplete: 'off', oninput: e => draft.email = e.target.value }));
+  const pkgSel = h('select', { onchange: e => draft.package = e.target.value }, h('option', { value: '' }, 'Välj paket …'), ...Object.entries(PACKAGES).map(([k, v]) => h('option', { value: k }, v)));
+  pkgSel.value = draft.package;
+  const pkgField = h('label', { class: 'field' + (draft.ordered ? '' : ' hidden') }, h('span', {}, 'Paket'), pkgSel);
+  const fuInput = h('input', { type: 'date', value: draft.follow_up, oninput: e => draft.follow_up = e.target.value });
+  const setFu = n => { draft.follow_up = addDays(n); fuInput.value = draft.follow_up; };
+  outcomeBox.append(
+    h('div', { class: 'chips' },
+      chip('Lite intresserad', draft.interested, v => draft.interested = v),
+      chip('OK att mejla', draft.email_ok, v => { draft.email_ok = v; emailField.classList.toggle('hidden', !v); }),
+      chip('Beställde', draft.ordered, v => { draft.ordered = v; pkgField.classList.toggle('hidden', !v); }),
+      chip('Vill inte bli kontaktad', draft.do_not_call, v => draft.do_not_call = v, true)),
+    emailField, pkgField,
+    h('div', { class: 'field' }, h('span', {}, 'Ring igen'), h('div', { class: 'row' }, h('div', { style: 'flex:1 1 160px' }, fuInput),
+      h('button', { class: 'btn', type: 'button', onclick: () => setFu(2) }, 'Om 2 dagar'), h('button', { class: 'btn', type: 'button', onclick: () => setFu(7) }, 'Om en vecka'))),
+    h('label', { class: 'field' }, h('span', {}, 'Anteckningar'), h('textarea', { rows: 3, placeholder: 'T.ex. "Prata med Lisa, hon är där tis–fre"', oninput: e => draft.notes = e.target.value }, draft.notes)),
+    h('div', { class: 'row end' }, h('button', { class: 'btn primary big', type: 'button', onclick: async () => {
+      if (draft.email_ok && draft.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(draft.email)) { toast('E-postadressen ser inte rätt ut.', true); return; }
+      if (draft.ordered && !draft.package) { toast('Välj vilket paket de beställde.', true); return; }
+      await save(l.id, { ...draft, email: draft.email || null, package: draft.ordered ? draft.package : null, follow_up: draft.follow_up || null }, 'Sparat');
+      nextLead();
+    } }, 'Spara och nästa →')));
+  const noAnswer = async result => {
+    try { const d = await api(`leads/${l.id}/call`, { result }); putLead(d.lead); toast('Sparat. Salongen kommer tillbaka i kön i morgon.'); nextLead(); }
+    catch (e) { toast(e.message, true); }
+  };
+  const step3 = h('div', { class: 'step' + (l.reviewed ? '' : ' locked') },
+    h('div', { class: 'step-title' }, h('span', { class: 'step-n' }, '3'), 'Hur gick det?'),
+    h('div', { class: 'outcome' },
+      h('button', { class: 'btn big', type: 'button', disabled: !l.reviewed, onclick: () => noAnswer('no_answer') }, 'Svarade inte'),
+      h('button', { class: 'btn big dark', type: 'button', disabled: !l.reviewed, onclick: async e => {
+        try { const d = await api(`leads/${l.id}/call`, { result: 'answered' }); putLead(d.lead); } catch (err) { toast(err.message, true); return; }
+        e.target.disabled = true; e.target.textContent = 'Svarade ✓'; outcomeBox.classList.remove('hidden'); outcomeBox.querySelector('input')?.focus();
+      } }, 'Svarade')),
+    outcomeBox,
+    l.answered ? h('p', { class: 'small', style: 'margin-top:10px' }, h('button', { class: 'link', type: 'button', onclick: () => outcomeBox.classList.toggle('hidden') }, 'Ändra resultat utan att logga nytt samtal')) : null);
+
+  const foot = h('div', { class: 'step row', style: 'justify-content:space-between' },
+    h('button', { class: 'btn ghost', type: 'button', onclick: () => openDrawer(l.id) }, 'Alla uppgifter'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { S.skipped.add(l.id); nextLead(); } }, 'Hoppa över'));
+  return h('article', { class: 'call-card', 'aria-label': l.name }, head, step1, step2, step3, foot);
+}
+
+function queueSide(visible, cur) {
+  return h('aside', { class: 'queue-side' }, h('div', { class: 'card' },
+    h('h2', {}, 'Kön'), h('p', { class: 'sub' }, `${visible.length} salonger. Uppföljningar först, sedan högst poäng.`),
+    h('ul', { class: 'queue-list' }, visible.slice(0, 60).map(l => h('li', {}, h('button', { type: 'button', 'aria-current': String(l.id === cur.id), onclick: () => { S.ringId = l.id; renderRing(); window.scrollTo({ top: 0 }); } },
+      h('span', { style: 'min-width:0' }, h('span', { class: 'qn', style: 'display:block' }, l.name), h('span', { class: 'qc' }, [l.city, l.follow_up ? 'uppföljning' : l.attempts ? 'ej svar ×' + l.attempts : WEB_LABEL[l.web_status]].filter(Boolean).join(' · '))),
+      scorePill(l.score)))))));
+}
+
+// ── Lista ─────────────────────────────────────────────────
+function listFilter(l, f) {
+  switch (f) {
+    case 'active': return !l.chain && !l.wrong_reason;
+    case 'tocall': return callable(l) && !l.attempts && !l.follow_up && l.score >= 60;
+    case 'follow': return !!l.follow_up && !l.ordered && !l.do_not_call;
+    case 'noanswer': return l.attempts > 0 && !l.answered;
+    case 'interested': return !!l.interested;
+    case 'email': return !!l.email_ok;
+    case 'ordered': return !!l.ordered;
+    case 'wrong': return !!l.wrong_reason;
+    case 'chain': return !!l.chain;
+    case 'dnc': return !!l.do_not_call;
+    case 'unchecked': return !l.web_checked_at && !l.chain;
+    default: return true;
+  }
+}
+function filteredList() {
+  const f = $('#f-status').value, area = $('#f-area').value, qq = $('#f-q').value.trim().toLowerCase(), sort = $('#f-sort').value;
+  const digits = qq.replace(/\D/g, '');
+  let rows = S.leads.filter(l => listFilter(l, f) && (!area || l.area === area) &&
+    (!qq || [l.name, l.city, l.street, l.notes, l.email].some(x => (x || '').toLowerCase().includes(qq)) || (digits.length >= 3 && (l.phone || '').includes(digits))));
+  const cmp = {
+    score: (a, b) => b.score - a.score || a.name.localeCompare(b.name, 'sv'),
+    name: (a, b) => a.name.localeCompare(b.name, 'sv'),
+    city: (a, b) => (a.city || '').localeCompare(b.city || '', 'sv') || a.name.localeCompare(b.name, 'sv'),
+    last: (a, b) => (b.last_call || '').localeCompare(a.last_call || ''),
+    new: (a, b) => b.id - a.id,
+  }[sort];
+  return rows.sort(cmp);
+}
+function toggleCell(l, key, label) {
+  const cb = h('input', { type: 'checkbox', class: 'cb', 'aria-label': `${label}: ${l.name}` });
+  cb.checked = !!l[key];
+  cb.addEventListener('change', async () => {
+    try { await save(l.id, { [key]: cb.checked }); } catch { cb.checked = !cb.checked; }
+    if (key === 'ordered' && cb.checked) openDrawer(l.id);
+  });
+  return cb;
+}
+const TOGGLES = [['reviewed', 'Kontrollerad'], ['answered', 'Svarade'], ['interested', 'Intresserad'], ['email_ok', 'Får mejla'], ['ordered', 'Beställt']];
+function renderList() {
+  const rows = filteredList();
+  $('#list-count').textContent = `${fmt(rows.length)} av ${fmt(S.leads.length)} salonger`;
+  const shown = rows.slice(0, S.listLimit);
+  const mobile = matchMedia('(max-width:720px)').matches;
+  if (!mobile) {
+    $('#list-rows').replaceChildren(...shown.map(l => h('tr', {},
+      h('td', {}, h('button', { class: 'lname', type: 'button', onclick: () => openDrawer(l.id) }, l.name), h('span', { class: 'lcity' }, [l.city, ...statusBadges(l).map(b => b.textContent)].filter(Boolean).join(' · '))),
+      h('td', { style: 'white-space:nowrap' }, l.phone ? h('a', { href: 'tel:' + l.phone }, l.phone_display || l.phone) : h('span', { class: 'muted' }, '–')),
+      h('td', {}, webBadge(l)), h('td', {}, bdBadge(l)), h('td', { class: 'c' }, scorePill(l.score)),
+      ...TOGGLES.map(([k, lab]) => h('td', { class: 'c' }, toggleCell(l, k, lab))))));
+    if (!shown.length) $('#list-rows').replaceChildren(h('tr', {}, h('td', { colspan: 10, class: 'empty' }, 'Inga salonger matchar.')));
+    $('#list-cards').replaceChildren();
+  } else {
+    $('#list-cards').replaceChildren(...(shown.length ? shown.map(l => h('div', { class: 'lead-card' },
+      h('div', { class: 'lc-top' }, h('div', { style: 'min-width:0' }, h('button', { class: 'lname', type: 'button', onclick: () => openDrawer(l.id) }, l.name), h('span', { class: 'lcity' }, l.city || '')), scorePill(l.score)),
+      h('div', { class: 'lc-flags' }, l.phone ? h('a', { class: 'badge info plain', href: 'tel:' + l.phone }, l.phone_display || l.phone) : null, webBadge(l), bdBadge(l), ...statusBadges(l)),
+      h('div', { class: 'lc-flags' }, TOGGLES.map(([k, lab]) => h('label', { class: 'mini' }, toggleCell(l, k, lab), lab))))) : [h('div', { class: 'card empty' }, 'Inga salonger matchar.')]));
+    $('#list-rows').replaceChildren();
+  }
+  const more = $('#list-more');
+  more.classList.toggle('hidden', rows.length <= S.listLimit);
+  more.textContent = `Visa fler (${fmt(rows.length - S.listLimit)} till)`;
+}
+let listTimer;
+for (const id of ['f-q', 'f-status', 'f-area', 'f-sort']) $('#' + id).addEventListener(id === 'f-q' ? 'input' : 'change', () => { clearTimeout(listTimer); listTimer = setTimeout(() => { S.listLimit = 150; renderList(); }, 120); });
+$('#list-more').addEventListener('click', () => { S.listLimit += 300; renderList(); });
+let wasMobile = matchMedia('(max-width:720px)').matches;
+addEventListener('resize', () => { const m = matchMedia('(max-width:720px)').matches; if (m !== wasMobile) { wasMobile = m; if (S.view === 'lista') renderList(); } });
+
+// ── Detaljpanel ───────────────────────────────────────────
+function openDrawer(id) {
+  const l = S.byId.get(id); if (!l) return;
+  const dlg = $('#drawer');
+  const L = links(l), info = webInfo(l);
+  const f = (label, key, type = 'text', attrs = {}) => {
+    const input = h(type === 'textarea' ? 'textarea' : 'input', { type: type === 'textarea' ? null : type, ...attrs });
+    if (type === 'textarea') input.textContent = l[key] || ''; else input.value = key === 'phone' ? (l.phone_display || l.phone || '') : (l[key] || '');
+    input.dataset.key = key;
+    return h('label', { class: 'field' }, h('span', {}, label), input);
+  };
+  const pkg = h('select', { 'data-key': 'package' }, h('option', { value: '' }, 'Inget paket'), ...Object.entries(PACKAGES).map(([k, v]) => h('option', { value: k }, v)));
+  pkg.value = l.package || '';
+  const bd = h('select', { 'data-key': 'has_bokadirekt' }, h('option', { value: '' }, 'Vet inte'), h('option', { value: '1' }, 'Ja'), h('option', { value: '0' }, 'Nej'));
+  bd.value = l.has_bokadirekt == null ? '' : String(l.has_bokadirekt);
+  const flags = {};
+  const flag = (label, key, warn) => chip(label, l[key], v => flags[key] = v, warn);
+  const close = () => dlg.close();
+  dlg.replaceChildren(
+    h('div', { class: 'drawer-head' }, h('div', { style: 'min-width:0' }, h('h2', { id: 'd-title' }, l.name), h('div', { class: 'small muted' }, [l.city, l.area !== l.city ? l.area : null].filter(Boolean).join(' · '))),
+      h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Stäng', onclick: close }, icon('x'))),
+    h('div', { class: 'drawer-body' },
+      h('div', { class: 'call-badges', style: 'margin:0' }, scorePill(l.score), webBadge(l), bdBadge(l), ...statusBadges(l)),
+      h('p', { class: 'small' }, l.why || ''),
+      l.chain_reason ? h('div', { class: 'notice bad' }, h('span', {}, l.chain_reason)) : null,
+      l.unsure ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, l.unsure)) : null,
+      h('div', { class: 'row' },
+        l.phone && callable(l) ? h('button', { class: 'btn primary', type: 'button', onclick: () => { S.ringId = l.id; S.keepRing = true; close(); show('ring'); } }, 'Öppna i ring-läget') : null,
+        h('a', { class: 'btn', href: L.google, target: '_blank', rel: 'noopener' }, 'Google'),
+        h('a', { class: 'btn', href: L.bokadirekt, target: '_blank', rel: 'noopener' }, 'Bokadirekt'),
+        L.web ? h('a', { class: 'btn', href: L.web, target: '_blank', rel: 'noopener' }, 'Hemsida') : null),
+      h('div', {}, h('h3', {}, 'Status'), h('div', { class: 'chips' },
+        flag('Kontrollerad', 'reviewed'), flag('Svarade', 'answered'), flag('Lite intresserad', 'interested'), flag('OK att mejla', 'email_ok'),
+        flag('Beställde', 'ordered'), flag('Ring inte', 'do_not_call', true), flag('Kedja', 'chain', true))),
+      h('div', { class: 'fg' }, h('label', { class: 'field' }, h('span', {}, 'Paket'), pkg), f('Ring igen', 'follow_up', 'date')),
+      f('Anteckningar', 'notes', 'textarea', { rows: 3 }),
+      h('div', {}, h('h3', {}, 'Uppgifter'), h('div', { class: 'stack' },
+        h('div', { class: 'fg' }, f('Namn', 'name'), f('Telefon', 'phone', 'tel')),
+        h('div', { class: 'fg' }, f('Adress', 'street'), f('Ort', 'city')),
+        h('div', { class: 'fg' }, f('E-post', 'email', 'email'), h('label', { class: 'field' }, h('span', {}, 'Har Bokadirekt'), bd)),
+        f('Bokadirekt-länk', 'bokadirekt_url', 'url', { inputmode: 'url' }),
+        f('Hemsida (ändras den kontrolleras den igen)', 'website', 'url', { inputmode: 'url' }))),
+      h('div', { class: 'row end' }, h('button', { class: 'btn primary', type: 'button', onclick: async () => {
+        const patch = { ...flags };
+        for (const el of $$('[data-key]', dlg)) {
+          const k = el.dataset.key; let v = el.value;
+          const orig = k === 'phone' ? (l.phone_display || l.phone || '') : k === 'has_bokadirekt' ? (l.has_bokadirekt == null ? '' : String(l.has_bokadirekt)) : (l[k] || '');
+          if (String(v) !== String(orig)) patch[k] = k === 'has_bokadirekt' ? (v === '' ? null : v === '1') : v;
+        }
+        if (patch.ordered && !(patch.package || l.package)) { toast('Välj vilket paket de beställde.', true); return; }
+        if (!Object.keys(patch).length) { close(); return; }
+        await save(l.id, patch, 'Sparat'); close(); render();
+      } }, 'Spara')),
+      h('div', {}, h('h3', {}, 'Fel i listan'), wrongMenu(l, () => { close(); render(); })),
+      h('div', {}, h('h3', {}, 'Om posten'), h('dl', { class: 'kv' },
+        h('dt', {}, 'Källa'), h('dd', {}, l.source === 'osm' ? 'OpenStreetMap' : 'Manuellt tillagd'),
+        h('dt', {}, 'Hemsida'), h('dd', {}, l.web_url ? h('a', { href: l.web_url, target: '_blank', rel: 'noopener' }, l.web_url) : 'Ingen hittad'),
+        info.title ? [h('dt', {}, 'Sidans titel'), h('dd', {}, info.title)] : null,
+        info.builder ? [h('dt', {}, 'Byggd med'), h('dd', {}, info.builder)] : null,
+        info.guessed?.length ? [h('dt', {}, 'Provade domäner'), h('dd', {}, info.guessed.join(', '))] : null,
+        h('dt', {}, 'Kontrollerad'), h('dd', {}, l.web_checked_at ? fmtDate(l.web_checked_at) : 'Inte än'),
+        h('dt', {}, 'Samtal'), h('dd', {}, l.attempts ? `${l.attempts} st, senast ${fmtDate(l.last_call)}` : 'Inga'),
+        h('dt', {}, 'Tillagd'), h('dd', {}, fmtDate(l.created_at)))),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', type: 'button', onclick: async e => {
+          e.target.disabled = true; e.target.textContent = 'Kontrollerar …';
+          try { const d = await api(`leads/${l.id}/recheck`, {}); putLead(d.lead); toast('Hemsidan kontrollerad'); openDrawer(l.id); render(); } catch (err) { toast(err.message, true); e.target.disabled = false; }
+        } }, 'Kontrollera hemsidan igen'),
+        h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+          if (!confirm(`Radera ${l.name} helt? Det går inte att ångra.`)) return;
+          try { await api(`leads/${l.id}/delete`, {}); S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast('Raderad'); render(); updateRingCount(); } catch (err) { toast(err.message, true); }
+        } }, 'Radera'))));
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+}
+$('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+// ── Hitta salonger ────────────────────────────────────────
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+let stopFlag = false, busy = false;
+function renderHamta() {
+  const un = S.leads.filter(l => !l.web_checked_at && !l.chain).length;
+  $('#ver-sub').textContent = un ? `${fmt(un)} salonger har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.';
+  $('#ver-go').disabled = !un || busy;
+  const rows = areas();
+  $('#areas').replaceChildren(rows.length ? h('div', { class: 'chips' }, rows.map(([a, n]) => h('button', { class: 'chip', type: 'button', onclick: () => { $('#f-area').value = a; $('#f-status').value = 'active'; show('lista'); } }, `${a} · ${n}`))) : h('p', { class: 'muted small' }, 'Inga än.'));
+  api('blocklist').then(d => {
+    $('#blocklist').replaceChildren(d.blocklist.length ? h('div', { class: 'chips' }, d.blocklist.map(b => h('span', { class: 'chip', style: 'cursor:default' },
+      (b.note || b.pattern) + (b.kind === 'domain' ? ' (' + b.pattern + ')' : ''),
+      h('button', { class: 'btn ghost', type: 'button', style: 'min-height:28px;padding:2px 6px', 'aria-label': 'Ta bort spärr för ' + (b.note || b.pattern), onclick: async () => {
+        await api('blocklist/delete', { pattern: b.pattern, kind: b.kind }); toast('Spärren borttagen. Redan markerade salonger ändras inte.'); renderHamta();
+      } }, icon('x'))))) : h('p', { class: 'muted small' }, 'Inga egna spärrar än.'));
+  }).catch(() => {});
+}
+function log(msg, cls) { $('#imp-log').append(h('div', { class: cls || '' }, msg)); }
+function setProg(bar, text, frac, msg) { $(bar).style.width = Math.round(100 * frac) + '%'; $(text).textContent = msg; }
+
+function overpassQuery(area, barbers) {
+  const a = area.replace(/[^\p{L}\s-]/gu, '').replace(/\s+/g, ' ').trim();
+  return `[out:json][timeout:120];
+area["boundary"="administrative"]["admin_level"~"^(4|7)$"]["name"~"^${a}(s)? (kommun|stad|län)$|^${a}$",i]->.a;
+(nwr["shop"="hairdresser"](area.a);${barbers ? 'nwr["shop"="barber"](area.a);' : ''});
+out center tags;`;
+}
+async function fetchOverpass(query) {
+  let lastErr;
+  for (const url of OVERPASS) {
+    try {
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+      if (r.ok) return await r.json();
+      lastErr = new Error(r.status === 429 ? 'Kartservern är upptagen, försök igen om en minut.' : 'Kartservern svarade ' + r.status + '.');
+    } catch (e) { lastErr = new Error('Kunde inte nå kartservern.'); }
+  }
+  throw lastErr;
+}
+function osmToLead(e, barbers) {
+  const t = e.tags || {};
+  if (!t.name) return null;
+  const isBarber = t.hairdresser === 'barber' || t.shop === 'barber' || /barber/i.test(t.name);
+  if (isBarber && !barbers) return null;
+  return {
+    source: 'osm', source_id: e.type[0] + e.id, name: t.name,
+    phone: t.phone || t['contact:phone'] || t['contact:mobile'] || t.mobile || null,
+    website: t.website || t['contact:website'] || t.url || null,
+    facebook: t['contact:facebook'] || t.facebook || null, instagram: t['contact:instagram'] || t.instagram || null,
+    email: t.email || t['contact:email'] || null,
+    street: [t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ') || null,
+    postcode: t['addr:postcode'] || null, city: t['addr:city'] || t['addr:place'] || null,
+    lat: e.lat ?? e.center?.lat ?? null, lon: e.lon ?? e.center?.lon ?? null,
+    kind: isBarber ? 'barber' : 'salon',
+    brand: t['brand:wikidata'] ? (t.brand || t['brand:wikidata']) : null,
+  };
+}
+async function verifyLoop(barSel, textSel) {
+  let total = null, done = 0;
+  while (!stopFlag) {
+    const d = await api('verify', { limit: 4 });
+    done += d.checked;
+    if (total == null) total = d.remaining + d.checked;
+    setProg(barSel, textSel, total ? done / total : 1, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
+    if (!d.remaining || !d.checked) break;
+  }
+  return done;
+}
+$('#imp-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const area = $('#imp-area').value.trim(), barbers = $('#imp-barber').checked;
+  if (area.replace(/[^\p{L}]/gu, '').length < 2) { toast('Skriv namnet på en kommun eller ett län.', true); return; }
+  busy = true; stopFlag = false;
+  $('#imp-go').disabled = true; $('#imp-stop').classList.remove('hidden');
+  $('#imp-status').classList.remove('hidden'); $('#imp-log').replaceChildren();
+  try {
+    setProg('#imp-bar', '#imp-prog', .05, 'Söker frisörer i ' + area + ' …');
+    const data = await fetchOverpass(overpassQuery(area, barbers));
+    const leads = (data.elements || []).map(x => osmToLead(x, barbers)).filter(Boolean);
+    if (!leads.length) { log(`Hittade inga frisörer för "${area}". Kontrollera stavningen, t.ex. "Karlstad", "Göteborg" eller "Värmlands län".`, 'err'); return; }
+    log(`Hittade ${fmt(leads.length)} frisörer i kartdatan.`);
+    const sum = { added: 0, existing: 0, chains: 0 };
+    for (let i = 0; i < leads.length; i += 100) {
+      const r = await api('import', { area: area.charAt(0).toUpperCase() + area.slice(1), leads: leads.slice(i, i + 100) });
+      sum.added += r.added; sum.existing += r.existing; sum.chains += r.chains;
+      setProg('#imp-bar', '#imp-prog', .1 + .1 * Math.min(1, (i + 100) / leads.length), 'Sparar …');
+    }
+    log(`${fmt(sum.added)} nya, ${fmt(sum.existing)} fanns redan. ${fmt(sum.chains)} kedjor sorterades bort.`, 'ok');
+    await loadLeads();
+    log('Kontrollerar hemsidorna. Det tar ungefär en sekund per salong, och du kan använda resten av panelen under tiden.');
+    const n = await verifyLoop('#imp-bar', '#imp-prog');
+    await loadLeads();
+    const fresh = S.leads.filter(l => l.area && l.area.toLowerCase() === area.toLowerCase());
+    const good = fresh.filter(l => callable(l) && l.score >= 60).length;
+    log(stopFlag ? `Stoppad efter ${fmt(n)} kontroller. Fortsätt med "Kontrollera resten".` : `Klart. ${fmt(good)} salonger i ${area} är bra kandidater att ringa.`, 'ok');
+    if (!stopFlag) $('#imp-log').append(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn primary', 'data-goto': 'ring' }, 'Börja ringa')));
+  } catch (err) { log(err.message, 'err'); }
+  finally { busy = false; $('#imp-go').disabled = false; $('#imp-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
+});
+$('#imp-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar efter pågående kontroll …'); });
+$('#ver-go').addEventListener('click', async () => {
+  if (busy) return;
+  busy = true; stopFlag = false; $('#ver-go').disabled = true; $('#ver-status').classList.remove('hidden');
+  try { await verifyLoop('#ver-bar', '#ver-prog'); await loadLeads(); toast('Klart'); } catch (e) { toast(e.message, true); }
+  finally { busy = false; renderHamta(); }
+});
+$('#add-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Kontrollerar …';
+  try {
+    const d = await api('leads', { name: $('#add-name').value, phone: $('#add-phone').value, city: $('#add-city').value, street: $('#add-street').value, website: $('#add-web').value });
+    if (d.lead) { putLead(d.lead); refreshAreaSelects(); updateRingCount(); }
+    toast(d.chains ? 'Tillagd, men markerad som kedja' : 'Tillagd: ' + (d.lead ? (WEB_LABEL[d.lead.web_status] || '') : ''));
+    e.target.reset(); renderHamta();
+    if (d.lead) openDrawer(d.lead.id);
+  } catch (err) { toast(err.message, true); }
+  finally { btn.disabled = false; btn.textContent = 'Lägg till och kontrollera'; }
+});
+
+// ── Besökare ──────────────────────────────────────────────
+for (const b of $$('#vis-range button')) b.addEventListener('click', () => { S.visDays = Number(b.dataset.days); renderVisitors(); });
+async function renderVisitors() {
+  for (const b of $$('#vis-range button')) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === S.visDays));
+  const body = $('#vis-body');
+  let v;
+  try { v = await api('visitors?days=' + S.visDays); } catch (e) { body.replaceChildren(h('div', { class: 'notice bad' }, e.message)); return; }
+  const ev = v.events || {};
+  const uvTotal = v.devices.reduce((s, r) => s + r.n, 0);
+  const kpi = (label, value, note) => h('div', { class: 'kpi' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null);
+  body.replaceChildren(
+    h('div', { class: 'kpis' },
+      kpi('Besökare', fmt(v.totals.uv), 'unika per dag, summerat'),
+      kpi('Sidvisningar', fmt(v.totals.pv), v.totals.uv ? (v.totals.pv / v.totals.uv).toFixed(1).replace('.', ',') + ' per besökare' : ''),
+      kpi('Beställningar', fmt(ev.order), 'skickade via formuläret'),
+      kpi('Klick på kontakt', fmt((ev.tel || 0) + (ev.mail || 0)), `${fmt(ev.tel)} telefon · ${fmt(ev.mail)} e-post`)),
+    h('div', { class: 'grid g2' },
+      h('div', { class: 'card span2' }, h('h2', {}, 'Besökare per dag'), h('p', { class: 'sub' }, 'Håll muspekaren över en stapel för sidvisningar.'),
+        barChart(v.series, { value: x => x.uv, label: x => fmtDate(x.day), tip: x => [h('b', {}, fmtDate(x.day)), h('br'), `${x.uv} besökare · ${x.pv} sidvisningar`], height: 220 })),
+      h('div', { class: 'card' }, h('h2', {}, 'Sidor'), h('p', { class: 'sub' }, 'Sidvisningar'), hbars(v.pages.map(p => ({ label: PAGE_NAMES[p.path] || p.path, n: p.n })))),
+      h('div', { class: 'card' }, h('h2', {}, 'Kom från'), h('p', { class: 'sub' }, 'Besökare via länk från en annan sajt. Övriga kom direkt.'), hbars(v.refs.map(r => ({ label: r.ref, n: r.n })))),
+      h('div', { class: 'card' }, h('h2', {}, 'Enheter'), hbars(v.devices.map(r => ({ label: r.device[0].toUpperCase() + r.device.slice(1), n: r.n })), uvTotal)),
+      h('div', { class: 'card' }, h('h2', {}, 'Länder'), hbars(v.countries.map(r => ({ label: (r.country && regionNames ? regionNames.of(r.country) : r.country) || 'Okänt', n: r.n })), uvTotal))));
+}
+
+// ── Start ────────────────────────────────────────────────
+$('#refresh').addEventListener('click', async () => { try { await loadLeads(); render(); toast('Uppdaterad'); } catch (e) { toast(e.message, true); } });
+$('#ring-area').addEventListener('change', () => { S.ringId = null; updateRingCount(); renderRing(); });
+$('#ring-min').addEventListener('change', () => { S.ringId = null; updateRingCount(); renderRing(); });
+(async () => {
+  try { await loadLeads(); } catch (e) { toast(e.message, true); }
+  show(location.hash.slice(1) || 'oversikt');
+})();
+</script>
+</body>
+</html>

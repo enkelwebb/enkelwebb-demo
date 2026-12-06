@@ -1,0 +1,301 @@
+// Logik för att hitta och bedöma frisörsalonger.
+// Ren JavaScript utan beroenden: används av Workern och av tests/leads.test.mjs.
+
+// Kända kedjor. Fler läggs till automatiskt när du markerar en post som "Kedja" i admin.
+export const KNOWN_CHAINS = [
+  'nikita', 'cutters', 'klippoteket', 'björn axén', 'bjorn axen', 'toni & guy', 'toni&guy', 'toni and guy',
+];
+
+// Ord som inte säger något om vilken salong det är (används vid kedje- och domänkontroll).
+const GENERIC = new Set(['salong', 'salon', 'frisor', 'frisör', 'frisören', 'frisoren', 'har', 'hår', 'hair', 'harsalong',
+  'hårsalong', 'studio', 'barber', 'barbershop', 'barbers', 'shop', 'klipp', 'klippet', 'och', 'the', 'by', 'design',
+  'beauty', 'hairdesign', 'hårdesign', 'harvard', 'hårvård', 'ab', 'hb', 'i', 'pa', 'på', 'de', 'la', 'le', 'for', 'för']);
+
+// Plattformar som betyder "ingen egen hemsida".
+const BOOKING_HOSTS = {
+  'bokadirekt.se': 'Bokadirekt', 'timma.se': 'Timma', 'fresha.com': 'Fresha', 'treatwell.se': 'Treatwell',
+  'vagaro.com': 'Vagaro', 'bokamera.se': 'BokaMera', 'boka.se': 'Boka.se', 'planway.com': 'Planway',
+  'bokning.nu': 'Bokning.nu', 'zoezi.se': 'Zoezi', 'cliento.com': 'Cliento', 'booksy.com': 'Booksy',
+};
+const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com'];
+const NOT_HAIR = /(nagel|naglar|nail|frans|lash|brow|\bspa\b|skönhet|skonhet|massage|tatuer|tattoo|hudvård|hudvard|klinik|solarium|piercing)/i;
+const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff)/i;
+const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
+const BUILDERS = [[/wixstatic\.com|wix\.com/i, 'Wix'], [/squarespace/i, 'Squarespace'], [/wp-content|wordpress/i, 'WordPress'],
+  [/one\.com/i, 'One.com'], [/jimdo/i, 'Jimdo'], [/webnode/i, 'Webnode'], [/hemsida24/i, 'Hemsida24'], [/strikingly/i, 'Strikingly'],
+  [/shopify/i, 'Shopify'], [/sites\.google\.com/i, 'Google Sites']];
+
+// Värdar där många olika företag har sidor (samma värd betyder inte samma företag).
+const SHARED_HOSTS = ['sites.google.com', 'google.com', 'business.site', 'wordpress.com', 'blogspot.com', 'wixsite.com', 'webnode.se',
+  'webnode.page', 'jimdosite.com', 'mystrikingly.com', 'square.site', 'carrd.co', 'one.com', 'hemsida24.se', 'yolasite.com', 'localhost'];
+export function isSharedHost(host) { return !host || SHARED_HOSTS.includes(host); }
+
+export const UA = 'Mozilla/5.0 (compatible; EnkelWebbCheck/1.0; +https://enkelwebben.se)';
+
+export const WEB_LABEL = {
+  unchecked: 'Ej kontrollerad',
+  none: 'Ingen hemsida hittad',
+  bokadirekt: 'Bara Bokadirekt',
+  booking: 'Bara bokningssida',
+  social: 'Bara Facebook/Instagram',
+  dead: 'Hemsidan fungerar inte',
+  parked: 'Domänen är tom/parkerad',
+  possible: 'Möjlig hemsida – kolla',
+  ok: 'Har hemsida',
+};
+
+export function fold(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' och ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function normName(name) { return fold(name); }
+
+function tokens(name) { return fold(name).split(' ').filter(t => t.length >= 3 && !GENERIC.has(t)); }
+
+export function hostOf(u) {
+  try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; }
+}
+
+function hostMatches(host, list) { return list.find(h => host === h || host.endsWith('.' + h)); }
+
+export function fixUrl(u) {
+  if (!u) return null;
+  let s = String(u).trim().split(/[\s;]+/)[0];
+  if (!s) return null;
+  if (s.startsWith('//')) s = 'https:' + s;
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  try { const x = new URL(s); if (!x.hostname.includes('.')) return null; return x.href.slice(0, 300); } catch { return null; }
+}
+
+// Telefonnummer till E.164 (+46…). Returnerar null om det inte ser ut som ett nummer.
+export function normPhone(raw) {
+  if (!raw) return null;
+  let p = String(raw).split(/[;,/]| eller /)[0].replace(/\(0\)/g, '').replace(/[^\d+]/g, '');
+  if (p.startsWith('00')) p = '+' + p.slice(2);
+  else if (p.startsWith('0')) p = '+46' + p.slice(1);
+  else if (!p.startsWith('+') && p.length >= 7) p = '+46' + p;
+  if (p.startsWith('+460')) p = '+46' + p.slice(4);
+  return /^\+\d{8,15}$/.test(p) ? p : null;
+}
+
+// Visningsformat: 070-123 45 67, 08-123 456 78, 054-12 34 56 (ungefärlig gruppering).
+export function fmtPhone(e164) {
+  if (!e164) return '';
+  if (!e164.startsWith('+46')) return e164;
+  const n = '0' + e164.slice(3);
+  let a;
+  if (/^07/.test(n)) a = 3; else if (/^08/.test(n)) a = 2;
+  else if (/^0(31|40|42|54|60|63|90|11|13|16|18|19|21|23|26|35|36|44|46)/.test(n)) a = 3;
+  else a = 4;
+  const area = n.slice(0, a), rest = n.slice(a);
+  const sizes = { 5: [3, 2], 6: [2, 2, 2], 7: [3, 2, 2], 8: [3, 3, 2] }[rest.length];
+  if (!sizes) return area + '-' + rest;
+  const groups = []; let i = 0;
+  for (const z of sizes) { groups.push(rest.slice(i, i + z)); i += z; }
+  return area + '-' + groups.filter(Boolean).join(' ');
+}
+
+export function classifyUrl(u) {
+  const host = hostOf(u);
+  if (!host) return { kind: 'none' };
+  const booking = hostMatches(host, Object.keys(BOOKING_HOSTS));
+  if (booking === 'bokadirekt.se') return { kind: 'bokadirekt', host };
+  if (booking) return { kind: 'booking', host, platform: BOOKING_HOSTS[booking] };
+  if (hostMatches(host, SOCIAL_HOSTS)) return { kind: 'social', host };
+  return { kind: 'site', host };
+}
+
+// Är det en frisör, en kedja eller osäkert? Körs vid import.
+export function judgeLead(lead, blocklist = []) {
+  const n = fold(lead.name);
+  const out = { chain: 0, chain_reason: null, unsure: null };
+  const blockNames = blocklist.filter(b => b.kind === 'name').map(b => b.pattern);
+  const blockHosts = blocklist.filter(b => b.kind === 'domain').map(b => b.pattern);
+  const chainHit = [...KNOWN_CHAINS.map(fold), ...blockNames].find(c => c && (n === c || n.startsWith(c + ' ') || n.includes(' ' + c + ' ') || n.endsWith(' ' + c)));
+  if (chainHit) { out.chain = 1; out.chain_reason = 'Känd kedja (' + chainHit + ')'; }
+  else if (lead.brand) { out.chain = 1; out.chain_reason = 'Märkt som varumärke/kedja i OpenStreetMap (' + String(lead.brand).slice(0, 40) + ')'; }
+  const h = hostOf(lead.website);
+  if (!out.chain && h && blockHosts.includes(h)) { out.chain = 1; out.chain_reason = 'Hemsidan tillhör en kedja (' + h + ')'; }
+  if (NOT_HAIR.test(lead.name || '') && !IS_HAIR.test(lead.name || '')) out.unsure = 'Namnet tyder på annan verksamhet än frisör';
+  return out;
+}
+
+async function readLimited(res, limit) {
+  if (!res.body || !res.body.getReader) return (await res.text()).slice(0, limit);
+  const reader = res.body.getReader();
+  const chunks = []; let size = 0;
+  while (size < limit) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); size += value.length;
+  }
+  try { await reader.cancel(); } catch { /* redan stängd */ }
+  const buf = new Uint8Array(Math.min(size, limit)); let off = 0;
+  for (const c of chunks) { const part = c.subarray(0, Math.min(c.length, buf.length - off)); buf.set(part, off); off += part.length; if (off >= buf.length) break; }
+  return new TextDecoder('utf-8', { fatal: false }).decode(buf);
+}
+
+export async function fetchSite(url, fetchFn, timeoutMs = 8000) {
+  try {
+    const res = await fetchFn(url, {
+      redirect: 'follow',
+      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml', 'accept-language': 'sv,en;q=0.5' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const ct = res.headers.get('content-type') || '';
+    let html = '';
+    if (!ct || ct.includes('html') || ct.includes('text')) html = await readLimited(res, 250000);
+    else { try { await res.body?.cancel(); } catch { /* ignorera */ } }
+    return { ok: res.ok, status: res.status, finalUrl: res.url || url, html };
+  } catch (e) {
+    return { ok: false, status: 0, finalUrl: url, html: '', error: String((e && e.name) || e).slice(0, 60) };
+  }
+}
+
+export function analyzeHtml(html, now = new Date()) {
+  const info = {};
+  const t = html.match(/<title[^>]*>([^<]{0,200})/i);
+  info.title = t ? t[1].replace(/\s+/g, ' ').trim() : '';
+  info.viewport = /<meta[^>]+name=["']?viewport/i.test(html);
+  const years = [...html.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)]
+    .flatMap(m => [m[1], m[2]]).filter(Boolean).map(Number).filter(y => y > 1995 && y <= now.getFullYear() + 1);
+  info.year = years.length ? Math.max(...years) : null;
+  if (/new Date\(\)\.getFullYear\(\)|getFullYear\(\)/.test(html) && info.year && info.year < now.getFullYear()) info.year = null; // årtalet sätts av JS
+  const bd = html.match(/https?:\/\/(?:www\.)?bokadirekt\.se\/[^"'\s<>)]+/i);
+  info.bokadirekt = bd ? bd[0].slice(0, 300) : null;
+  const other = Object.entries(BOOKING_HOSTS).find(([h]) => h !== 'bokadirekt.se' && new RegExp('https?://(?:[a-z0-9-]+\\.)?' + h.replace('.', '\\.'), 'i').test(html));
+  info.booking = other ? other[1] : null;
+  const b = BUILDERS.find(([re]) => re.test(html));
+  info.builder = b ? b[1] : null;
+  info.parked = PARKED.test(html.slice(0, 60000)) && html.length < 60000;
+  info.textLength = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ').replace(/\s+/g, ' ').trim().length;
+  return info;
+}
+
+// Möjliga domäner för en salong utan angiven hemsida.
+export function guessDomains(name) {
+  const words = fold(name).split(' ').filter(Boolean);
+  if (!words.length) return [];
+  const core = words.filter(w => !['ab', 'hb', 'och', 'i', 'pa', 'by', 'the'].includes(w));
+  const distinct = core.filter(w => !GENERIC.has(w));
+  const joined = core.join('');
+  const out = new Set();
+  if (joined.length >= 4) { out.add(joined + '.se'); out.add(joined + '.nu'); }
+  if (core.length > 1) out.add(core.join('-') + '.se');
+  if (distinct.length && distinct.join('') !== joined && distinct.join('').length >= 5) out.add(distinct.join('') + '.se');
+  return [...out].filter(d => d.length <= 63).slice(0, 4);
+}
+
+function pageMatches(html, lead) {
+  const text = fold(html.slice(0, 250000));
+  const city = fold(lead.city || lead.area || '');
+  const digits = String(lead.phone || '').replace(/\D/g, '').slice(-7);
+  const rawDigits = html.replace(/\D/g, '');
+  const strong = (city.length >= 3 && text.includes(city)) || (digits.length === 7 && rawDigits.includes(digits));
+  const toks = tokens(lead.name);
+  const nameHit = toks.length ? toks.every(t => text.includes(t)) : text.includes(fold(lead.name));
+  return strong && nameHit ? 'strong' : nameHit ? 'weak' : null;
+}
+
+// Bedöm hemsidesläget för en salong. fetchFn = fetch (injiceras för tester).
+export async function checkLead(lead, fetchFn, now = new Date()) {
+  const res = { web_status: 'none', web_url: null, web_host: null, info: {}, bokadirekt_url: null };
+  const website = fixUrl(lead.website);
+  if (website) {
+    const c = classifyUrl(website);
+    if (c.kind === 'bokadirekt') return { ...res, web_status: 'bokadirekt', web_url: website, bokadirekt_url: website };
+    if (c.kind === 'booking') return { ...res, web_status: 'booking', web_url: website, info: { platform: c.platform } };
+    if (c.kind === 'social') {
+      const g = await guessSite(lead, fetchFn, now);
+      return g || { ...res, web_status: 'social', web_url: website };
+    }
+    let r = await fetchSite(website, fetchFn);
+    if (!r.ok && website.startsWith('https://')) {
+      const r2 = await fetchSite('http://' + website.slice(8), fetchFn);
+      if (r2.ok) r = r2;
+    }
+    if (!r.ok) return { ...res, web_status: 'dead', web_url: website, web_host: c.host, info: { http: r.status, error: r.error || null } };
+    const fc = classifyUrl(r.finalUrl);
+    if (fc.kind === 'bokadirekt') return { ...res, web_status: 'bokadirekt', web_url: r.finalUrl, bokadirekt_url: r.finalUrl };
+    if (fc.kind === 'booking') return { ...res, web_status: 'booking', web_url: r.finalUrl, info: { platform: fc.platform } };
+    if (fc.kind === 'social') return { ...res, web_status: 'social', web_url: r.finalUrl };
+    const info = analyzeHtml(r.html, now);
+    if (info.parked || info.textLength < 80) return { ...res, web_status: 'parked', web_url: r.finalUrl, web_host: fc.host, info };
+    return { ...res, web_status: 'ok', web_url: r.finalUrl, web_host: fc.host, info, bokadirekt_url: info.bokadirekt };
+  }
+  const g = await guessSite(lead, fetchFn, now);
+  if (g) return g;
+  const social = fixUrl(lead.facebook) || fixUrl(lead.instagram);
+  if (social) return { ...res, web_status: 'social', web_url: social };
+  return { ...res, info: { guessed: guessDomains(lead.name) } };
+}
+
+async function guessSite(lead, fetchFn, now) {
+  const cands = guessDomains(lead.name);
+  if (!cands.length) return null;
+  const results = await Promise.all(cands.map(d => fetchSite('https://' + d + '/', fetchFn, 6000).then(r => ({ d, r }))));
+  let best = null;
+  for (const { d, r } of results) {
+    if (!r.ok || !r.html) continue;
+    const fc = classifyUrl(r.finalUrl);
+    if (fc.kind !== 'site') continue;
+    const info = analyzeHtml(r.html, now);
+    if (info.parked || info.textLength < 80) continue;
+    const m = pageMatches(r.html, lead);
+    if (!m) continue;
+    const cand = { web_status: m === 'strong' ? 'ok' : 'possible', web_url: r.finalUrl, web_host: fc.host, info: { ...info, guessedFrom: d }, bokadirekt_url: info.bokadirekt };
+    if (!best || (best.web_status === 'possible' && cand.web_status === 'ok')) best = cand;
+  }
+  return best;
+}
+
+// Poäng 0–100: hur bra kandidat salongen är att ringa.
+export function scoreLead(l, now = new Date()) {
+  const why = [];
+  if (l.chain) return { score: 0, why: 'Kedja: ' + (l.chain_reason || 'markerad') };
+  let s;
+  switch (l.web_status) {
+    case 'bokadirekt': s = 95; why.push('Ingen egen hemsida, bara Bokadirekt'); break;
+    case 'booking': s = 90; why.push('Ingen egen hemsida, bara bokningssida'); break;
+    case 'none': s = 85; why.push('Ingen hemsida hittad'); break;
+    case 'social': s = 85; why.push('Bara Facebook/Instagram'); break;
+    case 'dead': s = 85; why.push('Hemsidan fungerar inte'); break;
+    case 'parked': s = 80; why.push('Domänen är tom eller parkerad'); break;
+    case 'possible': s = 50; why.push('Kan ha en hemsida – kontrollera'); break;
+    case 'ok': {
+      let info = {}; try { info = typeof l.web_info === 'string' ? JSON.parse(l.web_info) : (l.web_info || {}); } catch { /* tom */ }
+      s = 15;
+      if (info.viewport === false) { s += 40; why.push('Hemsidan är inte mobilanpassad'); }
+      if (info.year && info.year <= now.getFullYear() - 5) { s += 25; why.push('Hemsidan verkar gammal (© ' + info.year + ')'); }
+      if (!why.length) why.push('Har en fungerande hemsida');
+      s = Math.min(s, 75);
+      break;
+    }
+    default: s = 50; why.push('Hemsida ej kontrollerad');
+  }
+  if (l.has_bokadirekt === 1 && ['none', 'social', 'parked', 'dead'].includes(l.web_status)) { s += 5; why.push('har Bokadirekt'); }
+  if (!l.phone) { s -= 40; why.push('telefonnummer saknas'); }
+  if (l.unsure) { s -= 15; why.push(l.unsure.toLowerCase()); }
+  return { score: Math.max(0, Math.min(100, s)), why: why.join(' · ') };
+}
+
+// Rensa och normalisera en post som kommer från webbläsaren (OpenStreetMap eller manuellt tillagd).
+export function cleanIncoming(x, area) {
+  const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
+  const name = str(x.name, 120);
+  if (!name) return null;
+  const phone = normPhone(x.phone);
+  const lat = Number(x.lat), lon = Number(x.lon);
+  return {
+    source: x.source === 'manual' ? 'manual' : 'osm',
+    source_id: str(x.source_id, 60) || ('m' + Date.now() + Math.random().toString(36).slice(2, 7)),
+    name, norm_name: normName(name),
+    phone, phone_display: phone ? fmtPhone(phone) : null,
+    email: str(x.email, 120),
+    website: fixUrl(x.website),
+    facebook: fixUrl(x.facebook), instagram: fixUrl(x.instagram),
+    street: str(x.street, 120), postcode: str(x.postcode, 12), city: str(x.city, 60) || str(area, 60),
+    area: str(area, 60), lat: Number.isFinite(lat) ? lat : null, lon: Number.isFinite(lon) ? lon : null,
+    kind: x.kind === 'barber' ? 'barber' : 'salon', brand: str(x.brand, 60),
+  };
+}
