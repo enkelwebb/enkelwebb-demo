@@ -274,7 +274,7 @@ export function scoreLead(l, now = new Date()) {
     default: s = 50; why.push('Hemsida ej kontrollerad');
   }
   if (l.has_bokadirekt === 1 && ['none', 'social', 'parked', 'dead'].includes(l.web_status)) { s += 5; why.push('har Bokadirekt'); }
-  if (!l.phone) { s -= 40; why.push('telefonnummer saknas'); }
+  if (!l.phone && !l.has_phone) { s -= 40; why.push('telefonnummer saknas'); }
   if (l.unsure) { s -= 15; why.push(l.unsure.toLowerCase()); }
   return { score: Math.max(0, Math.min(100, s)), why: why.join(' · ') };
 }
@@ -298,4 +298,41 @@ export function cleanIncoming(x, area) {
     area: str(area, 60), lat: Number.isFinite(lat) ? lat : null, lon: Number.isFinite(lon) ? lon : null,
     kind: x.kind === 'barber' ? 'barber' : 'salon', brand: str(x.brand, 60),
   };
+}
+
+// ── Google Places (New) ─────────────────────────────────────
+// Fälten som hämtas. Telefon och hemsida gör att anropen räknas som "Enterprise" hos Google
+// (1 000 gratis per månad och typ av anrop). Inga recensioner eller liknande hämtas.
+export const GOOGLE_FIELDS = ['id', 'displayName', 'formattedAddress', 'addressComponents', 'nationalPhoneNumber', 'internationalPhoneNumber',
+  'websiteUri', 'businessStatus', 'primaryType', 'types', 'googleMapsUri', 'location'];
+export const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
+const HAIR_TYPES = ['hair_salon', 'hair_care', 'barber_shop'];
+const TYPE_SV = { beauty_salon: 'skönhetssalong', nail_salon: 'nagelsalong', spa: 'spa', massage: 'massage', beautician: 'skönhetssalong',
+  tanning_studio: 'solarium', makeup_artist: 'makeupartist', skin_care_clinic: 'hudvårdsklinik', sauna: 'bastu', wellness_center: 'friskvård',
+  store: 'butik', clothing_store: 'klädbutik', point_of_interest: 'plats' };
+
+// Gör om ett svar från Google till det format admin använder. Sparas aldrig i databasen.
+export function normPlace(p) {
+  if (!p || !PLACE_ID.test(String(p.id || ''))) return null;
+  const comp = t => (p.addressComponents || []).find(c => (c.types || []).includes(t))?.longText || null;
+  const phone = normPhone(p.internationalPhoneNumber || p.nationalPhoneNumber);
+  const street = [comp('route'), comp('street_number')].filter(Boolean).join(' ') || null;
+  const lat = Number(p.location?.latitude), lon = Number(p.location?.longitude);
+  return {
+    id: p.id, name: String(p.displayName?.text || '').trim().slice(0, 120) || null,
+    phone, phone_display: phone ? fmtPhone(phone) : null, website: fixUrl(p.websiteUri),
+    street, postcode: comp('postal_code'), city: comp('postal_town') || comp('locality'),
+    address: String(p.formattedAddress || '').replace(/, (Sverige|Sweden)$/, '').slice(0, 200) || null,
+    lat: Number.isFinite(lat) ? lat : null, lon: Number.isFinite(lon) ? lon : null,
+    maps_url: /^https:\/\/(maps\.google\.com|www\.google\.com|goo\.gl|maps\.app\.goo\.gl)\//.test(p.googleMapsUri || '') ? p.googleMapsUri : null,
+    status: p.businessStatus || null, primary: p.primaryType || null,
+    types: Array.isArray(p.types) ? p.types.slice(0, 20).map(String) : [],
+  };
+}
+
+// Säger Google att platsen i första hand är något annat än en frisör?
+export function googleTypeNote(p) {
+  const prim = p && p.primary;
+  if (!prim || HAIR_TYPES.includes(prim)) return null;
+  return 'Google anger huvudtypen ' + (TYPE_SV[prim] || prim.replace(/_/g, ' ')) + ', inte frisör';
 }

@@ -110,4 +110,19 @@ const c = L.cleanIncoming({ name: '  Salong <b>X</b>\n', phone: '054-11 22 33', 
 eq(c.city, 'Karlstad'); eq(c.phone, '+4654112233'); eq(c.lon, null); eq(c.website, 'https://x.se/');
 eq(L.cleanIncoming({ name: '' }, 'X'), null);
 
+// Google-svar: omvandling, typkontroll och poäng utan sparat nummer
+const gp = L.normPlace({ id: 'ChIJabcdefghij12', displayName: { text: ' Salong Test ' }, internationalPhoneNumber: '+46 54-12 34 56',
+  websiteUri: 'salongtest.se', googleMapsUri: 'javascript:alert(1)', primaryType: 'hair_salon', businessStatus: 'OPERATIONAL',
+  addressComponents: [{ longText: 'Storgatan', types: ['route'] }, { longText: '3', types: ['street_number'] }, { longText: 'Karlstad', types: ['postal_town'] }],
+  location: { latitude: 59.4, longitude: 13.5 } });
+eq(gp.name, 'Salong Test'); eq(gp.phone, '+4654123456'); eq(gp.street, 'Storgatan 3'); eq(gp.city, 'Karlstad');
+eq(gp.website, 'https://salongtest.se/'); eq(gp.maps_url, null, 'bara riktiga Google Maps-länkar');
+eq(L.normPlace({ id: 'kort' }), null, 'ogiltigt plats-ID');
+eq(L.googleTypeNote({ primary: 'hair_salon' }), null);
+eq(L.googleTypeNote({ primary: 'barber_shop' }), null);
+ok(/nagelsalong/.test(L.googleTypeNote({ primary: 'nail_salon' })));
+eq(L.scoreLead({ web_status: 'none', phone: null, has_phone: 1 }, now).score, 85, 'nummer finns hos Google men sparas inte');
+eq(L.scoreLead({ web_status: 'none', phone: null, has_phone: 0 }, now).score, 45);
+ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga dyrare fält');
+
 console.log(`${n} kontroller av säljverktyget gick igenom.`);

@@ -34,14 +34,26 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS hits_day ON hits(day)`,
   `CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER)`,
+  // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
+  `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
+  `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
 ];
+// Kolumner som tillkommit efter första versionen.
+const MIGRATIONS = [['has_phone', 'INTEGER']];
+async function migrate(env) {
+  const cols = (await env.DB.prepare('PRAGMA table_info(leads)').all()).results.map(c => c.name);
+  for (const [c, type] of MIGRATIONS) {
+    if (!cols.includes(c)) await env.DB.prepare(`ALTER TABLE leads ADD COLUMN ${c} ${type}`).run().catch(() => { /* en annan instans hann före */ });
+  }
+}
 let schemaReady = null;
 function ensureSchema(env) {
-  if (!schemaReady) schemaReady = env.DB.batch(SCHEMA.map(s => env.DB.prepare(s))).catch(e => { schemaReady = null; throw e; });
+  if (!schemaReady) schemaReady = env.DB.batch(SCHEMA.map(s => env.DB.prepare(s))).then(() => migrate(env)).catch(e => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
 // ── Hjälpfunktioner ─────────────────────────────────────────
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 async function sha256(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
@@ -72,7 +84,7 @@ function htmlPage(body, nonce, status = 200, extraHeaders = {}) {
   const csp = [
     "default-src 'self'", `script-src 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src https://fonts.gstatic.com", "img-src 'self' data:",
-    "connect-src 'self' https://overpass-api.de https://overpass.private.coffee",
+    "connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org",
     "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');
   return new Response(body.replaceAll('<script>', `<script nonce="${nonce}">`), {
@@ -192,7 +204,7 @@ async function getBlocklist(env) {
   return (await env.DB.prepare('SELECT pattern, kind, note, added_at FROM blocklist ORDER BY added_at DESC').all()).results;
 }
 
-const LEAD_COLS = `id, source, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
+const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
   reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, created_at, updated_at`;
 
@@ -247,7 +259,7 @@ async function flagSharedNames(env) {
 async function verifyLeads(env, ids, limit) {
   const rows = ids && ids.length
     ? (await env.DB.prepare(`SELECT * FROM leads WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results
-    : (await env.DB.prepare('SELECT * FROM leads WHERE web_checked_at IS NULL AND chain = 0 ORDER BY id LIMIT ?').bind(limit).all()).results;
+    : (await env.DB.prepare("SELECT * FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google' ORDER BY id LIMIT ?").bind(limit).all()).results;
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
   await Promise.all(rows.map(async row => {
@@ -271,7 +283,7 @@ async function verifyLeads(env, ids, limit) {
         has_bokadirekt = ?, bokadirekt_url = COALESCE(bokadirekt_url, ?), chain = ?, chain_reason = ?, score = ?, why = ?, updated_at = datetime('now') WHERE id = ?`)
       .bind(r.web_status, r.web_url || null, r.web_host || null, merged.web_info, hasBd, r.bokadirekt_url || null, chain, chainReason, score, why, row.id).run();
   }));
-  const remaining = await env.DB.prepare('SELECT COUNT(*) AS n FROM leads WHERE web_checked_at IS NULL AND chain = 0').first('n');
+  const remaining = await env.DB.prepare("SELECT COUNT(*) AS n FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google'").first('n');
   return { checked: rows.length, remaining };
 }
 
@@ -308,11 +320,20 @@ async function updateLead(env, id, body) {
   await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
 
   // Lärdomar till verktyget: kedjor hamnar i spärrlistan och slår igenom på andra poster.
+  // För Google-poster finns namn och hemsida bara i webbläsaren (live_name, live_website); i databasen ligger en hash.
   if (body.wrong_reason === 'chain' || body.chain === true || body.chain === 1) {
-    await env.DB.prepare('INSERT OR IGNORE INTO blocklist (pattern, kind, note) VALUES (?, ?, ?)').bind(lead.norm_name, 'name', lead.name).run();
-    if (lead.web_host) await env.DB.prepare('INSERT OR IGNORE INTO blocklist (pattern, kind, note) VALUES (?, ?, ?)').bind(lead.web_host, 'domain', lead.name).run();
+    const isG = lead.source === 'google';
+    const label = String((isG ? body.live_name : lead.name) || '').trim().slice(0, 120);
+    const nm = isG ? L.normName(label) : lead.norm_name;
+    const nmKey = isG ? lead.norm_name : await gkey(lead.norm_name);
+    const host = isG ? L.hostOf(L.fixUrl(body.live_website) || '') : lead.web_host;
+    const usableHost = host && !L.isSharedHost(host) && !host.startsWith('g:') ? host : null;
+    const hostKey = usableHost ? await gkey(usableHost) : null;
+    if (nm) await env.DB.prepare('INSERT OR IGNORE INTO blocklist (pattern, kind, note) VALUES (?, ?, ?)').bind(nm, 'name', label || nm).run();
+    if (usableHost) await env.DB.prepare('INSERT OR IGNORE INTO blocklist (pattern, kind, note) VALUES (?, ?, ?)').bind(usableHost, 'domain', label || usableHost).run();
     await env.DB.prepare(`UPDATE leads SET chain = 1, chain_reason = 'Markerad som kedja av dig', score = 0
-      WHERE (norm_name = ? OR (web_host IS NOT NULL AND web_host = ?)) AND ordered = 0`).bind(lead.norm_name, lead.web_host || '').run();
+      WHERE (id = ? OR norm_name IN (?, ?) OR (web_host IS NOT NULL AND web_host IN (?, ?, ?))) AND ordered = 0`)
+      .bind(id, nm || '-', nmKey || '-', usableHost || '-', hostKey || '-', (isG && lead.web_host) || '-').run();
   }
   if ('website' in body && L.fixUrl(body.website)) await verifyLeads(env, [id], 1);
   return json({ lead: await rescore(env, id) });
@@ -335,7 +356,7 @@ async function summary(env, days) {
   const today = stockholmDay();
   const [counts, orders, byWeb, wrongBy, byArea, callsDaily, visitors] = await Promise.all([
     one(`SELECT COUNT(*) AS total, SUM(chain) AS chains,
-        SUM(chain = 0 AND wrong_reason IS NULL AND do_not_call = 0 AND ordered = 0 AND attempts = 0 AND score >= 60 AND phone IS NOT NULL) AS to_call,
+        SUM(chain = 0 AND wrong_reason IS NULL AND do_not_call = 0 AND ordered = 0 AND attempts = 0 AND score >= 60 AND (phone IS NOT NULL OR has_phone = 1)) AS to_call,
         SUM(web_checked_at IS NULL AND chain = 0) AS unchecked,
         SUM(attempts > 0) AS called, SUM(answered) AS answered, SUM(interested) AS interested,
         SUM(email_ok) AS email_ok, SUM(ordered) AS ordered, SUM(wrong_reason IS NOT NULL) AS wrong, SUM(do_not_call) AS dnc,
@@ -363,11 +384,220 @@ async function exportCsv(env) {
   const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY area, name`).all()).results;
   const cols = ['id', 'name', 'phone_display', 'email', 'street', 'postcode', 'city', 'area', 'kind', 'web_status', 'web_url', 'has_bokadirekt',
     'bokadirekt_url', 'chain', 'chain_reason', 'unsure', 'score', 'why', 'reviewed', 'attempts', 'last_call', 'answered', 'interested',
-    'email_ok', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'follow_up', 'notes', 'source', 'created_at'];
+    'email_ok', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'follow_up', 'notes', 'source', 'google_maps', 'created_at'];
+  // Google-poster: bara egna uppgifter och en länk till platsen (Googles villkor tillåter att plats-ID sparas, inte namn/nummer).
+  for (const r of rows) if (r.source === 'google') r.google_maps = 'https://www.google.com/maps/place/?q=place_id:' + r.source_id;
   const lines = [cols.join(';'), ...rows.map(r => cols.map(c => csvCell(r[c])).join(';'))];
   return new Response('﻿' + lines.join('\r\n'), {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="salonger-${stockholmDay()}.csv"`, 'cache-control': 'no-store' },
   });
+}
+
+// ── Google Maps (Places API New) ────────────────────────────
+// Bara gratis: Google ger 1 000 gratis anrop per månad för varje anropstyp som ger telefon och hemsida.
+// Verktyget stannar långt innan: högst 32 per dag och 900 per månad för varje typ. Ställ in samma
+// dagsgräns i Google Cloud (README.md, avsnittet "Google") så stoppar även Google vid gränsen.
+// Googles villkor: bara plats-ID får sparas. Namn, nummer, adress och hemsida hämtas på nytt och visas
+// i webbläsaren, men sparas aldrig i databasen. Det som sparas är plats-ID, vår egen kontroll och dina anteckningar.
+const G_LIMITS = { search: { day: 32, month: 900 }, details: { day: 32, month: 900 } };
+const G_LABEL = { search: 'sökningar', details: 'salongsuppslag' };
+function pacificDay(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+async function gkey(s) { return 'g:' + (await sha256('ew-g|' + s)).slice(0, 24); }
+
+async function googleUsage(env) {
+  const day = pacificDay(), month = day.slice(0, 7);
+  const rows = (await env.DB.prepare('SELECT period, sku, n FROM google_usage WHERE period IN (?, ?)').bind(day, month).all()).results;
+  const out = { limits: G_LIMITS, day, month };
+  for (const sku of Object.keys(G_LIMITS)) {
+    out[sku] = { day: rows.find(r => r.sku === sku && r.period === day)?.n || 0, month: rows.find(r => r.sku === sku && r.period === month)?.n || 0 };
+  }
+  return out;
+}
+
+// Räknar upp före varje anrop. Säger nej (utan att anropa Google) när dags- eller månadsgränsen är nådd.
+async function takeGoogle(env, sku) {
+  const day = pacificDay(), month = day.slice(0, 7), lim = G_LIMITS[sku];
+  const bump = (period, cap) => env.DB.prepare(`INSERT INTO google_usage (period, sku, n) VALUES (?, ?, 1)
+    ON CONFLICT(period, sku) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n`).bind(period, sku, cap).first();
+  if (!await bump(month, lim.month)) {
+    throw new HttpError(429, `Månadens gratisgräns för Google-${G_LABEL[sku]} är nådd (${lim.month}). Den nollställs den 1:a nästa månad.`);
+  }
+  if (!await bump(day, lim.day)) {
+    await env.DB.prepare('UPDATE google_usage SET n = MAX(0, n - 1) WHERE period = ? AND sku = ?').bind(month, sku).run();
+    throw new HttpError(429, `Dagens gräns för Google-${G_LABEL[sku]} är nådd (${lim.day}). Den nollställs i morgon kl. 09.`);
+  }
+}
+async function giveBack(env, sku) {
+  const day = pacificDay();
+  await env.DB.prepare('UPDATE google_usage SET n = MAX(0, n - 1) WHERE sku = ? AND period IN (?, ?)').bind(sku, day, day.slice(0, 7)).run();
+}
+
+async function google(env, sku, path, { body, mask }) {
+  if (!env.GOOGLE_MAPS_KEY) throw new HttpError(503, 'Google är inte kopplat än. Lägg in GOOGLE_MAPS_KEY i Cloudflare (se README.md, avsnittet "Google").');
+  await takeGoogle(env, sku);
+  let res;
+  try {
+    res = await fetch((env.GOOGLE_API_BASE || 'https://places.googleapis.com') + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': mask },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch { throw new HttpError(502, 'Kunde inte nå Google. Försök igen.'); }
+  const d = await res.json().catch(() => ({}));
+  if (res.ok) return d;
+  await giveBack(env, sku); // misslyckade anrop debiteras inte av Google
+  const st = d.error?.status || '';
+  if (res.status === 429 || st === 'RESOURCE_EXHAUSTED') throw new HttpError(429, 'Google säger att dagens gräns i Google Cloud är nådd. Den nollställs i morgon kl. 09.');
+  if (res.status === 404 || st === 'NOT_FOUND') throw new HttpError(404, 'Google hittar inte salongen längre. Den kan ha stängt eller flyttat.');
+  if (res.status === 403 || st === 'PERMISSION_DENIED') throw new HttpError(502, 'Google nekade nyckeln. Kontrollera att "Places API (New)" är aktiverat och att nyckeln får använda det.');
+  if (res.status === 400) throw new HttpError(502, 'Google förstod inte frågan: ' + String(d.error?.message || '').slice(0, 160));
+  throw new HttpError(502, 'Google svarade med fel ' + res.status + '. Försök igen om en stund.');
+}
+
+function cleanPlace(x) {
+  if (!x || !L.PLACE_ID.test(String(x.id || ''))) return null;
+  const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
+  const name = str(x.name, 120);
+  if (!name) return null;
+  return {
+    id: String(x.id), name, norm: L.normName(name), phone: L.normPhone(x.phone), website: L.fixUrl(x.website),
+    city: str(x.city, 60), primary: str(x.primary, 40), kind: x.kind === 'barber' ? 'barber' : 'salon',
+  };
+}
+
+async function googleImport(env, body) {
+  const area = String(body.area || '').trim().slice(0, 60) || 'Google';
+  const list = (Array.isArray(body.places) ? body.places : []).slice(0, 40).map(cleanPlace).filter(Boolean);
+  const out = { received: list.length, added: 0, existing: 0, replaced: 0, skipped: 0, chains: 0 };
+  if (!list.length) return out;
+  const marks = a => a.map(() => '?').join(',');
+  const ids = list.map(p => p.id);
+  const have = new Set((await env.DB.prepare(`SELECT source_id FROM leads WHERE source = 'google' AND source_id IN (${marks(ids)})`).bind(...ids).all()).results.map(r => r.source_id));
+  const fresh = list.filter(p => !have.has(p.id));
+  out.existing = list.length - fresh.length;
+  const phones = [...new Set(fresh.map(p => p.phone).filter(Boolean))], norms = [...new Set(fresh.map(p => p.norm))];
+  const conds = [phones.length ? `phone IN (${marks(phones)})` : null, norms.length ? `norm_name IN (${marks(norms)})` : null].filter(Boolean);
+  // Samma salong kan redan finnas från OpenStreetMap eller som manuellt tillagd.
+  const dups = fresh.length && conds.length ? (await env.DB.prepare(`SELECT id, phone, norm_name, city, area, attempts, reviewed, notes, wrong_reason,
+      ordered, interested, email_ok, follow_up, do_not_call FROM leads WHERE source != 'google' AND (${conds.join(' OR ')})`).bind(...phones, ...norms).all()).results : [];
+  const block = await getBlocklist(env);
+  const stmts = [], gone = new Set();
+  for (const p of fresh) {
+    const dup = dups.find(d => !gone.has(d.id) && ((p.phone && d.phone === p.phone) ||
+      (d.norm_name === p.norm && [d.city, d.area].some(x => x && (L.fold(x) === L.fold(p.city) || L.fold(x) === L.fold(area))))));
+    if (dup) {
+      const untouched = !dup.attempts && !dup.reviewed && !dup.notes && !dup.wrong_reason && !dup.ordered && !dup.interested && !dup.email_ok && !dup.follow_up && !dup.do_not_call;
+      if (!untouched) { out.skipped++; continue; } // du har redan jobbat med den: behåll den gamla posten
+      gone.add(dup.id);
+      stmts.push(env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(dup.id), env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(dup.id));
+      out.replaced++;
+    }
+    const j = L.judgeLead({ name: p.name, website: p.website }, block);
+    const unsure = j.unsure || L.googleTypeNote(p);
+    if (j.chain) out.chains++;
+    const { score, why } = L.scoreLead({ ...j, unsure, phone: p.phone, web_status: 'unchecked' });
+    stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO leads (source, source_id, name, norm_name, has_phone, area, kind, chain, chain_reason, unsure, score, why)
+      VALUES ('google', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(p.id, await gkey(p.norm), p.phone ? 1 : 0, area, p.kind, j.chain, j.chain_reason, unsure, score, why));
+    out.added++;
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  await flagSharedNames(env);
+  return out;
+}
+
+// Hemsidekontroll för Google-poster. Webbläsaren skickar med namn, nummer och hemsida (de finns inte i databasen).
+async function googleVerify(env, body) {
+  const items = (Array.isArray(body.items) ? body.items : []).filter(i => i && L.PLACE_ID.test(String(i.id || ''))).slice(0, 3);
+  if (!items.length) return { leads: [] };
+  const rows = (await env.DB.prepare(`SELECT * FROM leads WHERE source = 'google' AND source_id IN (${items.map(() => '?').join(',')})`).bind(...items.map(i => String(i.id))).all()).results;
+  const block = await getBlocklist(env);
+  const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
+  await Promise.all(rows.map(async row => {
+    const it = items.find(i => i.id === row.source_id);
+    const live = {
+      ...row, name: String(it.name || '').slice(0, 120), phone: row.phone || L.normPhone(it.phone),
+      website: row.website || L.fixUrl(it.website), city: row.city || String(it.city || '').slice(0, 60) || row.area,
+    };
+    let r;
+    try { r = await L.checkLead(live, fetch); } catch (e) { r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } }; }
+    const googleHost = L.hostOf(live.website || '');
+    const own = u => (u && L.hostOf(u) !== googleHost ? u : null); // Googles egen länk sparas inte, det vi själva hittat sparas
+    const host = r.web_host || null, hostKey = host && !L.isSharedHost(host) ? await gkey(host) : null; // delade värdar (wix m.fl.) räknas inte
+    let chain = row.chain, chainReason = row.chain_reason;
+    if (host && blockHosts.has(host)) { chain = 1; chainReason = 'Hemsidan tillhör en kedja (' + host + ')'; }
+    if (!chain && host && !L.isSharedHost(host)) {
+      const other = await env.DB.prepare(`SELECT COALESCE(city, area) AS place FROM leads WHERE web_host IN (?, ?) AND id != ? AND COALESCE(city, area, '') != ? LIMIT 1`)
+        .bind(host, hostKey, row.id, row.area || '').first();
+      if (other) {
+        chain = 1; chainReason = 'Samma hemsida som en salong i ' + (other.place || 'annan ort');
+        await env.DB.prepare('UPDATE leads SET chain = 1, chain_reason = ?, score = 0 WHERE web_host IN (?, ?) AND chain = 0 AND reviewed = 0 AND attempts = 0')
+          .bind('Samma hemsida som en salong i ' + (row.area || 'annan ort'), host, hostKey).run();
+      }
+    }
+    const hasBd = row.has_bokadirekt != null ? row.has_bokadirekt : (r.bokadirekt_url || r.web_status === 'bokadirekt' ? 1 : null);
+    const info = JSON.stringify(r.info || {});
+    const { score, why } = L.scoreLead({ ...row, ...r, phone: live.phone, web_info: info, has_bokadirekt: hasBd, chain, chain_reason: chainReason });
+    await env.DB.prepare(`UPDATE leads SET web_status = ?, web_url = ?, web_host = ?, web_info = ?, web_checked_at = datetime('now'), has_phone = ?,
+        has_bokadirekt = ?, bokadirekt_url = COALESCE(bokadirekt_url, ?), chain = ?, chain_reason = ?, score = ?, why = ?, updated_at = datetime('now') WHERE id = ?`)
+      .bind(r.web_status, own(r.web_url), hostKey, info, live.phone ? 1 : 0, hasBd, own(r.bokadirekt_url), chain, chainReason, score, why, row.id).run();
+  }));
+  const ids = rows.map(r => r.id);
+  return { leads: ids.length ? (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results : [] };
+}
+
+function cleanTiles(list, max) {
+  const out = [];
+  for (const t of Array.isArray(list) ? list.slice(0, max) : []) {
+    const r = { s: +t.s, w: +t.w, n: +t.n, e: +t.e, t: t.t === 'barber_shop' ? 'barber_shop' : 'hair_salon', pages: Math.min(3, Math.max(1, +t.pages || 1)) };
+    if ([r.s, r.w, r.n, r.e].every(Number.isFinite) && r.s < r.n && r.w < r.e) out.push(r);
+  }
+  return out;
+}
+
+async function googleApi(req, env, path, body) {
+  if (path === 'status' && req.method === 'GET') return json({ configured: !!env.GOOGLE_MAPS_KEY, usage: await googleUsage(env) });
+  if (path === 'areas' && req.method === 'GET') {
+    const rows = (await env.DB.prepare('SELECT area, barbers, tiles, pending, requests, found, searched_at FROM google_areas ORDER BY area').all()).results;
+    return json({ areas: rows.map(r => ({ ...r, tiles: JSON.parse(r.tiles || '[]'), pending: JSON.parse(r.pending || '[]') })) });
+  }
+  if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 404);
+  if (path === 'search') {
+    const r = body.rect || {}, s = +r.s, w = +r.w, n = +r.n, e = +r.e;
+    if (![s, w, n, e].every(Number.isFinite) || s >= n || w >= e || s < 54 || n > 70 || w < 9 || e > 26) return json({ error: 'Ogiltigt sökområde.' }, 400);
+    const type = body.type === 'barber_shop' ? 'barber_shop' : 'hair_salon';
+    const q = {
+      textQuery: type === 'barber_shop' ? 'barberare' : 'frisör', includedType: type, strictTypeFiltering: true,
+      languageCode: 'sv', regionCode: 'SE', pageSize: 20,
+      locationRestriction: { rectangle: { low: { latitude: s, longitude: w }, high: { latitude: n, longitude: e } } },
+    };
+    if (typeof body.pageToken === 'string' && body.pageToken.length < 4000) q.pageToken = body.pageToken;
+    const d = await google(env, 'search', '/v1/places:searchText', { body: q, mask: [...L.GOOGLE_FIELDS.map(f => 'places.' + f), 'nextPageToken'].join(',') });
+    const raw = Array.isArray(d.places) ? d.places : [];
+    const places = raw.map(L.normPlace).filter(p => p && p.name && !['CLOSED_PERMANENTLY', 'CLOSED_TEMPORARILY'].includes(p.status));
+    return json({ places, count: raw.length, nextPageToken: d.nextPageToken || null, usage: await googleUsage(env) });
+  }
+  if (path === 'details') {
+    const id = String(body.id || '');
+    if (!L.PLACE_ID.test(id)) return json({ error: 'Ogiltigt plats-ID.' }, 400);
+    const d = await google(env, 'details', '/v1/places/' + encodeURIComponent(id) + '?languageCode=sv&regionCode=SE', { mask: L.GOOGLE_FIELDS.join(',') });
+    return json({ place: L.normPlace({ ...d, id: d.id || id }), usage: await googleUsage(env) });
+  }
+  if (path === 'import') return json(await googleImport(env, body));
+  if (path === 'verify') return json(await googleVerify(env, body));
+  if (path === 'area') {
+    const area = String(body.area || '').trim().slice(0, 60);
+    if (!area) return json({ error: 'Område saknas.' }, 400);
+    const tiles = cleanTiles(body.tiles, 400), pending = cleanTiles(body.pending, 400);
+    await env.DB.prepare(`INSERT INTO google_areas (area, barbers, tiles, pending, requests, found, searched_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(area) DO UPDATE SET barbers = excluded.barbers, tiles = excluded.tiles, pending = excluded.pending, requests = excluded.requests,
+        found = excluded.found, searched_at = excluded.searched_at`)
+      .bind(area, body.barbers ? 1 : 0, JSON.stringify(tiles), JSON.stringify(pending), Math.max(0, +body.requests || 0), Math.max(0, +body.found || 0)).run();
+    return json({ ok: true });
+  }
+  return json({ error: 'Finns inte.' }, 404);
 }
 
 async function api(req, env, path) {
@@ -422,6 +652,7 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
   if (path === 'export.csv' && req.method === 'GET') return exportCsv(env);
+  if (path.startsWith('google/')) return googleApi(req, env, path.slice(7), body);
   return json({ error: 'Finns inte.' }, 404);
 }
 
@@ -461,6 +692,7 @@ export default {
       return authed ? htmlPage(ADMIN_HTML, nonce) : htmlPage(LOGIN_HTML.replace('<!--MSG-->', ''), nonce);
     } catch (e) {
       console.error(e);
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
       return isApi ? json({ error: 'Något gick fel på servern.' }, 500) : new Response('Något gick fel på servern.', { status: 500 });
     }
   },

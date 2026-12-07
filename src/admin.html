@@ -216,6 +216,12 @@ td.c,th.c{text-align:center}
 .log{font-size:.88rem;display:flex;flex-direction:column;gap:4px;margin-top:10px}
 .log .ok{color:var(--green-ink)}
 .log .err{color:var(--red-ink)}
+.gattr{font-size:.75rem;color:var(--faint);margin-top:8px}
+.meter{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+.meter div{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:9px 11px;font-size:.82rem;color:var(--muted)}
+.meter b{display:block;color:var(--ink);font-family:'Syne',sans-serif;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.unloaded{color:var(--muted);font-style:italic;font-weight:500}
+.notice .btn{white-space:normal;max-width:100%;text-align:center}
 
 /* ── Panel (detaljer) ── */
 dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;height:100%;max-height:100%;width:min(560px,100%);max-width:100%;border:0;background:var(--panel);box-shadow:-20px 0 60px -30px rgba(0,0,0,.4);padding:0;overflow:auto}
@@ -358,6 +364,7 @@ dialog.drawer::backdrop{background:rgba(20,18,16,.35)}
         <option value="new">Senast tillagd</option>
       </select>
     </div>
+    <div id="list-gnote"></div>
     <div class="table-wrap">
       <table>
         <thead><tr>
@@ -377,9 +384,35 @@ dialog.drawer::backdrop{background:rgba(20,18,16,.35)}
       <div><h1 id="h-hamta">Hitta salonger</h1><p>Hämta frisörer i en kommun eller ett län. Verktyget sorterar bort kedjor och kontrollerar hemsidorna.</p></div>
     </div>
     <div class="grid g2">
+      <div class="card" id="g-card">
+        <h2>Hämta från Google Maps</h2>
+        <div id="g-setup" class="hidden">
+          <p class="sub">Inte kopplat än.</p>
+          <div class="notice info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Lägg in en Google-nyckel som hemligheten <b>GOOGLE_MAPS_KEY</b> i Cloudflare (samma ställe som lösenordet). Stegen står i README.md, avsnittet "Google". Det kostar inget: verktyget stannar långt före Googles gratisgräns.</span></div>
+        </div>
+        <div id="g-ready" class="hidden">
+          <p class="sub">Bäst resultat. Telefon och hemsida kommer direkt från Google. Skriv en kommun (t.ex. <i>Karlstad</i>) eller ett län.</p>
+          <form id="g-form" class="stack">
+            <label class="field"><span>Kommun eller län</span><input type="text" id="g-area" required autocomplete="off" placeholder="Karlstad"/></label>
+            <div class="row">
+              <label class="chip"><input type="checkbox" id="g-barber"/><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5L20 7"/></svg></span>Ta med barberare</label>
+              <label class="sr" for="g-max">Högst antal sökningar</label>
+              <select id="g-max" style="width:auto"></select>
+            </div>
+            <div class="row"><button class="btn primary" type="submit" id="g-go">Hämta från Google</button><button class="btn hidden" type="button" id="g-stop">Stoppa</button></div>
+          </form>
+          <div class="meter" id="g-meter"></div>
+          <p class="small muted">Gratis: Google ger 1&nbsp;000 av varje sort per månad. Verktyget stannar vid 32 per dag och 900 per månad. En sökning ger upp till 20 salonger.</p>
+          <div id="g-status" class="hidden">
+            <div class="progress"><div id="g-bar"></div></div>
+            <div class="small muted" id="g-prog"></div>
+            <div class="log" id="g-log"></div>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <h2>Hämta från OpenStreetMap</h2>
-        <p class="sub">Skriv en kommun (t.ex. <i>Karlstad</i>) eller ett län (t.ex. <i>Värmlands län</i>).</p>
+        <p class="sub">Gratis och utan gräns, men saknar många salonger och nummer. Skriv en kommun eller ett län (t.ex. <i>Värmlands län</i>).</p>
         <form id="imp-form" class="stack">
           <label class="field"><span>Kommun eller län</span><input type="text" id="imp-area" required autocomplete="off" placeholder="Karlstad"/></label>
           <label class="chip"><input type="checkbox" id="imp-barber"/><span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M5 12l5 5L20 7"/></svg></span>Ta med barberare</label>
@@ -394,11 +427,11 @@ dialog.drawer::backdrop{background:rgba(20,18,16,.35)}
       <div class="card">
         <h2>Så bedöms varje salong</h2>
         <div class="stack small" style="margin-top:10px">
-          <div><b>Frisör?</b> Bara platser märkta som frisör hämtas. Namn som låter som naglar, fransar eller spa flaggas för kontroll.</div>
+          <div><b>Frisör?</b> Bara platser märkta som frisör hämtas. Namn som låter som naglar, fransar eller spa flaggas för kontroll, liksom salonger där Google anger en annan huvudtyp (t.ex. skönhetssalong).</div>
           <div><b>Kedja?</b> Kända kedjor, varumärken i kartdatan, samma hemsida på flera orter och kedjor du själv markerat sorteras bort. Samma namn på tre orter eller fler flaggas.</div>
           <div><b>Hemsida?</b> Angiven hemsida öppnas och kontrolleras: fungerar den, är den bara Bokadirekt/Facebook, är den mobilanpassad, hur gammal är den. Saknas hemsida provas troliga domäner (t.ex. <i>salongnamn.se</i>).</div>
           <div><b>Bokadirekt?</b> Hittas automatiskt om hemsidan länkar dit. Annars kollar du med Bokadirekt-knappen innan du ringer.</div>
-          <div class="notice info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>OpenStreetMap har inte alla salonger, och telefonnummer saknas ibland. Lägg till saknade salonger manuellt här bredvid.</span></div>
+          <div><b>Google-uppgifter sparas inte.</b> Googles villkor tillåter bara att platsens ID sparas. Namn, nummer och adress hämtas från Google när du öppnar en salong eller laddar ett område, och visas bara i webbläsaren. Din bedömning, kontrollen av hemsidan och dina anteckningar sparas som vanligt.</div>
         </div>
       </div>
       <div class="card">
@@ -514,10 +547,37 @@ async function api(path, body) {
 }
 
 // ── Data ──────────────────────────────────────────────────
-const S = { leads: [], byId: new Map(), today: today(), view: 'oversikt', ringId: null, skipped: new Set(), listLimit: 150, visDays: 30, summary: null };
-function setLeads(list) { S.leads = list; S.byId = new Map(list.map(l => [l.id, l])); }
+const S = { leads: [], byId: new Map(), today: today(), view: 'oversikt', ringId: null, skipped: new Set(), listLimit: 150, visDays: 30, summary: null,
+  live: new Map(), g: { configured: false, usage: null }, gAreas: [], gFail: new Map() };
+
+// Google-salonger: i databasen finns bara plats-ID och dina egna uppgifter. Namn, nummer, adress och hemsida
+// hämtas från Google och finns bara här i minnet (S.live) tills sidan laddas om.
+const LIVE_KEYS = ['name', 'phone', 'phone_display', 'website', 'street', 'postcode', 'city', 'lat', 'lon', 'maps_url', 'address'];
+function hydrate(l) {
+  if (!l || l.source !== 'google') return l;
+  const g = S.live.get(l.source_id);
+  l.live = !!g;
+  if (g) for (const k of LIVE_KEYS) if (l[k] == null || l[k] === '') l[k] = g[k] ?? null;
+  return l;
+}
+function addLive(places) {
+  for (const p of places) if (p && p.id) S.live.set(p.id, p);
+  for (const l of S.leads) if (l.source === 'google' && !l.live && S.live.has(l.source_id)) hydrate(l);
+}
+const nm = l => l.name || (l.source === 'google' ? 'Google-salong (ej laddad)' : 'Namnlös');
+const gPlaceUrl = l => l.maps_url || 'https://www.google.com/maps/place/?q=place_id:' + encodeURIComponent(l.source_id || '');
+async function ensureLive(l) {
+  if (!l || l.source !== 'google' || l.live) return l;
+  const d = await api('google/details', { id: l.source_id });
+  setUsage(d.usage);
+  if (d.place) addLive([d.place]);
+  S.gFail.delete(l.id);
+  return S.byId.get(l.id);
+}
+function setLeads(list) { S.leads = list.map(hydrate); S.byId = new Map(list.map(l => [l.id, l])); }
 function putLead(l) {
   if (!l) return;
+  hydrate(l);
   const i = S.leads.findIndex(x => x.id === l.id);
   if (i >= 0) S.leads[i] = l; else S.leads.push(l);
   S.byId.set(l.id, l);
@@ -538,7 +598,7 @@ function refreshAreaSelects() {
 }
 
 // ── Kö för ring-läget ─────────────────────────────────────
-function callable(l) { return !l.chain && !l.wrong_reason && !l.do_not_call && !l.ordered && !!l.phone; }
+function callable(l) { return !l.chain && !l.wrong_reason && !l.do_not_call && !l.ordered && !!(l.phone || l.has_phone); }
 function queue() {
   const area = $('#ring-area').value, min = Number($('#ring-min').value), t = S.today;
   const yesterday = addDays(-1);
@@ -598,10 +658,11 @@ function statusBadges(l) {
 const q = s => encodeURIComponent(s);
 function links(l) {
   const place = [l.name, l.street, l.city].filter(Boolean).join(' ');
+  const city = l.city || l.area || '';
   return {
-    google: 'https://www.google.com/search?q=' + q(`"${l.name}" ${l.city || ''}`),
-    bokadirekt: l.bokadirekt_url || ('https://www.google.com/search?q=' + q(`site:bokadirekt.se "${l.name}" ${l.city || ''}`)),
-    map: l.lat ? `https://www.google.com/maps/search/?api=1&query=${q(place)}` : 'https://www.google.com/maps/search/?api=1&query=' + q(place),
+    google: 'https://www.google.com/search?q=' + q(`"${l.name || ''}" ${city}`),
+    bokadirekt: l.bokadirekt_url || (l.web_status === 'bokadirekt' && l.website) || ('https://www.google.com/search?q=' + q(`site:bokadirekt.se "${l.name || ''}" ${city}`)),
+    map: l.source === 'google' ? gPlaceUrl(l) : 'https://www.google.com/maps/search/?api=1&query=' + q(place),
     web: l.web_url || l.website || null,
   };
 }
@@ -611,6 +672,8 @@ function chip(label, checked, onchange, warn) {
   return h('label', { class: 'chip' + (warn ? ' warn' : '') }, input, h('span', { class: 'box', html: ICON.check }), label);
 }
 async function save(id, patch, msg) {
+  const cur = S.byId.get(id);
+  if (cur && cur.source === 'google' && ('chain' in patch || 'wrong_reason' in patch)) patch = { ...patch, live_name: cur.name || null, live_website: cur.website || null };
   try {
     const d = await api('leads/' + id, patch);
     putLead(d.lead); updateRingCount();
@@ -790,8 +853,70 @@ function renderRing() {
     return;
   }
   S.ringId = lead.id;
+  const bar = gAreaBar(visible, 'kön');
+  if (lead.source === 'google' && !lead.live) {
+    const err = S.gFail.get(lead.id);
+    if (!err) {
+      body.replaceChildren(...[bar].filter(Boolean), h('div', { class: 'card loading' }, 'Hämtar uppgifter från Google …'));
+      ensureLive(lead).then(() => { if (S.view === 'ring') renderRing(); }, e => { S.gFail.set(lead.id, e.message); if (S.view === 'ring') renderRing(); });
+      return;
+    }
+    body.replaceChildren(...[bar].filter(Boolean), h('div', { class: 'call-layout' }, gFailCard(lead, err), queueSide(visible, lead)));
+    return;
+  }
   const pos = visible.findIndex(l => l.id === lead.id);
-  body.replaceChildren(h('div', { class: 'call-layout' }, callCard(lead, pos, visible.length), queueSide(visible, lead)));
+  body.replaceChildren(...[bar].filter(Boolean), h('div', { class: 'call-layout' }, callCard(lead, pos, visible.length), queueSide(visible, lead)));
+}
+
+// Salong från Google som inte gick att hämta (t.ex. dagens gräns nådd).
+function gFailCard(l, err) {
+  return h('article', { class: 'call-card' },
+    h('div', { class: 'call-head' }, h('div', { class: 'call-pos' }, h('span', {}, 'Vald salong'), h('span', {}, l.area || '')),
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;flex-wrap:nowrap' }, h('h2', { class: 'call-name unloaded' }, nm(l)), scorePill(l.score)),
+      h('div', { class: 'call-why' }, l.why || ''),
+      h('div', { class: 'notice bad', style: 'margin-top:12px' }, icon('warn'), h('span', {}, 'Kunde inte hämta salongen från Google: ' + err))),
+    h('div', { class: 'step row' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { S.gFail.delete(l.id); renderRing(); } }, 'Försök igen'),
+      h('a', { class: 'btn', href: gPlaceUrl(l), target: '_blank', rel: 'noopener' }, 'Öppna i Google Maps'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { S.skipped.add(l.id); nextLead(); } }, 'Hoppa över')));
+}
+
+// Föreslår att ladda ett helt område: en sökning ger upp till 20 salonger, ett uppslag bara en.
+function gAreaBar(list, where) {
+  const missing = list.filter(l => l.source === 'google' && !l.live);
+  if (!missing.length || !S.g.configured) return null;
+  const byArea = new Map();
+  for (const l of missing) byArea.set(l.area, (byArea.get(l.area) || 0) + 1);
+  const btns = [...byArea].map(([a, n]) => {
+    const rec = S.gAreas.find(x => x.area === a);
+    if (!rec || !rec.tiles.length) return null;
+    const cost = rec.tiles.reduce((sum, t) => sum + t.pages, 0);
+    return h('button', { class: 'btn', type: 'button', onclick: e => reloadArea(rec, e.currentTarget) }, `Hämta ${a} (${fmt(n)} st, ≈${fmt(cost)} sökningar)`);
+  }).filter(Boolean).slice(0, 4);
+  return h('div', { class: 'notice info', style: 'margin-bottom:14px;flex-wrap:wrap;align-items:center' },
+    h('span', { style: 'flex:1 1 260px' }, `${fmt(missing.length)} salonger i ${where} är inte hämtade från Google ännu (namn och nummer sparas inte, enligt Googles villkor). ` +
+      (btns.length ? 'Hämta hela området på en gång: det går åt färre av dagens Google-anrop än att öppna dem en och en.' : 'De hämtas en i taget när du öppnar dem.')), ...btns);
+}
+async function reloadArea(rec, btn) {
+  if (busy) { toast('Vänta tills pågående hämtning är klar.', true); return; }
+  let left = gLeft('search');
+  if (!left) { toast('Dagens Google-sökningar är slut. Salongerna hämtas en i taget när du öppnar dem i stället.', true); return; }
+  busy = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Hämtar …'; }
+  let got = 0, partial = false;
+  try {
+    outer: for (const t of rec.tiles) {
+      let token = null;
+      for (let p = 0; p < t.pages; p++) {
+        if (left <= 0) { partial = true; break outer; }
+        const d = await api('google/search', { rect: { s: t.s, w: t.w, n: t.n, e: t.e }, type: t.t, pageToken: token || undefined });
+        left--; setUsage(d.usage); addLive(d.places); got += d.places.length; token = d.nextPageToken;
+        if (!token) break;
+      }
+    }
+    toast(partial ? `Dagens gräns räckte till en del av ${rec.area}: ${got} salonger hämtade.` : `Hämtade ${got} salonger i ${rec.area} från Google.`, partial);
+  } catch (e) { toast(e.message, true); }
+  finally { busy = false; render(); }
 }
 
 function nextLead() {
@@ -805,10 +930,11 @@ function callCard(l, pos, total) {
   const info = webInfo(l);
   const head = h('div', { class: 'call-head' },
     h('div', { class: 'call-pos' }, h('span', {}, pos >= 0 ? `${pos + 1} av ${total} i kön` : 'Vald salong'), h('span', {}, l.area || '')),
-    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;flex-wrap:nowrap' }, h('h2', { class: 'call-name' }, l.name), scorePill(l.score)),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;flex-wrap:nowrap' }, h('h2', { class: 'call-name' }, nm(l)), scorePill(l.score)),
     h('div', { class: 'call-addr' }, [l.street, [l.postcode, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || l.area || ''),
     h('div', { class: 'call-why' }, l.why || ''),
     h('div', { class: 'call-badges' }, webBadge(l), bdBadge(l), ...statusBadges(l)),
+    l.source === 'google' ? h('p', { class: 'gattr' }, 'Namn, nummer och adress från Google Maps') : null,
     l.unsure ? h('div', { class: 'notice', style: 'margin-top:12px' }, icon('warn'), h('span', {}, l.unsure)) : null,
     l.notes ? h('div', { class: 'notice info', style: 'margin-top:12px' }, h('span', {}, 'Anteckning: ' + l.notes)) : null,
     l.attempts ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `Ringd ${l.attempts} ${l.attempts === 1 ? 'gång' : 'gånger'}, senast ${fmtDate(l.last_call)}.`) : null);
@@ -881,14 +1007,14 @@ function callCard(l, pos, total) {
   const foot = h('div', { class: 'step row', style: 'justify-content:space-between' },
     h('button', { class: 'btn ghost', type: 'button', onclick: () => openDrawer(l.id) }, 'Alla uppgifter'),
     h('button', { class: 'btn', type: 'button', onclick: () => { S.skipped.add(l.id); nextLead(); } }, 'Hoppa över'));
-  return h('article', { class: 'call-card', 'aria-label': l.name }, head, step1, step2, step3, foot);
+  return h('article', { class: 'call-card', 'aria-label': nm(l) }, head, step1, step2, step3, foot);
 }
 
 function queueSide(visible, cur) {
   return h('aside', { class: 'queue-side' }, h('div', { class: 'card' },
     h('h2', {}, 'Kön'), h('p', { class: 'sub' }, `${visible.length} salonger. Uppföljningar först, sedan högst poäng.`),
     h('ul', { class: 'queue-list' }, visible.slice(0, 60).map(l => h('li', {}, h('button', { type: 'button', 'aria-current': String(l.id === cur.id), onclick: () => { S.ringId = l.id; renderRing(); window.scrollTo({ top: 0 }); } },
-      h('span', { style: 'min-width:0' }, h('span', { class: 'qn', style: 'display:block' }, l.name), h('span', { class: 'qc' }, [l.city, l.follow_up ? 'uppföljning' : l.attempts ? 'ej svar ×' + l.attempts : WEB_LABEL[l.web_status]].filter(Boolean).join(' · '))),
+      h('span', { style: 'min-width:0' }, h('span', { class: 'qn' + (l.name ? '' : ' unloaded'), style: 'display:block' }, nm(l)), h('span', { class: 'qc' }, [l.city || l.area, l.follow_up ? 'uppföljning' : l.attempts ? 'ej svar ×' + l.attempts : WEB_LABEL[l.web_status]].filter(Boolean).join(' · '))),
       scorePill(l.score)))))));
 }
 
@@ -915,16 +1041,16 @@ function filteredList() {
   let rows = S.leads.filter(l => listFilter(l, f) && (!area || l.area === area) &&
     (!qq || [l.name, l.city, l.street, l.notes, l.email].some(x => (x || '').toLowerCase().includes(qq)) || (digits.length >= 3 && (l.phone || '').includes(digits))));
   const cmp = {
-    score: (a, b) => b.score - a.score || a.name.localeCompare(b.name, 'sv'),
-    name: (a, b) => a.name.localeCompare(b.name, 'sv'),
-    city: (a, b) => (a.city || '').localeCompare(b.city || '', 'sv') || a.name.localeCompare(b.name, 'sv'),
+    score: (a, b) => b.score - a.score || (a.name || '').localeCompare(b.name || '', 'sv'),
+    name: (a, b) => (a.name || '\uffff').localeCompare(b.name || '\uffff', 'sv'),
+    city: (a, b) => (a.city || a.area || '').localeCompare(b.city || b.area || '', 'sv') || (a.name || '').localeCompare(b.name || '', 'sv'),
     last: (a, b) => (b.last_call || '').localeCompare(a.last_call || ''),
     new: (a, b) => b.id - a.id,
   }[sort];
   return rows.sort(cmp);
 }
 function toggleCell(l, key, label) {
-  const cb = h('input', { type: 'checkbox', class: 'cb', 'aria-label': `${label}: ${l.name}` });
+  const cb = h('input', { type: 'checkbox', class: 'cb', 'aria-label': `${label}: ${nm(l)}` });
   cb.checked = !!l[key];
   cb.addEventListener('change', async () => {
     try { await save(l.id, { [key]: cb.checked }); } catch { cb.checked = !cb.checked; }
@@ -936,19 +1062,20 @@ const TOGGLES = [['reviewed', 'Kontrollerad'], ['answered', 'Svarade'], ['intere
 function renderList() {
   const rows = filteredList();
   $('#list-count').textContent = `${fmt(rows.length)} av ${fmt(S.leads.length)} salonger`;
+  $('#list-gnote').replaceChildren(...[gAreaBar(rows, 'urvalet')].filter(Boolean));
   const shown = rows.slice(0, S.listLimit);
   const mobile = matchMedia('(max-width:720px)').matches;
   if (!mobile) {
     $('#list-rows').replaceChildren(...shown.map(l => h('tr', {},
-      h('td', {}, h('button', { class: 'lname', type: 'button', onclick: () => openDrawer(l.id) }, l.name), h('span', { class: 'lcity' }, [l.city, ...statusBadges(l).map(b => b.textContent)].filter(Boolean).join(' · '))),
-      h('td', { style: 'white-space:nowrap' }, l.phone ? h('a', { href: 'tel:' + l.phone }, l.phone_display || l.phone) : h('span', { class: 'muted' }, '–')),
+      h('td', {}, h('button', { class: 'lname' + (l.name ? '' : ' unloaded'), type: 'button', onclick: () => openDrawer(l.id) }, nm(l)), h('span', { class: 'lcity' }, [l.city || l.area, ...statusBadges(l).map(b => b.textContent)].filter(Boolean).join(' · '))),
+      h('td', { style: 'white-space:nowrap' }, l.phone ? h('a', { href: 'tel:' + l.phone }, l.phone_display || l.phone) : h('span', { class: 'muted' }, l.has_phone ? 'finns' : '–')),
       h('td', {}, webBadge(l)), h('td', {}, bdBadge(l)), h('td', { class: 'c' }, scorePill(l.score)),
       ...TOGGLES.map(([k, lab]) => h('td', { class: 'c' }, toggleCell(l, k, lab))))));
     if (!shown.length) $('#list-rows').replaceChildren(h('tr', {}, h('td', { colspan: 10, class: 'empty' }, 'Inga salonger matchar.')));
     $('#list-cards').replaceChildren();
   } else {
     $('#list-cards').replaceChildren(...(shown.length ? shown.map(l => h('div', { class: 'lead-card' },
-      h('div', { class: 'lc-top' }, h('div', { style: 'min-width:0' }, h('button', { class: 'lname', type: 'button', onclick: () => openDrawer(l.id) }, l.name), h('span', { class: 'lcity' }, l.city || '')), scorePill(l.score)),
+      h('div', { class: 'lc-top' }, h('div', { style: 'min-width:0' }, h('button', { class: 'lname' + (l.name ? '' : ' unloaded'), type: 'button', onclick: () => openDrawer(l.id) }, nm(l)), h('span', { class: 'lcity' }, l.city || l.area || '')), scorePill(l.score)),
       h('div', { class: 'lc-flags' }, l.phone ? h('a', { class: 'badge info plain', href: 'tel:' + l.phone }, l.phone_display || l.phone) : null, webBadge(l), bdBadge(l), ...statusBadges(l)),
       h('div', { class: 'lc-flags' }, TOGGLES.map(([k, lab]) => h('label', { class: 'mini' }, toggleCell(l, k, lab), lab))))) : [h('div', { class: 'card empty' }, 'Inga salonger matchar.')]));
     $('#list-rows').replaceChildren();
@@ -964,7 +1091,14 @@ let wasMobile = matchMedia('(max-width:720px)').matches;
 addEventListener('resize', () => { const m = matchMedia('(max-width:720px)').matches; if (m !== wasMobile) { wasMobile = m; if (S.view === 'lista') renderList(); } });
 
 // ── Detaljpanel ───────────────────────────────────────────
-function openDrawer(id) {
+async function openDrawer(id) {
+  const l0 = S.byId.get(id); if (!l0) return;
+  if (l0.source === 'google' && !l0.live && S.g.configured && !S.gFail.has(id)) {
+    try { toast('Hämtar från Google …'); await ensureLive(l0); toast('Hämtad från Google'); } catch (e) { S.gFail.set(id, e.message); toast(e.message, true); }
+  }
+  drawDrawer(id);
+}
+function drawDrawer(id) {
   const l = S.byId.get(id); if (!l) return;
   const dlg = $('#drawer');
   const L = links(l), info = webInfo(l);
@@ -982,17 +1116,19 @@ function openDrawer(id) {
   const flag = (label, key, warn) => chip(label, l[key], v => flags[key] = v, warn);
   const close = () => dlg.close();
   dlg.replaceChildren(
-    h('div', { class: 'drawer-head' }, h('div', { style: 'min-width:0' }, h('h2', { id: 'd-title' }, l.name), h('div', { class: 'small muted' }, [l.city, l.area !== l.city ? l.area : null].filter(Boolean).join(' · '))),
+    h('div', { class: 'drawer-head' }, h('div', { style: 'min-width:0' }, h('h2', { id: 'd-title' }, nm(l)), h('div', { class: 'small muted' }, [l.city, l.area !== l.city ? l.area : null].filter(Boolean).join(' · '))),
       h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Stäng', onclick: close }, icon('x'))),
     h('div', { class: 'drawer-body' },
       h('div', { class: 'call-badges', style: 'margin:0' }, scorePill(l.score), webBadge(l), bdBadge(l), ...statusBadges(l)),
       h('p', { class: 'small' }, l.why || ''),
+      l.source === 'google' && !l.live ? h('div', { class: 'notice bad' }, icon('warn'), h('span', {}, 'Uppgifterna från Google är inte hämtade. ' + (S.gFail.get(l.id) || ''))) : null,
       l.chain_reason ? h('div', { class: 'notice bad' }, h('span', {}, l.chain_reason)) : null,
       l.unsure ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, l.unsure)) : null,
       h('div', { class: 'row' },
         l.phone && callable(l) ? h('button', { class: 'btn primary', type: 'button', onclick: () => { S.ringId = l.id; S.keepRing = true; close(); show('ring'); } }, 'Öppna i ring-läget') : null,
         h('a', { class: 'btn', href: L.google, target: '_blank', rel: 'noopener' }, 'Google'),
         h('a', { class: 'btn', href: L.bokadirekt, target: '_blank', rel: 'noopener' }, 'Bokadirekt'),
+        l.source === 'google' ? h('a', { class: 'btn', href: L.map, target: '_blank', rel: 'noopener' }, 'Google Maps') : null,
         L.web ? h('a', { class: 'btn', href: L.web, target: '_blank', rel: 'noopener' }, 'Hemsida') : null),
       h('div', {}, h('h3', {}, 'Status'), h('div', { class: 'chips' },
         flag('Kontrollerad', 'reviewed'), flag('Svarade', 'answered'), flag('Lite intresserad', 'interested'), flag('OK att mejla', 'email_ok'),
@@ -1018,7 +1154,7 @@ function openDrawer(id) {
       } }, 'Spara')),
       h('div', {}, h('h3', {}, 'Fel i listan'), wrongMenu(l, () => { close(); render(); })),
       h('div', {}, h('h3', {}, 'Om posten'), h('dl', { class: 'kv' },
-        h('dt', {}, 'Källa'), h('dd', {}, l.source === 'osm' ? 'OpenStreetMap' : 'Manuellt tillagd'),
+        h('dt', {}, 'Källa'), h('dd', {}, l.source === 'osm' ? 'OpenStreetMap' : l.source === 'google' ? 'Google Maps (namn, nummer och adress hämtas från Google och sparas inte)' : 'Manuellt tillagd'),
         h('dt', {}, 'Hemsida'), h('dd', {}, l.web_url ? h('a', { href: l.web_url, target: '_blank', rel: 'noopener' }, l.web_url) : 'Ingen hittad'),
         info.title ? [h('dt', {}, 'Sidans titel'), h('dd', {}, info.title)] : null,
         info.builder ? [h('dt', {}, 'Byggd med'), h('dd', {}, info.builder)] : null,
@@ -1029,10 +1165,16 @@ function openDrawer(id) {
       h('div', { class: 'row' },
         h('button', { class: 'btn', type: 'button', onclick: async e => {
           e.target.disabled = true; e.target.textContent = 'Kontrollerar …';
-          try { const d = await api(`leads/${l.id}/recheck`, {}); putLead(d.lead); toast('Hemsidan kontrollerad'); openDrawer(l.id); render(); } catch (err) { toast(err.message, true); e.target.disabled = false; }
+          try {
+            if (l.source === 'google') {
+              if (!l.live) throw new Error('Hämta salongen från Google först.');
+              const d = await api('google/verify', { items: [liveItem(l)] }); d.leads.forEach(putLead);
+            } else { const d = await api(`leads/${l.id}/recheck`, {}); putLead(d.lead); }
+            toast('Hemsidan kontrollerad'); drawDrawer(l.id); render();
+          } catch (err) { toast(err.message, true); e.target.disabled = false; e.target.textContent = 'Kontrollera hemsidan igen'; }
         } }, 'Kontrollera hemsidan igen'),
         h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-          if (!confirm(`Radera ${l.name} helt? Det går inte att ångra.`)) return;
+          if (!confirm(`Radera ${nm(l)} helt? Det går inte att ångra.`)) return;
           try { await api(`leads/${l.id}/delete`, {}); S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast('Raderad'); render(); updateRingCount(); } catch (err) { toast(err.message, true); }
         } }, 'Radera'))));
   if (!dlg.open) dlg.showModal();
@@ -1044,8 +1186,11 @@ $('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) 
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let stopFlag = false, busy = false;
 function renderHamta() {
-  const un = S.leads.filter(l => !l.web_checked_at && !l.chain).length;
-  $('#ver-sub').textContent = un ? `${fmt(un)} salonger har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.';
+  renderGoogleCard();
+  const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source !== 'google' || l.live)).length;
+  const waiting = S.leads.filter(l => !l.web_checked_at && !l.chain && l.source === 'google' && !l.live).length;
+  $('#ver-sub').textContent = (un ? `${fmt(un)} salonger har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.') +
+    (waiting ? ` ${fmt(waiting)} Google-salonger kontrolleras när de har hämtats från Google.` : '');
   $('#ver-go').disabled = !un || busy;
   const rows = areas();
   $('#areas').replaceChildren(rows.length ? h('div', { class: 'chips' }, rows.map(([a, n]) => h('button', { class: 'chip', type: 'button', onclick: () => { $('#f-area').value = a; $('#f-status').value = 'active'; show('lista'); } }, `${a} · ${n}`))) : h('p', { class: 'muted small' }, 'Inga än.'));
@@ -1143,7 +1288,7 @@ $('#imp-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar
 $('#ver-go').addEventListener('click', async () => {
   if (busy) return;
   busy = true; stopFlag = false; $('#ver-go').disabled = true; $('#ver-status').classList.remove('hidden');
-  try { await verifyLoop('#ver-bar', '#ver-prog'); await loadLeads(); toast('Klart'); } catch (e) { toast(e.message, true); }
+  try { await verifyLoop('#ver-bar', '#ver-prog'); await verifyGoogleLoop('#ver-bar', '#ver-prog'); await loadLeads(); toast('Klart'); } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); }
 });
 $('#add-form').addEventListener('submit', async e => {
@@ -1158,6 +1303,159 @@ $('#add-form').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
   finally { btn.disabled = false; btn.textContent = 'Lägg till och kontrollera'; }
 });
+
+
+// ── Google ────────────────────────────────────────────────
+function setUsage(u) { if (u) { S.g.usage = u; renderMeter(); } }
+function gLeft(sku) {
+  const u = S.g.usage; if (!u) return 0;
+  const lim = u.limits[sku];
+  return Math.max(0, Math.min(lim.day - u[sku].day, lim.month - u[sku].month));
+}
+async function loadGoogle() {
+  try { const d = await api('google/status'); S.g.configured = d.configured; S.g.usage = d.usage; if (d.configured) await loadGAreas(); } catch { /* Google är valfritt */ }
+}
+async function loadGAreas() { try { S.gAreas = (await api('google/areas')).areas || []; } catch { /* ignorera */ } }
+function renderGoogleCard() {
+  $('#g-setup').classList.toggle('hidden', S.g.configured);
+  $('#g-ready').classList.toggle('hidden', !S.g.configured);
+  renderMeter();
+}
+function renderMeter() {
+  const u = S.g.usage, el = $('#g-meter');
+  if (!u || !S.g.configured) return;
+  el.replaceChildren(
+    h('div', {}, h('b', {}, `${fmt(u.search.day)} av ${u.limits.search.day}`), `sökningar idag · ${fmt(u.search.month)} av ${fmt(u.limits.search.month)} denna månad`),
+    h('div', {}, h('b', {}, `${fmt(u.details.day)} av ${u.limits.details.day}`), `salongsuppslag idag · ${fmt(u.details.month)} av ${fmt(u.limits.details.month)} denna månad`));
+  const sel = $('#g-max'), left = gLeft('search'), cur = sel.value;
+  const opts = [...new Set([5, 10, 20, left].filter(n => n > 0 && n <= left))].sort((a, b) => a - b);
+  sel.replaceChildren(...(opts.length ? opts.map(n => h('option', { value: n }, n === left ? `Högst ${n} sökningar (alla som är kvar idag)` : `Högst ${n} sökningar`))
+    : [h('option', { value: 0 }, 'Inga sökningar kvar idag')]));
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : String(opts.includes(20) ? 20 : (opts[opts.length - 1] || 0));
+  $('#g-go').disabled = !left || busy;
+}
+const liveItem = l => ({ id: l.source_id, name: l.name, phone: l.phone, website: l.website, city: l.city });
+
+// Kommunens eller länets yta (från OpenStreetMap, gratis). Google söks sedan ruta för ruta inom den.
+async function nominatimBox(area) {
+  const u = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: area, countrycodes: 'se', format: 'jsonv2', limit: '8', 'accept-language': 'sv' });
+  let d;
+  try {
+    const r = await fetch(u, { referrerPolicy: 'strict-origin-when-cross-origin' });
+    if (!r.ok) throw new Error();
+    d = await r.json();
+  } catch { throw new Error('Kunde inte slå upp området just nu. Försök igen om en minut.'); }
+  const pick = d.find(x => x.category === 'boundary' && x.type === 'administrative') ||
+    d.find(x => ['city', 'town', 'municipality', 'county', 'village', 'suburb'].includes(x.addresstype)) || d[0];
+  if (!pick || !Array.isArray(pick.boundingbox)) return null;
+  const [s, n, w, e] = pick.boundingbox.map(Number);
+  return { box: { s, w, n, e }, label: pick.display_name };
+}
+const bigRect = r => (r.n - r.s) > 0.015 || (r.e - r.w) > 0.03; // större än ungefär 1,5 km
+// Delar vid mittpunkten av de salonger som redan hittats (där de ligger tätt), inte rutans mitt.
+// Då hamnar tomma skogar och sjöar i få rutor och det går åt färre sökningar.
+function splitRect(r, places) {
+  const med = (vals, lo, hi) => {
+    const v = vals.filter(x => x > lo && x < hi).sort((a, b) => a - b);
+    const m = v.length >= 4 ? v[Math.floor(v.length / 2)] : (lo + hi) / 2;
+    return Math.min(hi - (hi - lo) * 0.1, Math.max(lo + (hi - lo) * 0.1, m));
+  };
+  const ms = med(places.map(p => p.lat), r.s, r.n), mw = med(places.map(p => p.lon), r.w, r.e);
+  return [{ ...r, s: ms, e: mw }, { ...r, s: ms, w: mw }, { ...r, n: ms, e: mw }, { ...r, n: ms, w: mw }];
+}
+// Google ger högst 60 träffar per sökning. Är en ruta full delas den i fyra mindre.
+async function gSearch(stack, maxReq, onProg) {
+  const found = new Map(), leaves = [];
+  let used = 0, err = null;
+  const take = (d, r) => {
+    setUsage(d.usage);
+    for (const p of d.places) found.set(p.id, { ...p, kind: r.t === 'barber_shop' || p.primary === 'barber_shop' ? 'barber' : 'salon' });
+  };
+  while (stack.length && used < maxReq && !stopFlag) {
+    const r = stack.shift();
+    const rect = { s: r.s, w: r.w, n: r.n, e: r.e };
+    try {
+      const d = await api('google/search', { rect, type: r.t }); used++; take(d, r);
+      let token = d.nextPageToken, pages = 1;
+      if (token && d.count >= 20 && bigRect(r)) { stack.push(...splitRect(r, d.places)); onProg(used, found.size); continue; }
+      while (token && pages < 3 && used < maxReq && !stopFlag) {
+        const d2 = await api('google/search', { rect, type: r.t, pageToken: token }); used++; pages++; take(d2, r);
+        token = d2.nextPageToken;
+      }
+      if (token && pages < 3) stack.unshift(r); // avbruten mitt i: rutan tas om nästa gång
+      else leaves.push({ ...r, pages });
+    } catch (e) { stack.unshift(r); err = e; break; }
+    onProg(used, found.size);
+  }
+  return { found, leaves, pending: stack, used, err };
+}
+async function verifyGoogleLoop(barSel, textSel, area) {
+  const todo = S.leads.filter(l => l.source === 'google' && l.live && !l.web_checked_at && !l.chain && (!area || l.area === area));
+  let done = 0;
+  for (let i = 0; i < todo.length && !stopFlag; i += 3) {
+    const chunk = todo.slice(i, i + 3);
+    const d = await api('google/verify', { items: chunk.map(liveItem) });
+    d.leads.forEach(putLead);
+    done += chunk.length;
+    setProg(barSel, textSel, done / todo.length, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(todo.length)}`);
+  }
+  return done;
+}
+$('#g-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const raw = $('#g-area').value.trim(), barbers = $('#g-barber').checked, maxReq = Number($('#g-max').value);
+  if (raw.replace(/[^\p{L}]/gu, '').length < 2) { toast('Skriv namnet på en kommun eller ett län.', true); return; }
+  if (!maxReq) { toast('Dagens Google-sökningar är slut. Försök igen i morgon.', true); return; }
+  const glog = (m, c) => $('#g-log').append(h('div', { class: c || '' }, m));
+  busy = true; stopFlag = false;
+  $('#g-go').disabled = true; $('#g-stop').classList.remove('hidden');
+  $('#g-status').classList.remove('hidden'); $('#g-log').replaceChildren();
+  try {
+    await loadGAreas();
+    const prev = S.gAreas.find(a => a.area.toLowerCase() === raw.toLowerCase());
+    const areaName = prev ? prev.area : raw.charAt(0).toUpperCase() + raw.slice(1);
+    let stack, keep = [], resumed = false;
+    if (prev && prev.pending.length && !!prev.barbers === barbers && confirm(`Sökningen i ${prev.area} blev inte klar förra gången. Fortsätta där den slutade?`)) {
+      stack = prev.pending.map(t => ({ s: t.s, w: t.w, n: t.n, e: t.e, t: t.t })); keep = prev.tiles; resumed = true;
+      glog('Fortsätter där förra sökningen slutade.');
+    } else {
+      setProg('#g-bar', '#g-prog', .02, 'Letar upp ' + raw + ' …');
+      const found = await nominatimBox(raw);
+      if (!found) { glog(`Hittade inget område som heter "${raw}". Prova t.ex. "Karlstad", "Göteborg" eller "Värmlands län".`, 'err'); return; }
+      glog('Område: ' + found.label);
+      stack = [{ ...found.box, t: 'hair_salon' }];
+      if (barbers) stack.push({ ...found.box, t: 'barber_shop' });
+    }
+    const res = await gSearch(stack, maxReq, (used, n) => setProg('#g-bar', '#g-prog', .05 + .45 * Math.min(1, used / maxReq), `Google-sökningar: ${fmt(used)} av högst ${fmt(maxReq)} · ${fmt(n)} salonger hittade`));
+    let places = [...res.found.values()];
+    if (!barbers) places = places.filter(p => p.primary !== 'barber_shop');
+    addLive(places);
+    if (res.err) glog(res.err.message, 'err');
+    await api('google/area', { area: areaName, barbers, tiles: [...keep, ...res.leaves], pending: res.pending,
+      requests: (resumed ? prev.requests || 0 : 0) + res.used, found: (resumed ? prev.found || 0 : 0) + places.length });
+    glog(`${fmt(res.used)} Google-sökningar gav ${fmt(places.length)} salonger.`);
+    if (res.pending.length) glog(`Hela området hann inte sökas (${fmt(res.pending.length)} ${res.pending.length === 1 ? 'del' : 'delar'} kvar). Sök på ${areaName} igen ${gLeft('search') ? 'så fortsätter det där det slutade' : 'i morgon så fortsätter det där det slutade'}.`, 'err');
+    const sum = { added: 0, existing: 0, replaced: 0, skipped: 0, chains: 0 };
+    for (let i = 0; i < places.length; i += 40) {
+      const r = await api('google/import', { area: areaName, places: places.slice(i, i + 40).map(p => ({ id: p.id, name: p.name, phone: p.phone, website: p.website, city: p.city, primary: p.primary, kind: p.kind })) });
+      for (const k in sum) sum[k] += r[k] || 0;
+      setProg('#g-bar', '#g-prog', .5 + .1 * Math.min(1, (i + 40) / places.length), 'Sparar …');
+    }
+    if (places.length) glog(`${fmt(sum.added)} nya${sum.replaced ? ` (${fmt(sum.replaced)} av dem ersatte samma salong från OpenStreetMap)` : ''}, ${fmt(sum.existing + sum.skipped)} fanns redan. ${fmt(sum.chains)} ${sum.chains === 1 ? 'kedja' : 'kedjor'} sorterades bort.`, 'ok');
+    await loadLeads(); await loadGAreas();
+    if (places.length) {
+      glog('Kontrollerar hemsidorna. Det tar ungefär en sekund per salong, och du kan använda resten av panelen under tiden.');
+      const n = await verifyGoogleLoop('#g-bar', '#g-prog', areaName);
+      await loadLeads();
+      const good = S.leads.filter(l => l.area === areaName && callable(l) && l.score >= 60).length;
+      glog(stopFlag ? `Stoppad efter ${fmt(n)} kontroller. Fortsätt med "Kontrollera resten".` : `Klart. ${fmt(good)} salonger i ${areaName} är bra kandidater att ringa.`, 'ok');
+      if (!stopFlag) $('#g-log').append(h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn primary', 'data-goto': 'ring' }, 'Börja ringa')));
+    }
+  } catch (err) { glog(err.message, 'err'); }
+  finally { busy = false; $('#g-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
+});
+$('#g-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar efter pågående steg …'); });
 
 // ── Besökare ──────────────────────────────────────────────
 for (const b of $$('#vis-range button')) b.addEventListener('click', () => { S.visDays = Number(b.dataset.days); renderVisitors(); });
@@ -1189,7 +1487,7 @@ $('#refresh').addEventListener('click', async () => { try { await loadLeads(); r
 $('#ring-area').addEventListener('change', () => { S.ringId = null; updateRingCount(); renderRing(); });
 $('#ring-min').addEventListener('change', () => { S.ringId = null; updateRingCount(); renderRing(); });
 (async () => {
-  try { await loadLeads(); } catch (e) { toast(e.message, true); }
+  try { await Promise.all([loadLeads(), loadGoogle()]); } catch (e) { toast(e.message, true); }
   show(location.hash.slice(1) || 'oversikt');
 })();
 </script>

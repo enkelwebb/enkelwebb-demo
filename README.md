@@ -34,9 +34,25 @@ Säljlista för att hitta och ringa salonger, plus besöksstatistik för sajten.
 
 **Så används den**
 
-- *Hitta salonger*: skriv en kommun eller ett län. Kedjor sorteras bort och varje hemsida kontrolleras.
+- *Hitta salonger*: skriv en kommun eller ett län. Hämtar från Google (om nyckeln är inlagd, se nedan) eller OpenStreetMap. Kedjor sorteras bort och varje hemsida kontrolleras.
 - *Ring*: en salong i taget, bästa kandidaten först. Kontrollera, bocka i "Kontrollerad", ring, fyll i resultatet.
 - *Lista*: alla salonger med filter, bockrutor och export till Excel.
 - *Besökare*: besök, sidor, källor och beställningar, räknat utan cookies.
+
+### Google (valfritt men bäst resultat)
+
+Med Google kommer salonger, telefonnummer och hemsidor från Google Maps. Det är **gratis**: Google ger 1 000 anrop per månad för varje anropstyp, och adminpanelen stannar själv vid **32 per dag och 900 per månad** för både sökningar och salongsuppslag. Google kräver ändå ett kort på kontot.
+
+1. Gå till https://console.cloud.google.com och skapa ett projekt (t.ex. `enkelwebb`). Koppla ett faktureringskonto (kort) när Google ber om det.
+2. *APIs & Services → Library*: sök **Places API (New)** och klicka *Enable*. Aktivera inget annat.
+3. *Google Maps Platform → Keys & Credentials → Create credentials → API key*. Öppna nyckeln och välj under *API restrictions* bara **Places API (New)**. Spara.
+4. Extra stopp hos Google (rekommenderas): *Google Maps Platform → Quotas*, välj Places API (New) och sätt dagsgränsen för **Text Search** och **Place Details** (namn i stil med "SearchText requests per day" och "GetPlace requests per day") till **32**. Då vägrar Google själv fler anrop än så, även om något skulle gå fel i adminpanelen. Finns bara minutgränser i listan, hoppa över steget: adminpanelens egen gräns gäller ändå.
+5. Valfritt: *Billing → Budgets & alerts*, budget 10 kr med e-postvarning. (En budget stoppar inget, den bara varnar.)
+6. Cloudflare: *Workers & Pages → enkelwebb → Settings → Variables and Secrets → Add*. Typ **Secret**, namn `GOOGLE_MAPS_KEY`, värde = nyckeln. Lägg den där, inte under *Build → Variables and secrets* (samma sak som med lösenordet).
+7. Ladda om https://enkelwebben.se/admin → *Hitta salonger*. Kortet "Hämta från Google Maps" visar hur många anrop som är använda idag och i månaden.
+
+**Googles villkor.** Bara Googles plats-ID får sparas. Namn, nummer, adress och hemsida sparas därför aldrig i databasen. De hämtas från Google när du söker i ett område, laddar ett område igen eller öppnar en salong, och finns bara i webbläsaren tills sidan laddas om. Det som sparas är plats-ID, adminpanelens egen kontroll av hemsidan (status och poäng) och allt du själv fyller i. Exporten till Excel innehåller dina egna uppgifter och en Google Maps-länk per salong.
+
+**Hur långt räcker det?** En sökning ger upp till 20 salonger. En kommun som Karlstad kräver ungefär 10–20 sökningar första gången. Blir sökningen inte klar på en dag fortsätter den där den slutade nästa gång du söker på samma område. Inför ett ringpass: tryck "Hämta *område*" i Ring eller Lista. Det hämtar namn och nummer för hela området med några få sökningar. Annars hämtas varje salong för sig när du öppnar den (max 32 per dag).
 
 Tester: `node tests/leads.test.mjs` och `node tests/forms.test.cjs`.
