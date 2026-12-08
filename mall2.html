@@ -751,8 +751,8 @@
       .team-grid { grid-template-columns: 1fr; }
       .team-card { aspect-ratio: 4/3; }
       .gallery { padding: 72px 24px; }
-      .gallery-grid { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
-      .gallery-item:first-child { grid-row: auto; }
+      .gallery-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-auto-rows: 220px; }
+      .gallery-item:first-child { grid-row: auto; grid-column: 1 / -1; }
       .reviews { padding: 72px 24px; }
       .reviews-grid { grid-template-columns: 1fr; }
       .booking-section { grid-template-columns: 1fr; padding: 72px 24px; }
@@ -792,7 +792,7 @@
       .nav-logo { font-size: 1rem; letter-spacing: 0.08em; }
       .nav-book { padding: 11px 14px; letter-spacing: 0.1em !important; }
       .services-list { grid-template-columns: 1fr; }
-      .gallery-grid { grid-template-rows: 180px 180px 180px; }
+      .gallery-grid { grid-auto-rows: 170px; }
     }
       @media (max-width: 768px) {
       .demo-banner { font-size: 0.7rem; letter-spacing: 0.04em; }
