@@ -4,25 +4,33 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#060807"/>
 <title>Logga in — Enkel Webb Admin</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%233D5A45'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='16' text-anchor='middle' fill='%23fff'%3EEW%3C/text%3E%3C/svg%3E"/>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Epilogue:wght@300;400;500&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{min-height:100vh;min-height:100svh;display:grid;place-items:center;background:#EDEAE3;color:#141210;font-family:'Epilogue',system-ui,sans-serif;font-weight:400;padding:24px 16px}
-main{width:100%;max-width:380px;background:#FAF8F4;border:1px solid #DCD5CA;padding:36px 28px 32px;box-shadow:0 18px 50px -30px rgba(20,18,16,.35)}
-.brand{font-family:'Syne',sans-serif;font-weight:700;font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;color:#3D5A45;margin-bottom:14px}
-h1{font-family:'Syne',sans-serif;font-weight:800;font-size:1.7rem;letter-spacing:-.02em;line-height:1.1;margin-bottom:8px}
-p.sub{color:#6E685F;font-size:.92rem;line-height:1.5;margin-bottom:24px}
-label{display:block;font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:#6E685F;margin-bottom:6px}
-input{width:100%;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid #DCD5CA;background:#fff;color:#141210;outline:none;border-radius:0}
-input:focus{border-color:#141210}
-button{width:100%;margin-top:16px;font-family:'Syne',sans-serif;font-weight:700;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;background:#3D5A45;color:#fff;border:0;padding:15px;cursor:pointer;min-height:48px}
-button:hover{background:#2F4836}
-button:focus-visible,input:focus-visible{outline:3px solid #3D5A45;outline-offset:3px}
-.msg{background:#F6E3DF;color:#7A2618;border-left:3px solid #B54A33;padding:10px 12px;font-size:.9rem;margin-bottom:16px}
-.back{display:inline-block;margin-top:20px;color:#6E685F;font-size:.85rem;text-underline-offset:.2em}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:#060807}
+body{min-height:100vh;min-height:100svh;display:grid;place-items:center;background:#060807;color:#EAF2ED;font-family:'Epilogue',system-ui,sans-serif;font-weight:400;padding:24px 16px;position:relative;overflow:hidden;color-scheme:dark}
+body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none;filter:blur(10px);
+  background:radial-gradient(34% 30% at 30% 25%,rgba(62,226,155,.2),transparent 70%),radial-gradient(30% 28% at 75% 70%,rgba(139,123,255,.18),transparent 70%);animation:aurora 30s ease-in-out infinite alternate}
+@keyframes aurora{to{transform:translate3d(4%,-3%,0) rotate(8deg)}}
+main{position:relative;width:100%;max-width:390px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015)),rgba(14,19,17,.8);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.09);border-radius:20px;padding:38px 30px 32px;box-shadow:0 40px 100px -40px #000,0 0 80px -40px rgba(62,226,155,.6);animation:rise .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.brand{display:flex;align-items:center;gap:10px;font-family:'Syne',sans-serif;font-weight:700;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:#86F2C2;margin-bottom:16px}
+.brand::before{content:'';width:9px;height:9px;border-radius:50%;background:#3EE29B;box-shadow:0 0 12px 2px rgba(62,226,155,.7)}
+h1{font-family:'Syne',sans-serif;font-weight:800;font-size:2rem;letter-spacing:-.02em;line-height:1.05;margin-bottom:8px;background:linear-gradient(100deg,#fff 35%,#86F2C2 75%,#8B7BFF);-webkit-background-clip:text;background-clip:text;color:transparent}
+p.sub{color:#8B9891;font-size:.92rem;line-height:1.5;margin-bottom:24px}
+label{display:block;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#8B9891;margin-bottom:7px}
+input{width:100%;font:inherit;font-size:16px;padding:13px 14px;border:1px solid rgba(255,255,255,.16);background:#0C110F;color:#EAF2ED;outline:none;border-radius:12px;transition:border-color .2s,box-shadow .2s}
+input:focus{border-color:rgba(62,226,155,.6);box-shadow:0 0 0 3px rgba(62,226,155,.15)}
+button{width:100%;margin-top:16px;font-family:'Syne',sans-serif;font-weight:800;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;background:linear-gradient(120deg,#3EE29B,#2CD4D9);color:#03140C;border:0;border-radius:12px;padding:15px;cursor:pointer;min-height:50px;box-shadow:0 12px 34px -12px rgba(62,226,155,.9);transition:filter .2s,box-shadow .2s}
+button:hover{filter:brightness(1.07);box-shadow:0 14px 42px -10px rgba(62,226,155,1)}
+button:focus-visible,input:focus-visible{outline:2px solid #3EE29B;outline-offset:3px}
+.msg{background:rgba(255,107,107,.1);color:#FFA3A3;border:1px solid rgba(255,107,107,.3);border-radius:10px;padding:10px 12px;font-size:.9rem;margin-bottom:16px}
+.back{display:inline-block;margin-top:22px;color:#8B9891;font-size:.85rem;text-underline-offset:.2em}
+.back:hover{color:#EAF2ED}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none !important;transition:none !important}}
 </style>
 </head>
 <body>
