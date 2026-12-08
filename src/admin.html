@@ -84,8 +84,8 @@ main{max-width:1340px;margin:0 auto;padding:30px 24px 60px;overflow-x:clip}
 .card h2{font-size:1.02rem;font-weight:700;margin-bottom:4px}
 .card .sub{color:var(--muted);font-size:.85rem;margin-bottom:14px}
 .grid{display:grid;gap:16px}
-.g2{grid-template-columns:1fr 1fr}
-.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .span2{grid-column:span 2}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
 .kpi{padding:18px 20px;min-width:0;overflow:hidden}
@@ -315,7 +315,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
 .pal-item[aria-selected="true"]{background:linear-gradient(90deg,var(--green-soft),rgba(139,123,255,.08));box-shadow:inset 0 0 0 1px rgba(62,226,155,.3)}
 .pal-foot{display:flex;gap:14px;padding:10px 18px;border-top:1px solid var(--line);font-size:.75rem;color:var(--faint)}
 
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(16,22,19,.95);backdrop-filter:blur(10px);border:1px solid rgba(62,226,155,.35);color:var(--ink);padding:11px 18px;border-radius:12px;font-size:.9rem;z-index:100;box-shadow:0 14px 40px -12px #000,0 0 30px -12px rgba(62,226,155,.7);max-width:calc(100% - 32px);animation:pop .2s ease}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(16,22,19,.95);backdrop-filter:blur(10px);border:1px solid rgba(62,226,155,.35);color:var(--ink);padding:11px 18px;border-radius:12px;font-size:.9rem;z-index:100;box-shadow:0 14px 40px -12px #000,0 0 30px -12px rgba(62,226,155,.7);max-width:calc(100% - 32px);animation:pop .2s ease}
 .toast.err{border-color:rgba(255,107,107,.5);box-shadow:0 14px 40px -12px #000,0 0 30px -12px rgba(255,107,107,.7)}
 .loading{padding:60px;text-align:center;color:var(--muted)}
 .loading::before{content:'';display:block;width:34px;height:34px;margin:0 auto 14px;border-radius:50%;border:2px solid rgba(255,255,255,.08);border-top-color:var(--green);animation:spin .8s linear infinite;box-shadow:0 0 20px -4px rgba(62,226,155,.5)}
@@ -328,7 +328,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   .call-layout{grid-template-columns:1fr}
   .queue-side{order:2}
   .kpis{grid-template-columns:repeat(2,1fr)}
-  .g3{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kbd-hint span,.kbd-hint kbd{display:none}
 }
 @media (max-width:720px){
@@ -343,7 +343,9 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   .kbd-hint{border:0;background:none;padding:9px;min-width:40px;justify-content:center}
   main{padding:20px 14px 40px}
   .view-head h1{font-size:1.6rem}
-  .g2,.g3{grid-template-columns:1fr}
+  .g2,.g3{grid-template-columns:minmax(0,1fr)}
+  .qtable th{white-space:normal;letter-spacing:.08em;font-size:.62rem;vertical-align:bottom}
+  .qtable td,.qtable th{padding:8px 5px}
   .span2{grid-column:auto}
   .kpi{padding:14px 15px}
   .kpi .value{font-size:1.65rem}
@@ -374,6 +376,14 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   .logo span{display:none}
   dialog.palette{margin-top:8vh}
   .pal-foot{display:none}
+}
+@media (max-width:380px){
+  .top{gap:6px;padding:0 6px 0 12px}
+  .logo{font-size:.82rem;letter-spacing:.03em;gap:8px}
+  .top-right{gap:0}
+  .icon-btn,.kbd-hint{min-width:38px;padding:8px}
+  .tab{font-size:.62rem}
+  .tab .count{margin-left:20px}
 }
 @media (hover:none){.hotkeys,.kbd-hint kbd,.hero kbd{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important}}
@@ -935,7 +945,7 @@ async function renderOverview() {
     visitorsMini(d.visitors),
     h('div', { class: 'card' }, h('h2', {}, 'Listans kvalitet'),
       h('p', { class: 'sub' }, 'När du markerar "Fel i listan" syns det här. Kedjor du markerar spärras automatiskt vid nästa sökning.'),
-      judgedRows.length ? quality : h('p', { class: 'muted small' }, 'Inga bedömningar än.'),
+      judgedRows.length ? h('div', { style: 'overflow-x:auto' }, quality) : h('p', { class: 'muted small' }, 'Inga bedömningar än.'),
       (d.wrongBy || []).length ? h('div', { style: 'margin-top:16px' }, h('h3', { class: 'small', style: 'margin-bottom:8px' }, 'Vanligaste felen'), wrongList) : null),
     h('div', { class: 'card span2' }, h('h2', {}, 'Områden'), h('div', { style: 'overflow:auto' }, areasTbl))));
   countUp(body); animateRing(body);
@@ -1172,8 +1182,11 @@ function callCard(l, pos, total) {
     h('div', { class: 'outcome' },
       h('button', { class: 'btn big', type: 'button', 'data-hotkey': '1', disabled: !l.reviewed, onclick: () => noAnswer('no_answer') }, 'Svarade inte'),
       h('button', { class: 'btn big dark', type: 'button', 'data-hotkey': '2', disabled: !l.reviewed, onclick: async e => {
-        try { const d = await api(`leads/${l.id}/call`, { result: 'answered' }); putLead(d.lead); } catch (err) { toast(err.message, true); return; }
-        e.currentTarget.disabled = true; e.currentTarget.textContent = 'Svarade ✓'; outcomeBox.classList.remove('hidden');
+        const btn = e.currentTarget; // efter await är currentTarget null
+        btn.disabled = true;
+        try { const d = await api(`leads/${l.id}/call`, { result: 'answered' }); putLead(d.lead); } catch (err) { btn.disabled = false; toast(err.message, true); return; }
+        btn.textContent = 'Svarade ✓'; outcomeBox.classList.remove('hidden');
+        outcomeBox.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' });
       } }, 'Svarade')),
     outcomeBox,
     l.answered ? h('p', { class: 'small', style: 'margin-top:10px' }, h('button', { class: 'link', type: 'button', onclick: () => outcomeBox.classList.toggle('hidden') }, 'Ändra resultat utan att logga nytt samtal')) : null);
