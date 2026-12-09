@@ -342,6 +342,24 @@ async function updateLead(env, id, body) {
   return json({ lead: await rescore(env, id) });
 }
 
+// Rensar allt som hör till samtalen (samtalslogg, resultat, anteckningar, e-post, Kontrollerad).
+// Salongen, hemsidekollen, kedjor och "Fel i listan" ligger kvar. "Har redan hemsida" som kom från ett samtal tas bort.
+async function resetLeads(env, body) {
+  const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 5000);
+  if (!ids.length) return json({ error: 'Inga salonger valda.' }, 400);
+  const stmts = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90), qs = part.map(() => '?').join(',');
+    stmts.push(env.DB.prepare(`DELETE FROM calls WHERE lead_id IN (${qs})`).bind(...part));
+    stmts.push(env.DB.prepare(`UPDATE leads SET reviewed = 0, attempts = 0, last_call = NULL, answered = 0, interested = 0, email_ok = 0,
+      emailed = NULL, ordered = 0, package = NULL, do_not_call = 0, follow_up = NULL, notes = NULL, email = NULL,
+      wrong_reason = CASE WHEN outcome = 'has_site' THEN NULL ELSE wrong_reason END, outcome = NULL, updated_at = datetime('now')
+      WHERE id IN (${qs})`).bind(...part));
+  }
+  for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+  return json({ reset: ids.length });
+}
+
 async function logCall(env, id, body) {
   const result = ['no_answer', 'answered', 'busy', 'voicemail'].includes(body.result) ? body.result : null;
   if (!result) return json({ error: 'Okänt resultat.' }, 400);
@@ -642,6 +660,7 @@ async function api(req, env, path) {
     await verifyLeads(env, [Number(m[1])], 1);
     return json({ lead: await rescore(env, Number(m[1])) });
   }
+  if (path === 'reset' && req.method === 'POST') return resetLeads(env, body);
   if ((m = path.match(/^leads\/(\d+)\/delete$/)) && req.method === 'POST') {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(Number(m[1])),
