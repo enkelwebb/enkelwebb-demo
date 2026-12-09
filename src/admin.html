@@ -154,6 +154,25 @@ textarea{resize:vertical;min-height:80px;line-height:1.45}
 .seg button{border:0;background:none;padding:7px 13px;cursor:pointer;font-size:.88rem;min-height:36px;color:var(--muted);font-weight:500;border-radius:7px;transition:all .2s}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--green-soft);color:var(--green-ink);box-shadow:inset 0 0 0 1px rgba(62,226,155,.4)}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.opt{-webkit-tap-highlight-color:transparent;position:relative;display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line-hi);background:rgba(255,255,255,.03);border-radius:12px;padding:11px 13px;cursor:pointer;min-height:52px;transition:border-color .2s,background .2s,box-shadow .2s}
+.opt:hover{border-color:rgba(255,255,255,.28)}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt .dot{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--faint);flex-shrink:0;margin-top:2px;transition:all .2s}
+.opt b{display:block;font-weight:600;font-size:.92rem;line-height:1.3}
+.opt small{display:block;color:var(--muted);font-size:.78rem;margin-top:3px;line-height:1.35}
+.opt:has(input:checked){background:var(--green-soft);border-color:rgba(62,226,155,.55);box-shadow:0 0 22px -8px rgba(62,226,155,.7)}
+.opt:has(input:checked) .dot{border-color:var(--green);background:radial-gradient(circle,var(--green) 0 42%,transparent 47%)}
+.opt:has(input:focus-visible){outline:2px solid var(--green);outline-offset:2px}
+.opt.warn:has(input:checked){background:var(--red-soft);border-color:rgba(255,107,107,.6);box-shadow:0 0 22px -8px rgba(255,107,107,.7)}
+.opt.warn:has(input:checked) .dot{border-color:var(--red);background:radial-gradient(circle,var(--red) 0 42%,transparent 47%)}
+.mail-list{display:flex;flex-direction:column}
+.mail-item{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.mail-item:first-child{border-top:0}
+.mail-who{min-width:0;flex:1 1 220px}
+.mail-who .lname{display:block}
+.mail-who .small{overflow-wrap:anywhere}
+.mail-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
 /* Märken */
 .badge{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:500;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.04);color:var(--muted);border:1px solid var(--line);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -343,7 +362,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   .kbd-hint{border:0;background:none;padding:9px;min-width:40px;justify-content:center}
   main{padding:20px 14px 40px}
   .view-head h1{font-size:1.6rem}
-  .g2,.g3{grid-template-columns:minmax(0,1fr)}
+  .g2,.g3,.opts{grid-template-columns:minmax(0,1fr)}
   .qtable th{white-space:normal;letter-spacing:.08em;font-size:.62rem;vertical-align:bottom}
   .qtable td,.qtable th{padding:8px 5px}
   .span2{grid-column:auto}
@@ -458,7 +477,10 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
         <option value="follow">Uppföljning</option>
         <option value="noanswer">Svarade inte</option>
         <option value="interested">Intresserade</option>
-        <option value="email">Får mejla</option>
+        <option value="toemail">Att mejla</option>
+        <option value="email">Får mejla (alla)</option>
+        <option value="notint">Inte intresserade</option>
+        <option value="nooutcome">Svarade, resultat saknas</option>
         <option value="ordered">Beställt</option>
         <option value="wrong">Fel i listan</option>
         <option value="chain">Kedjor</option>
@@ -627,6 +649,7 @@ const ICON = {
   map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
 };
 const icon = name => h('span', { html: ICON[name], style: 'display:contents' });
@@ -635,6 +658,63 @@ const WEB_LABEL = { unchecked: 'Ej kontrollerad', none: 'Ingen hemsida hittad', 
   social: 'Bara Facebook/Instagram', dead: 'Hemsidan fungerar inte', parked: 'Domänen är tom', possible: 'Möjlig hemsida – kolla', ok: 'Har hemsida' };
 const WEB_TONE = { none: 'good', bokadirekt: 'good', booking: 'good', social: 'good', dead: 'good', parked: 'good', possible: 'warn', ok: 'plain', unchecked: 'info' };
 const WRONG = { not_hair: 'Inte en frisör', chain: 'Kedja', has_site: 'Har redan en bra hemsida', wrong_phone: 'Fel telefonnummer', closed: 'Stängd / finns inte', duplicate: 'Dubblett', other: 'Annat fel' };
+// Vad salongen sa när den svarade. [rubrik, förklaring]
+const OUTCOME = {
+  not_interested: ['Inte intresserad', 'Du ringer inte igen.'],
+  email_info: ['Inte intresserad nu, men OK att mejla', 'Skicka länkar och info. Du ringer inte igen.'],
+  interested: ['Intresserad', 'Vill ha info på mejl.'],
+  callback: ['Vill att jag ringer igen', 'De bad om ett nytt samtal. Välj dag.'],
+  ordered: ['Beställde', 'Välj paket.'],
+  has_site: ['Har redan hemsida (eller en på gång)', 'Räknas som fel i listan, så att verktyget lär sig.'],
+  no_contact: ['Vill inte bli kontaktad', 'Du ringer och mejlar aldrig igen.'],
+};
+const MAIL_OUTCOMES = ['email_info', 'interested'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+// Resultatet styr de gamla fälten (intresserad, får mejla osv.) så att statistik och kö stämmer.
+// Svarade salonger ringer du inte igen, utom när de själva bett om det (callback).
+function outcomePatch(o, v = {}) {
+  const p = { outcome: o || null, interested: false, email_ok: false, ordered: false, do_not_call: false, follow_up: null, package: null };
+  if (v.clearHasSite && o !== 'has_site') p.wrong_reason = null;
+  if (o === 'email_info') Object.assign(p, { email_ok: true, email: v.email || null });
+  else if (o === 'interested') Object.assign(p, { interested: true, email_ok: true, email: v.email || null });
+  else if (o === 'callback') p.follow_up = v.follow_up || addDays(7);
+  else if (o === 'ordered') Object.assign(p, { interested: true, ordered: true, package: v.package || null }, v.email ? { email: v.email } : {});
+  else if (o === 'has_site') p.wrong_reason = 'has_site';
+  else if (o === 'no_contact') p.do_not_call = true;
+  return p;
+}
+const toEmail = l => !!l.email_ok && !l.emailed && !l.do_not_call && !l.ordered;
+const noOutcome = l => !!l.answered && !l.outcome && !l.interested && !l.email_ok && !l.ordered && !l.do_not_call && !l.follow_up && !l.wrong_reason;
+// Färdigt mejl med länkarna. Oliver kan ändra texten innan han skickar.
+const SITE = 'https://enkelwebben.se';
+function mailFor(l) {
+  const name = l.name || '';
+  const subject = name ? `Hemsida för ${name}` : 'Hemsida för din salong';
+  const qs = new URLSearchParams();
+  if (name) qs.set('namn', name);
+  if (EMAIL_RE.test(l.email || '')) qs.set('epost', l.email);
+  const form = `${SITE}/enkel-webb-formular.html${String(qs) ? '?' + qs : ''}`;
+  const body = ['Hej!', '', 'Tack för att du tog dig tid att prata med mig. Här är länkarna jag lovade att skicka.', '',
+    'Så här kan din hemsida se ut:', `Grundpaket, 3 000 kr: ${SITE}/mall1.html`, `Premiumpaket, 5 000 kr: ${SITE}/mall2.html`, '',
+    'Priset är en engångsbetalning. Domän och webbhotell ingår inte och betalas direkt till leverantören. Vill du att jag laddar upp sidan åt dig kostar det 500 kr extra.', '',
+    `Så går det till: ${SITE}/`, `Vill du beställa? Fyll i formuläret här: ${form}`, '',
+    'Hör av dig om du har frågor.', '', 'Vänliga hälsningar', 'Oliver Wass', 'Enkel Webb', '+46 72 213 26 87', 'enkelwebben.se'].join('\r\n');
+  const to = EMAIL_RE.test(l.email || '') ? l.email : '';
+  return { href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${to}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
+}
+function mailActions(l, after) {
+  const m = mailFor(l);
+  const sent = chip(l.emailed ? 'Skickat ' + fmtDate(l.emailed) : 'Skickat', l.emailed, async (v, input) => {
+    try { await save(l.id, { emailed: v ? today() : null }, v ? 'Markerat som mejlat' : 'Ändrat till ej mejlat'); after && after(); }
+    catch { input.checked = !v; }
+  });
+  return h('div', { class: 'mail-actions' },
+    h('a', { class: 'btn primary', href: m.href }, icon('mail'), 'Skriv mejl'),
+    h('button', { class: 'btn', type: 'button', onclick: async () => {
+      try { await navigator.clipboard.writeText(m.text); toast('Mejltexten är kopierad'); } catch { toast('Kunde inte kopiera. Använd Skriv mejl.', true); }
+    } }, 'Kopiera text'),
+    sent);
+}
 const PACKAGES = { grund: 'Grundpaket – 3 000 kr', 'grund+pub': 'Grund + publicering – 3 500 kr', premium: 'Premiumpaket – 5 000 kr', 'premium+pub': 'Premium + publicering – 5 500 kr' };
 const PAGE_NAMES = { '/': 'Startsidan', '/mall1': 'Demo: Grundmall', '/mall2': 'Demo: Premiummall', '/enkel-webb-formular-public': 'Beställningsformulär', '/enkel-webb-formular': 'Formulär (förifyllt)', '/leveransguide': 'Leveransguide', '/404': '404-sidan' };
 const nf = new Intl.NumberFormat('sv-SE');
@@ -767,7 +847,9 @@ function statusBadges(l) {
   if (l.do_not_call) b.push(h('span', { class: 'badge bad' }, 'Ring inte'));
   if (l.ordered) b.push(h('span', { class: 'badge good' }, 'Beställt' + (l.package ? ' · ' + (PACKAGES[l.package] || '').split(' – ')[0] : '')));
   else if (l.interested) b.push(h('span', { class: 'badge good' }, 'Intresserad'));
-  if (l.email_ok && !l.ordered) b.push(h('span', { class: 'badge info' }, 'Får mejla'));
+  if (l.outcome === 'not_interested') b.push(h('span', { class: 'badge plain' }, 'Inte intresserad'));
+  if (l.email_ok && !l.ordered && !l.do_not_call) b.push(l.emailed ? h('span', { class: 'badge good' }, 'Mejlad ' + fmtDate(l.emailed)) : h('span', { class: 'badge info' }, 'Att mejla'));
+  if (noOutcome(l)) b.push(h('span', { class: 'badge warn', title: 'Salongen svarade men inget resultat är valt' }, 'Resultat saknas'));
   if (l.follow_up && !l.ordered) b.push(h('span', { class: 'badge warn' }, 'Ring igen ' + fmtDate(l.follow_up)));
   if (l.attempts && !l.answered) b.push(h('span', { class: 'badge plain' }, 'Ej svar ×' + l.attempts));
   if (l.kind === 'barber') b.push(h('span', { class: 'badge plain' }, 'Barberare'));
@@ -905,16 +987,30 @@ async function renderOverview() {
     return;
   }
   const callsToday = (d.callsDaily || []).find(r => r.day === today())?.calls || 0;
+  const mailQueue = S.leads.filter(toEmail).sort((a, b) => (a.updated_at || '').localeCompare(b.updated_at || ''));
+  const answeredLeads = S.leads.filter(l => l.answered);
+  const ocCount = {};
+  for (const l of answeredLeads) { const k = l.outcome || (l.ordered ? 'ordered' : l.email_ok ? (l.interested ? 'interested' : 'email_info') : l.do_not_call ? 'no_contact' : l.follow_up ? 'callback' : l.wrong_reason === 'has_site' ? 'has_site' : 'none'); ocCount[k] = (ocCount[k] || 0) + 1; }
+  const ocRows = [...Object.keys(OUTCOME), 'none'].filter(k => ocCount[k]).map(k => ({ label: k === 'none' ? 'Resultat saknas' : OUTCOME[k][0], n: ocCount[k] }));
+  const mailCard = mailQueue.length ? h('div', { class: 'card', style: 'margin-top:16px' },
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
+      h('div', {}, h('h2', {}, 'Att mejla'), h('p', { class: 'sub' }, 'Salonger som sa ja till mejl. Skriv mejlet och bocka i Skickat.')),
+      mailQueue.length > 8 ? h('button', { class: 'link', type: 'button', onclick: () => { $('#f-status').value = 'toemail'; show('lista'); } }, `Alla ${fmt(mailQueue.length)} →`) : null),
+    h('div', { class: 'mail-list' }, mailQueue.slice(0, 8).map(l => h('div', { class: 'mail-item' },
+      h('div', { class: 'mail-who' }, h('button', { class: 'lname' + (l.name ? '' : ' unloaded'), type: 'button', onclick: () => openDrawer(l.id) }, nm(l)),
+        h('span', { class: 'small muted' }, [l.email || 'E-post saknas', l.outcome === 'interested' ? 'intresserad' : 'låg intresse'].join(' · '))),
+      mailActions(l, () => renderOverview()))))) : null;
   const kpi = (label, value, note, accent, goto) => h('div', { class: 'kpi' + (accent ? ' accent' : '') },
     h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null,
     goto ? h('div', { class: 'note' }, h('button', { class: 'link', 'data-goto': goto }, 'Öppna →')) : null);
   const kpis = h('div', { class: 'kpis' },
     kpi('Att ringa', fmt(c.to_call), (c.follow_due ? fmt(c.follow_due) + ' uppföljningar idag' : 'Nya salonger med poäng 60+'), true, 'ring'),
     kpi('Ringda', fmt(c.called), `${fmt(c.answered)} svarade (${pct(c.answered, c.called)})`),
-    kpi('Intresserade', fmt(c.interested), `${fmt(c.email_ok)} får mejla`),
+    kpi('Intresserade', fmt(c.interested), `${fmt(mailQueue.length)} att mejla`),
     kpi('Beställningar', fmt(c.ordered), d.revenue ? fmt(d.revenue) + ' kr' : 'Inga än'));
 
-  const steps = [['Ringda', c.called], ['Svarade', c.answered], ['Intresserade', c.interested], ['OK att mejla', c.email_ok], ['Beställde', c.ordered]];
+  const positive = S.leads.filter(l => l.interested || l.email_ok || l.ordered).length;
+  const steps = [['Ringda', c.called], ['Svarade', c.answered], ['Intresse eller mejl', positive], ['Beställde', c.ordered]];
   const funnel = h('div', { class: 'funnel' }, steps.map(([name, n], i) => h('div', { class: 'fstep' },
     h('span', {}, name),
     h('div', { class: 'track' }, h('div', { class: 'fill', style: `width:${c.called ? Math.max(4, 100 * (n || 0) / c.called) : 0}%` }, fmt(n))),
@@ -938,16 +1034,17 @@ async function renderOverview() {
     h('thead', {}, h('tr', {}, h('th', {}, 'Område'), h('th', { class: 'c' }, 'Salonger'), h('th', { class: 'c' }, 'Kedjor'), h('th', { class: 'c' }, 'Ringda'), h('th', { class: 'c' }, 'Beställt'))),
     h('tbody', {}, (d.byArea || []).map(r => h('tr', {}, h('td', {}, r.area || 'Okänt'), h('td', { class: 'c num' }, fmt(r.n)), h('td', { class: 'c num' }, fmt(r.chains)), h('td', { class: 'c num' }, fmt(r.called)), h('td', { class: 'c num' }, fmt(r.ordered))))));
 
-  body.replaceChildren(heroCard(c, callsToday), kpis, h('div', { class: 'grid g2' },
+  body.replaceChildren(heroCard(c, callsToday), kpis, ...(mailCard ? [mailCard] : []), h('div', { class: 'grid g2' },
     h('div', { class: 'card' }, h('h2', {}, 'Från samtal till beställning'), h('p', { class: 'sub' }, 'Hela listan. Procent räknas mot steget före.'), funnel),
     h('div', { class: 'card' }, h('h2', {}, 'Samtal per dag'), h('p', { class: 'sub' }, 'Senaste 30 dagarna'),
       barChart(callDays, { value: x => x.calls, label: x => fmtDate(x.day), tip: x => [h('b', {}, fmtDate(x.day)), h('br'), `${x.calls} samtal · ${x.answered} svarade`] })),
+    h('div', { class: 'card' }, h('h2', {}, 'Vad salongerna sa'), h('p', { class: 'sub' }, `Resultat för de ${fmt(answeredLeads.length)} som svarade.`), hbars(ocRows, answeredLeads.length)),
     visitorsMini(d.visitors),
     h('div', { class: 'card' }, h('h2', {}, 'Listans kvalitet'),
       h('p', { class: 'sub' }, 'När du markerar "Fel i listan" syns det här. Kedjor du markerar spärras automatiskt vid nästa sökning.'),
       judgedRows.length ? h('div', { style: 'overflow-x:auto' }, quality) : h('p', { class: 'muted small' }, 'Inga bedömningar än.'),
       (d.wrongBy || []).length ? h('div', { style: 'margin-top:16px' }, h('h3', { class: 'small', style: 'margin-bottom:8px' }, 'Vanligaste felen'), wrongList) : null),
-    h('div', { class: 'card span2' }, h('h2', {}, 'Områden'), h('div', { style: 'overflow:auto' }, areasTbl))));
+    h('div', { class: 'card' }, h('h2', {}, 'Områden'), h('div', { style: 'overflow:auto' }, areasTbl))));
   countUp(body); animateRing(body);
 }
 function greeting() {
@@ -1148,31 +1245,53 @@ function callCard(l, pos, total) {
 
   // Steg 3: resultat
   const outcomeBox = h('div', { class: 'stack hidden', style: 'margin-top:14px' });
-  const draft = { interested: !!l.interested, email_ok: !!l.email_ok, ordered: !!l.ordered, do_not_call: !!l.do_not_call, email: l.email || '', package: l.package || '', follow_up: l.follow_up || '', notes: l.notes || '' };
-  const emailField = h('label', { class: 'field' + (draft.email_ok ? '' : ' hidden') }, h('span', {}, 'E-post'), h('input', { type: 'email', value: draft.email, autocomplete: 'off', oninput: e => draft.email = e.target.value }));
-  const pkgSel = h('select', { onchange: e => draft.package = e.target.value }, h('option', { value: '' }, 'Välj paket …'), ...Object.entries(PACKAGES).map(([k, v]) => h('option', { value: k }, v)));
-  pkgSel.value = draft.package;
-  const pkgField = h('label', { class: 'field' + (draft.ordered ? '' : ' hidden') }, h('span', {}, 'Paket'), pkgSel);
-  const fuInput = h('input', { type: 'date', value: draft.follow_up, oninput: e => draft.follow_up = e.target.value });
-  const setFu = n => { draft.follow_up = addDays(n); fuInput.value = draft.follow_up; };
+  const st = { outcome: l.outcome || null, email: l.email || '', package: l.package || '', follow_up: l.follow_up || '', notes: l.notes || '' };
+  const emailIn = h('input', { type: 'email', value: st.email, autocomplete: 'off', inputmode: 'email', placeholder: 'namn@exempel.se', oninput: e => st.email = e.target.value.trim() });
+  const emailLabel = h('span', {}, 'E-post');
+  const emailField = h('label', { class: 'field hidden' }, emailLabel, emailIn);
+  const mailNote = h('p', { class: 'small muted hidden' }, 'Salongen hamnar under "Att mejla" på Översikt. Där finns ett färdigt mejl med länkarna.');
+  const pkgSel = h('select', { onchange: e => st.package = e.target.value }, h('option', { value: '' }, 'Välj paket …'), ...Object.entries(PACKAGES).map(([k, v]) => h('option', { value: k }, v)));
+  pkgSel.value = st.package;
+  const pkgField = h('label', { class: 'field hidden' }, h('span', {}, 'Paket'), pkgSel);
+  const fuInput = h('input', { type: 'date', value: st.follow_up, min: today(), oninput: e => st.follow_up = e.target.value });
+  const setFu = n => { st.follow_up = addDays(n); fuInput.value = st.follow_up; };
+  const fuField = h('div', { class: 'field hidden' }, h('span', {}, 'Ring igen'), h('div', { class: 'row' }, h('div', { style: 'flex:1 1 160px' }, fuInput),
+    h('button', { class: 'btn', type: 'button', onclick: () => setFu(2) }, 'Om 2 dagar'), h('button', { class: 'btn', type: 'button', onclick: () => setFu(7) }, 'Om en vecka'),
+    h('button', { class: 'btn', type: 'button', onclick: () => setFu(30) }, 'Om en månad')));
+  const sync = () => {
+    const o = st.outcome;
+    emailField.classList.toggle('hidden', !MAIL_OUTCOMES.includes(o) && o !== 'ordered');
+    emailLabel.textContent = o === 'ordered' ? 'E-post (valfritt, för förhandsvisning och faktura)' : 'E-post';
+    mailNote.classList.toggle('hidden', !MAIL_OUTCOMES.includes(o));
+    pkgField.classList.toggle('hidden', o !== 'ordered');
+    fuField.classList.toggle('hidden', o !== 'callback');
+    if (o === 'callback' && !st.follow_up) setFu(7);
+  };
+  const opts = h('div', { class: 'opts', role: 'radiogroup', 'aria-label': 'Vad blev resultatet?' }, Object.entries(OUTCOME).map(([k, [title, hint]]) => {
+    const input = h('input', { type: 'radio', name: 'oc-' + l.id, value: k });
+    input.checked = st.outcome === k;
+    input.addEventListener('change', () => { st.outcome = k; sync(); });
+    return h('label', { class: 'opt' + (k === 'has_site' || k === 'no_contact' ? ' warn' : '') }, input, h('span', { class: 'dot' }), h('span', {}, h('b', {}, title), h('small', {}, hint)));
+  }));
   outcomeBox.append(
-    h('div', { class: 'chips' },
-      chip('Lite intresserad', draft.interested, v => draft.interested = v),
-      chip('OK att mejla', draft.email_ok, v => { draft.email_ok = v; emailField.classList.toggle('hidden', !v); }),
-      chip('Beställde', draft.ordered, v => { draft.ordered = v; pkgField.classList.toggle('hidden', !v); }),
-      chip('Vill inte bli kontaktad', draft.do_not_call, v => draft.do_not_call = v, true)),
-    emailField, pkgField,
-    h('div', { class: 'field' }, h('span', {}, 'Ring igen'), h('div', { class: 'row' }, h('div', { style: 'flex:1 1 160px' }, fuInput),
-      h('button', { class: 'btn', type: 'button', onclick: () => setFu(2) }, 'Om 2 dagar'), h('button', { class: 'btn', type: 'button', onclick: () => setFu(7) }, 'Om en vecka'))),
-    h('label', { class: 'field' }, h('span', {}, 'Anteckningar'), h('textarea', { rows: 3, placeholder: 'T.ex. "Prata med Lisa, hon är där tis–fre"', oninput: e => draft.notes = e.target.value }, draft.notes)),
+    h('div', { class: 'field' }, h('span', {}, 'Vad blev resultatet?'), opts),
+    emailField, mailNote, pkgField, fuField,
+    h('label', { class: 'field' }, h('span', {}, 'Anteckningar'), h('textarea', { rows: 3, placeholder: 'T.ex. "Prata med Lisa, hon är där tis–fre"', oninput: e => st.notes = e.target.value }, st.notes)),
     h('div', { class: 'row end' }, h('button', { class: 'btn primary big', type: 'button', onclick: async () => {
-      if (draft.email_ok && draft.email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(draft.email)) { toast('E-postadressen ser inte rätt ut.', true); return; }
-      if (draft.ordered && !draft.package) { toast('Välj vilket paket de beställde.', true); return; }
-      const newOrder = draft.ordered && !l.ordered;
-      await save(l.id, { ...draft, email: draft.email || null, package: draft.ordered ? draft.package : null, follow_up: draft.follow_up || null }, newOrder ? 'Beställning sparad. Snyggt jobbat!' : 'Sparat');
+      const o = st.outcome;
+      if (!o) { toast('Välj vad samtalet ledde till.', true); return; }
+      if (MAIL_OUTCOMES.includes(o) && !EMAIL_RE.test(st.email)) { toast('Skriv in e-postadressen.', true); emailIn.focus(); return; }
+      if (o === 'ordered' && st.email && !EMAIL_RE.test(st.email)) { toast('E-postadressen ser inte rätt ut.', true); emailIn.focus(); return; }
+      if (o === 'ordered' && !st.package) { toast('Välj vilket paket de beställde.', true); return; }
+      const patch = { ...outcomePatch(o, { ...st, clearHasSite: l.outcome === 'has_site' && l.wrong_reason === 'has_site' }), notes: st.notes || null };
+      const newOrder = o === 'ordered' && !l.ordered;
+      const msg = newOrder ? 'Beställning sparad. Snyggt jobbat!' : MAIL_OUTCOMES.includes(o) ? 'Sparat. Salongen ligger under Att mejla.'
+        : o === 'callback' ? 'Sparat. Salongen kommer tillbaka i kön ' + fmtDate(patch.follow_up).replace(/\.$/, '') + '.' : 'Sparat. Du ringer inte salongen igen.';
+      try { await save(l.id, patch, msg); } catch { return; }
       if (newOrder) confetti();
       nextLead();
     } }, 'Spara och nästa →')));
+  sync();
   const noAnswer = async result => {
     try { const d = await api(`leads/${l.id}/call`, { result }); putLead(d.lead); toast('Sparat. Salongen kommer tillbaka i kön i morgon.'); nextLead(); }
     catch (e) { toast(e.message, true); }
@@ -1216,6 +1335,9 @@ function listFilter(l, f) {
     case 'noanswer': return l.attempts > 0 && !l.answered;
     case 'interested': return !!l.interested;
     case 'email': return !!l.email_ok;
+    case 'toemail': return toEmail(l);
+    case 'notint': return l.outcome === 'not_interested';
+    case 'nooutcome': return noOutcome(l);
     case 'ordered': return !!l.ordered;
     case 'wrong': return !!l.wrong_reason;
     case 'chain': return !!l.chain;
@@ -1303,6 +1425,9 @@ function drawDrawer(id) {
   bd.value = l.has_bokadirekt == null ? '' : String(l.has_bokadirekt);
   const flags = {};
   const flag = (label, key, warn) => chip(label, l[key], v => flags[key] = v, warn);
+  const oc = h('select', { 'aria-label': 'Resultat' }, h('option', { value: '' }, l.answered ? 'Inget resultat valt' : 'Inte ringd / inget svar'),
+    ...Object.entries(OUTCOME).map(([k, [t]]) => h('option', { value: k }, t)));
+  oc.value = l.outcome || '';
   const close = () => dlg.close();
   dlg.replaceChildren(
     h('div', { class: 'drawer-head' }, h('div', { style: 'min-width:0' }, h('h2', { id: 'd-title' }, nm(l)), h('div', { class: 'small muted' }, [l.city, l.area !== l.city ? l.area : null].filter(Boolean).join(' · '))),
@@ -1320,8 +1445,11 @@ function drawDrawer(id) {
         l.source === 'google' ? h('a', { class: 'btn', href: L.map, target: '_blank', rel: 'noopener' }, 'Google Maps') : null,
         L.web ? h('a', { class: 'btn', href: L.web, target: '_blank', rel: 'noopener' }, 'Hemsida') : null),
       h('div', {}, h('h3', {}, 'Status'), h('div', { class: 'chips' },
-        flag('Kontrollerad', 'reviewed'), flag('Svarade', 'answered'), flag('Lite intresserad', 'interested'), flag('OK att mejla', 'email_ok'),
-        flag('Beställde', 'ordered'), flag('Ring inte', 'do_not_call', true), flag('Kedja', 'chain', true))),
+        flag('Kontrollerad', 'reviewed'), flag('Svarade', 'answered'), flag('Kedja', 'chain', true))),
+      h('label', { class: 'field' }, h('span', {}, 'Resultat'), oc),
+      l.email_ok && !l.do_not_call ? h('div', {}, h('h3', {}, 'Mejl'),
+        h('p', { class: 'small muted', style: 'margin-bottom:10px' }, EMAIL_RE.test(l.email || '') ? 'Till ' + l.email + '. Mejlet öppnas med länkarna ifyllda, och du kan ändra texten innan du skickar.' : 'Fyll i e-postadressen under Uppgifter och spara först.'),
+        mailActions(l, () => drawDrawer(l.id))) : null,
       h('div', { class: 'fg' }, h('label', { class: 'field' }, h('span', {}, 'Paket'), pkg), f('Ring igen', 'follow_up', 'date')),
       f('Anteckningar', 'notes', 'textarea', { rows: 3 }),
       h('div', {}, h('h3', {}, 'Uppgifter'), h('div', { class: 'stack' },
@@ -1331,7 +1459,11 @@ function drawDrawer(id) {
         f('Bokadirekt-länk', 'bokadirekt_url', 'url', { inputmode: 'url' }),
         f('Hemsida (ändras den kontrolleras den igen)', 'website', 'url', { inputmode: 'url' }))),
       h('div', { class: 'row end' }, h('button', { class: 'btn primary', type: 'button', onclick: async () => {
-        const patch = { ...flags };
+        const val = k => $('[data-key="' + k + '"]', dlg).value.trim();
+        const ocChanged = oc.value !== (l.outcome || '');
+        if (ocChanged && MAIL_OUTCOMES.includes(oc.value) && !EMAIL_RE.test(val('email'))) { toast('Fyll i e-postadressen under Uppgifter.', true); return; }
+        const patch = ocChanged ? outcomePatch(oc.value, { email: val('email'), package: val('package'), follow_up: val('follow_up'), clearHasSite: l.outcome === 'has_site' && l.wrong_reason === 'has_site' }) : {};
+        Object.assign(patch, flags);
         for (const el of $$('[data-key]', dlg)) {
           const k = el.dataset.key; let v = el.value;
           const orig = k === 'phone' ? (l.phone_display || l.phone || '') : k === 'has_bokadirekt' ? (l.has_bokadirekt == null ? '' : String(l.has_bokadirekt)) : (l[k] || '');
