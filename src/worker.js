@@ -9,6 +9,8 @@ const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
 const PRICES = { grund: 3000, premium: 5000, 'grund+pub': 3500, 'premium+pub': 5500 };
 const WRONG_REASONS = ['not_hair', 'chain', 'has_site', 'wrong_phone', 'closed', 'duplicate', 'other'];
+// Vad salongen sa när den svarade (ett val per salong, sätts i ring-läget).
+const OUTCOMES = ['not_interested', 'email_info', 'interested', 'callback', 'ordered', 'has_site', 'no_contact'];
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|monitor|uptime|scan|fetch|http-client|go-http|java\//i;
 
 const SCHEMA = [
@@ -39,7 +41,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
 ];
 // Kolumner som tillkommit efter första versionen.
-const MIGRATIONS = [['has_phone', 'INTEGER']];
+const MIGRATIONS = [['has_phone', 'INTEGER'], ['outcome', 'TEXT'], ['emailed', 'TEXT']];
 async function migrate(env) {
   const cols = (await env.DB.prepare('PRAGMA table_info(leads)').all()).results.map(c => c.name);
   for (const [c, type] of MIGRATIONS) {
@@ -206,7 +208,7 @@ async function getBlocklist(env) {
 
 const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
-  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, created_at, updated_at`;
+  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, created_at, updated_at`;
 
 async function rescore(env, id) {
   const l = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
@@ -289,7 +291,7 @@ async function verifyLeads(env, ids, limit) {
 
 const EDITABLE = {
   reviewed: 'bool', answered: 'bool', interested: 'bool', email_ok: 'bool', ordered: 'bool', do_not_call: 'bool', chain: 'bool',
-  has_bokadirekt: 'tri', package: 'pkg', wrong_reason: 'wrong', notes: 'text', follow_up: 'date', email: 'email',
+  has_bokadirekt: 'tri', package: 'pkg', wrong_reason: 'wrong', notes: 'text', follow_up: 'date', email: 'email', outcome: 'outcome', emailed: 'date',
   bokadirekt_url: 'url', website: 'url', phone: 'phone', name: 'name', city: 'short', street: 'short',
 };
 
@@ -304,6 +306,7 @@ async function updateLead(env, id, body) {
     else if (type === 'tri') v = v === null || v === '' ? null : (v ? 1 : 0);
     else if (type === 'pkg') v = v && PRICES[v] ? v : null;
     else if (type === 'wrong') v = WRONG_REASONS.includes(v) ? v : null;
+    else if (type === 'outcome') v = OUTCOMES.includes(v) ? v : null;
     else if (type === 'date') v = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
     else if (type === 'email') v = /^[^\s@]{1,64}@[^\s@]{1,120}\.[a-z]{2,}$/i.test(v || '') ? String(v).trim() : null;
     else if (type === 'url') v = L.fixUrl(v);
@@ -384,7 +387,7 @@ async function exportCsv(env) {
   const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY area, name`).all()).results;
   const cols = ['id', 'name', 'phone_display', 'email', 'street', 'postcode', 'city', 'area', 'kind', 'web_status', 'web_url', 'has_bokadirekt',
     'bokadirekt_url', 'chain', 'chain_reason', 'unsure', 'score', 'why', 'reviewed', 'attempts', 'last_call', 'answered', 'interested',
-    'email_ok', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'follow_up', 'notes', 'source', 'google_maps', 'created_at'];
+    'email_ok', 'outcome', 'emailed', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'follow_up', 'notes', 'source', 'google_maps', 'created_at'];
   // Google-poster: bara egna uppgifter och en länk till platsen (Googles villkor tillåter att plats-ID sparas, inte namn/nummer).
   for (const r of rows) if (r.source === 'google') r.google_maps = 'https://www.google.com/maps/place/?q=place_id:' + r.source_id;
   const lines = [cols.join(';'), ...rows.map(r => cols.map(c => csvCell(r[c])).join(';'))];

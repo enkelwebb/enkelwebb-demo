@@ -119,3 +119,9 @@ Oliver wanted Google data and **only for free**. He accepted a card on the Googl
 - Area search: the browser gets the kommun/län bounding box from Nominatim (OSM), then Text Search with `includedType` `hair_salon` (optionally `barber_shop`) and `locationRestriction` rectangles. A full first page in a large tile splits it in four at the median of the found salons. Leaf tiles and unfinished tiles are saved in `google_areas` so a search can resume and an area can be reloaded cheaply.
 - Import replaces an *untouched* OSM/manual row for the same salon (same phone, or same name in the same town); a row Oliver has already worked on is kept and the Google one is skipped. Google `primaryType` other than hair/barber sets `unsure`.
 - Local test with a fake Google: `--var GOOGLE_MAPS_KEY:test-key --var GOOGLE_API_BASE:http://127.0.0.1:<port>` (the base URL override exists only for tests).
+
+## Call results and the e-mail queue — 2026-12-09
+
+- After "Svarade", Oliver picks **one result** (`outcome` column): `not_interested`, `email_info` (not interested now, OK to e-mail), `interested`, `callback`, `ordered`, `has_site`, `no_contact`. `outcomePatch()` in `src/admin.html` maps it onto the older fields (`interested`, `email_ok`, `ordered`, `do_not_call`, `follow_up`, `wrong_reason='has_site'`) so stats and the queue keep working.
+- Oliver's rule: **a salon that answered is never called again** unless the result is `callback` (they asked for a new call; sets `follow_up`). "Ring igen" is only shown for that choice.
+- E-mail outcomes require an address. Those salons appear under **Att mejla** on Översikt (and the Lista filter "Att mejla") with a ready-made Swedish e-mail (`mailFor()`: demo links, prices, one-time payment, domain/hosting not included, +500 kr upload help, prefilled order form link). "Skickat" sets `emailed` (date). The e-mail text must stay consistent with the site's prices and terms; no VAT statements.
