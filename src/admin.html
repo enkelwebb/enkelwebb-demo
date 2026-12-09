@@ -465,6 +465,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
       <div class="row">
         <a class="btn" href="/api/admin/export.csv" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Exportera (Excel)</a>
         <button class="btn" data-goto="hamta">+ Lägg till</button>
+        <button class="btn danger" id="list-reset" type="button">Rensa samtalsinfo</button>
       </div>
     </div>
     <div class="toolbar">
@@ -682,6 +683,16 @@ function outcomePatch(o, v = {}) {
   else if (o === 'has_site') p.wrong_reason = 'has_site';
   else if (o === 'no_contact') p.do_not_call = true;
   return p;
+}
+// Har salongen något från samtalen som kan rensas?
+const hasCallInfo = l => !!(l.reviewed || l.attempts || l.answered || l.interested || l.email_ok || l.emailed || l.ordered || l.do_not_call || l.outcome || l.follow_up || l.notes || l.email);
+async function resetCallInfo(ids, msg) {
+  try {
+    await api('reset', { ids });
+    await loadLeads();
+    toast(msg);
+    render();
+  } catch (e) { toast(e.message, true); }
 }
 const toEmail = l => !!l.email_ok && !l.emailed && !l.do_not_call && !l.ordered;
 const noOutcome = l => !!l.answered && !l.outcome && !l.interested && !l.email_ok && !l.ordered && !l.do_not_call && !l.follow_up && !l.wrong_reason;
@@ -1398,6 +1409,18 @@ function renderList() {
 let listTimer;
 for (const id of ['f-q', 'f-status', 'f-area', 'f-sort']) $('#' + id).addEventListener(id === 'f-q' ? 'input' : 'change', () => { clearTimeout(listTimer); listTimer = setTimeout(() => { S.listLimit = 150; renderList(); }, 120); });
 $('#list-more').addEventListener('click', () => { S.listLimit += 300; renderList(); });
+$('#list-reset').addEventListener('click', async () => {
+  const rows = filteredList().filter(hasCallInfo);
+  if (!rows.length) { toast('Inga salonger i urvalet har samtalsinfo att rensa.'); return; }
+  const all = rows.length === S.leads.filter(hasCallInfo).length;
+  const what = all ? `alla ${fmt(rows.length)} salonger som har samtalsinfo` : `${fmt(rows.length)} salonger i urvalet (${$('#f-status').selectedOptions[0].textContent.trim()}${$('#f-area').value ? ', ' + $('#f-area').value : ''}${$('#f-q').value.trim() ? ', sökning "' + $('#f-q').value.trim() + '"' : ''})`;
+  const text = `Rensa samtal, resultat, anteckningar och e-post för ${what}?\n\nÄven "Kontrollerad" och "Vill inte bli kontaktad" tas bort. Salongerna ligger kvar i listan och kommer tillbaka i kön. Det går inte att ångra.`;
+  if (rows.length > 5) {
+    const v = prompt(text + '\n\nSkriv RENSA för att fortsätta.');
+    if ((v || '').trim().toUpperCase() !== 'RENSA') { if (v !== null) toast('Inget rensades. Skriv RENSA för att bekräfta.', true); return; }
+  } else if (!confirm(text)) return;
+  await resetCallInfo(rows.map(l => l.id), `Rensat för ${fmt(rows.length)} ${rows.length === 1 ? 'salong' : 'salonger'}`);
+});
 let wasMobile = matchMedia('(max-width:720px)').matches;
 addEventListener('resize', () => { const m = matchMedia('(max-width:720px)').matches; if (m !== wasMobile) { wasMobile = m; if (S.view === 'lista') renderList(); } });
 
@@ -1496,6 +1519,10 @@ function drawDrawer(id) {
             toast('Hemsidan kontrollerad'); drawDrawer(l.id); render();
           } catch (err) { toast(err.message, true); e.target.disabled = false; e.target.textContent = 'Kontrollera hemsidan igen'; }
         } }, 'Kontrollera hemsidan igen'),
+        hasCallInfo(l) ? h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+          if (!confirm(`Rensa samtal, resultat, anteckningar och e-post för ${nm(l)}?\n\nSalongen ligger kvar i listan och kommer tillbaka i kön. Det går inte att ångra.`)) return;
+          close(); await resetCallInfo([l.id], 'Samtalsinfon är rensad');
+        } }, 'Rensa samtalsinfo') : null,
         h('button', { class: 'btn danger', type: 'button', onclick: async () => {
           if (!confirm(`Radera ${nm(l)} helt? Det går inte att ångra.`)) return;
           try { await api(`leads/${l.id}/delete`, {}); S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast('Raderad'); render(); updateRingCount(); } catch (err) { toast(err.message, true); }
