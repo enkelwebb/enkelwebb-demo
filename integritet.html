@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Integritet — Enkel Webb</title>
+  <meta name="description" content="Hur Enkel Webb hanterar personuppgifter: besöksstatistik utan kakor, beställningar och när vi kontaktar företag."/>
+  <meta name="theme-color" content="#EDEAE3"/>
+  <link rel="canonical" href="https://enkelwebben.se/integritet"/>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%233D5A45'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='28' font-weight='700' fill='%23F8F6F1' text-anchor='middle'%3EEW%3C/text%3E%3C/svg%3E"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;600&family=Epilogue:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #EDEAE3;
+      --ink: #141210;
+      --ink-2: #5E574E;
+      --rule: rgba(20,18,16,0.10);
+      --green: #3D5A45;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Epilogue', sans-serif;
+      font-weight: 400;
+      font-size: 1rem;
+      line-height: 1.65;
+    }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 56px;
+    }
+    .nav-logo {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.0625rem;
+      font-weight: 600;
+      line-height: 1;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .nav-back { font-size: 0.9375rem; color: var(--ink-2); text-decoration: none; }
+    .nav-back:hover { color: var(--ink); }
+
+    main { max-width: 720px; margin: 0 auto; padding: 64px 24px 96px; }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2.25rem, 5vw, 3rem);
+      font-weight: 500;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+    }
+    .lead { font-size: 1.125rem; color: var(--ink-2); margin-bottom: 8px; }
+    .updated { font-size: 0.875rem; color: var(--ink-2); margin-bottom: 48px; }
+
+    section { padding-top: 40px; margin-top: 40px; border-top: 1px solid var(--rule); }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 500;
+      line-height: 1.2;
+      margin-bottom: 16px;
+    }
+    h3 { font-size: 1rem; font-weight: 500; margin: 24px 0 8px; }
+    p + p { margin-top: 12px; }
+    ul { margin: 12px 0 0 20px; }
+    li + li { margin-top: 8px; }
+    a { color: var(--green); text-underline-offset: 3px; }
+    a:hover { color: var(--ink); }
+
+    .contact-box {
+      margin-top: 16px;
+      padding: 20px 24px;
+      background: #F8F6F1;
+      border: 1px solid var(--rule);
+    }
+
+    footer {
+      display: flex;
+      justify-content: space-between;
+      padding: 32px 56px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.875rem;
+      color: var(--ink-2);
+    }
+    :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+
+    @media (max-width: 860px) {
+      nav { padding: 20px 24px; }
+      main { padding: 40px 24px 72px; }
+      footer { flex-direction: column; gap: 8px; padding: 28px 24px; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a href="/" class="nav-logo">Enkel Webb</a>
+    <a href="/" class="nav-back">Till startsidan</a>
+  </nav>
+
+  <main>
+    <h1>Så hanterar vi personuppgifter</h1>
+    <p class="lead">Enkel Webb bygger färdiga hemsidor åt småföretag. Här står vilka uppgifter vi sparar, varför och hur länge.</p>
+    <p class="updated">Senast uppdaterad 14 december 2026</p>
+
+    <section id="ansvarig">
+      <h2>Vem som ansvarar</h2>
+      <p>Enkel Webb (enskild firma) är personuppgiftsansvarig. Har du frågor, eller vill du använda dina rättigheter, skriv till oss.</p>
+      <p class="contact-box">E-post: <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a></p>
+    </section>
+
+    <section id="statistik">
+      <h2>Besöksstatistik</h2>
+      <p>Vi räknar besök på webbplatsen för att se vilka sidor som används. Räknaren använder inga kakor (cookies) och sparar ingenting på din enhet.</p>
+      <p>För varje sidvisning sparar vi: vilken sida, datum och tid, vilken webbplats du kom från (bara webbplatsens namn, inte hela länken), land, typ av enhet (dator, mobil eller surfplatta) och om du skickade en beställning eller klickade på ett telefonnummer eller en mejladress.</p>
+      <p>Din IP-adress sparas inte. För att kunna räkna unika besökare gör vi om IP-adressen och uppgifter om din webbläsare till en slumpkod, tillsammans med ett hemligt värde som byts varje dygn. Det hemliga värdet raderas efter högst två dygn. Därefter går koden inte att koppla till dig.</p>
+      <p>Statistiken visas bara för oss och raderas efter 400 dagar. Vi gör detta med stöd av berättigat intresse (art. 6.1 f GDPR): att förstå hur webbplatsen används.</p>
+    </section>
+
+    <section id="bestallningar">
+      <h2>Beställningar och kontakt</h2>
+      <p>När du fyller i beställningsformuläret, ringer eller mejlar oss får vi de uppgifter du själv lämnar, till exempel namn, företagsnamn, telefon, e-post och uppgifter till hemsidan. Vi använder dem för att ta fram offert, genomföra beställningen och kontakta dig om hemsidan.</p>
+      <p>Uppgifterna sparas så länge de behövs för uppdraget, för bokföringen och för eventuell uppföljning. Vi delar dem inte med andra utöver de tjänster som behövs för att utföra uppdraget (se nedan).</p>
+    </section>
+
+    <section id="kontakt-foretag">
+      <h2>När vi kontaktar företag</h2>
+      <p>Vi skickar ibland ett mejl till företag som saknar hemsida, med ett förslag på hur en sådan kan se ut.</p>
+
+      <h3>Var vi hittar uppgifterna</h3>
+      <p>Företagsuppgifter (namn, organisationsnummer, bransch, kommun och företagets kontaktuppgifter) kommer från SCB:s företagsregister. Vi kontrollerar om företaget har en hemsida via Google. Vi kontaktar bara aktiebolag, handelsbolag och kommanditbolag, aldrig enskilda firmor, och aldrig företag som har spärrat sig mot reklam eller e-post i SCB:s register.</p>
+
+      <h3>Varför vi får göra det</h3>
+      <p>Vi har ett berättigat intresse (art. 6.1 f GDPR) av att erbjuda våra tjänster till företag. Om mejladressen går till en person (till exempel fornamn@foretag.se) är den en personuppgift, och då gäller samma sak.</p>
+
+      <h3>Vad vi sparar och hur länge</h3>
+      <p>Företagets namn, organisationsnummer, mejladress och vad som hänt (skickat, svar, nej tack). Svarar ni inte raderar vi uppgifterna efter 6 månader. Förslaget på hemsida (demosidan) visas inte i sökmotorer och raderas efter 30 dagar.</p>
+
+      <h3>Säga nej</h3>
+      <p>Svara ”nej tack” på mejlet eller skriv till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>, så kontaktar vi er inte igen. Vi sparar då bara mejladressen och organisationsnumret på en spärrlista, så att ni inte råkar få fler mejl från oss. Ni har alltid rätt att invända mot direktmarknadsföring (art. 21 GDPR).</p>
+    </section>
+
+    <section id="tjanster">
+      <h2>Vilka som hjälper oss</h2>
+      <ul>
+        <li>Cloudflare: driver webbplatsen och sparar besöksstatistiken.</li>
+        <li>Formspree: tar emot beställningsformulären och skickar dem vidare till oss.</li>
+        <li>Microsoft: vår e-post (Outlook).</li>
+        <li>Google: kontroll av om ett företag har en hemsida, och kartan i demomallen Premiummall. Kartan hämtas från Google när du öppnar den demon.</li>
+        <li>SCB: företagsregistret som vi hämtar företagsuppgifter från.</li>
+      </ul>
+      <p>Flera av dem är amerikanska företag. Överföringen sker med stöd av EU:s beslut om EU–US Data Privacy Framework eller EU:s standardavtalsklausuler.</p>
+      <p>Typsnitt och bilder på webbplatsen ligger hos oss själva, så din webbläsare kontaktar inte Google eller någon bildtjänst för dem.</p>
+    </section>
+
+    <section id="rattigheter">
+      <h2>Dina rättigheter</h2>
+      <p>Du kan begära att få veta vad vi sparar om dig, få det rättat eller raderat, och invända mot behandling som bygger på berättigat intresse. Skriv till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>. Du kan också klaga hos Integritetsskyddsmyndigheten (<a href="https://www.imy.se" rel="noopener">imy.se</a>).</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>© <span class="js-year">2026</span> Enkel Webb</span>
+    <a href="/" style="color:inherit">enkelwebben.se</a>
+  </footer>
+
+<script>
+document.querySelectorAll('.js-year').forEach(function(el){el.textContent=new Date().getFullYear();});
+</script>
+<!-- STATISTIK: räknar besök utan kakor. Skickar bara från enkelwebben.se. -->
+<script>
+(function(){
+  if(!/(^|\.)enkelwebben\.se$/.test(location.hostname)||navigator.webdriver||!navigator.sendBeacon)return;
+  function send(e){try{navigator.sendBeacon('/api/hit',JSON.stringify({p:location.pathname,r:document.referrer,e:e||'pv'}));}catch(_){}}
+  window.ewTrack=send;send('pv');
+  document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="tel:"],a[href^="mailto:"]');if(a)send(a.getAttribute('href').indexOf('tel:')===0?'tel':'mail');});
+})();
+</script>
+</body>
+</html>
