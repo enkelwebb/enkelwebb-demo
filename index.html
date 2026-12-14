@@ -29,6 +29,8 @@
       --green-light: #4E7259;
       --section-alt: #F8F6F1;
       --section-dark: #1C1A17;
+      --ink-2: #5E574E;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,143 +52,204 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 22px 56px;
-      background: rgba(237,234,227,0.88);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      padding: 20px 56px;
+      background: rgba(237,234,227,0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
 
     .nav-logo {
       font-family: 'Syne', sans-serif;
-      font-size: 0.95rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      font-size: 1.0625rem;
+      font-weight: 600;
+      line-height: 1;
       color: var(--ink);
       text-decoration: none;
     }
 
     .nav-contact {
-      font-size: 0.75rem;
+      font-size: 0.9375rem;
       font-weight: 400;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--mid);
+      color: var(--ink-2);
       text-decoration: none;
-      transition: color 0.2s;
+      transition: color 160ms var(--ease);
     }
     .nav-contact:hover { color: var(--ink); }
 
     /* ── HERO ── */
     .hero {
+      --ink-2: #5E574E;
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      padding: 0 56px 72px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 64px;
+      padding: 128px 56px 80px;
       position: relative;
-      overflow: hidden;
     }
 
-    .hero-number {
-      position: absolute;
-      top: 50%;
-      right: -60px;
-      transform: translateY(-50%) rotate(90deg);
-      font-family: 'Syne', sans-serif;
-      font-size: 18vw;
-      font-weight: 800;
-      color: transparent;
-      -webkit-text-stroke: 1px var(--rule);
-      white-space: nowrap;
-      pointer-events: none;
-      user-select: none;
-      letter-spacing: -0.05em;
-    }
-
-    .hero-top-label {
-      position: absolute;
-      top: 140px;
-      right: 56px;
-      font-size: 0.68rem;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--light);
-      writing-mode: vertical-rl;
+    .hero-content {
       opacity: 0;
-      animation: fadeIn 1s ease forwards 1.2s;
-    }
-
-    .hero-content { position: relative; z-index: 2; }
-
-    .hero-tag {
-      font-size: 0.68rem;
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: var(--mid);
-      margin-bottom: 32px;
-      opacity: 0;
-      animation: fadeUp 0.7s ease forwards 0.2s;
+      transform: translateY(8px);
+      animation: heroIn 400ms var(--ease) forwards 80ms;
     }
 
     .hero-title {
       font-family: 'Syne', sans-serif;
-      font-size: clamp(3.8rem, 9vw, 9rem);
-      font-weight: 800;
-      line-height: 0.92;
+      font-size: clamp(2.5rem, 5vw, 4.5rem);
+      font-weight: 500;
+      line-height: 1.04;
       letter-spacing: -0.03em;
       color: var(--ink);
-      margin-bottom: 48px;
-      opacity: 0;
-      animation: fadeUp 1s ease forwards 0.4s;
-    }
-
-    .hero-title .outline {
-      -webkit-text-stroke: 2px var(--ink);
-      color: transparent;
-    }
-
-    .hero-title .italic {
-      font-style: italic;
-      font-weight: 400;
-      font-family: 'Epilogue', sans-serif;
-      font-size: 0.65em;
-      color: var(--mid);
-      display: block;
-      letter-spacing: 0.02em;
-    }
-
-    .hero-bottom {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      opacity: 0;
-      animation: fadeUp 0.7s ease forwards 0.8s;
+      max-width: 11em;
+      margin-bottom: 24px;
     }
 
     .hero-desc {
-      font-size: 0.95rem;
-      line-height: 1.8;
-      color: var(--mid);
-      max-width: 340px;
+      font-size: 1.125rem;
+      font-weight: 400;
+      line-height: 1.6;
+      color: var(--ink-2);
+      max-width: 34rem;
+      margin-bottom: 40px;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 24px;
     }
 
     .hero-cta {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 16px;
+      gap: 12px;
+      height: 48px;
+      padding: 0 24px;
       font-family: 'Syne', sans-serif;
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
+      font-size: 0.9375rem;
+      font-weight: 500;
       color: var(--white);
-      background: var(--ink);
-      padding: 18px 40px;
+      background: var(--green);
       text-decoration: none;
-      transition: background 0.25s, gap 0.25s;
+      transition: background-color 160ms var(--ease);
     }
-    .hero-cta:hover { background: var(--green); gap: 24px; }
+    .hero-cta:hover { background: var(--ink); }
+    .hero-cta:active { transform: scale(0.98); }
+
+    .hero-link {
+      font-size: 0.9375rem;
+      font-weight: 400;
+      color: var(--ink);
+      text-decoration: underline;
+      text-decoration-color: var(--light);
+      text-underline-offset: 4px;
+      transition: text-decoration-color 160ms var(--ease);
+    }
+    .hero-link:hover { text-decoration-color: var(--ink); }
+
+    /* Hero visual: the Grundmall as it looks on a phone */
+    .hero-visual {
+      position: relative;
+      height: min(680px, calc(100vh - 208px));
+      min-height: 520px;
+      background: #E3DED5;
+      border-radius: 20px;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(8px);
+      animation: heroIn 400ms var(--ease) forwards 140ms;
+    }
+
+    .phone {
+      position: absolute;
+      left: 50%;
+      top: 48px;
+      width: 300px;
+      margin-left: -150px;
+      padding: 10px;
+      background: #1A1917;
+      border-radius: 44px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 24px 48px rgba(28,26,23,0.16);
+    }
+
+    .phone-screen {
+      height: 620px;
+      border-radius: 34px;
+      overflow: hidden;
+      background: #111111;
+      color: #E0D8CC;
+      font-family: 'Epilogue', sans-serif;
+    }
+
+    .ps-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 40px 20px 16px;
+    }
+    .ps-logo { font-family: Georgia, 'Times New Roman', serif; font-size: 0.875rem; font-weight: 700; color: #E0D8CC; }
+    .ps-menu { width: 16px; height: 10px; border-top: 1.5px solid #E0D8CC; border-bottom: 1.5px solid #E0D8CC; }
+
+    .ps-hero {
+      padding: 32px 20px 28px;
+      background:
+        linear-gradient(rgba(10,10,10,0.55), rgba(10,10,10,0.85)),
+        url('https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=60') center/cover;
+    }
+    .ps-tag { font-size: 0.6875rem; color: #C9A84C; margin-bottom: 12px; }
+    .ps-title {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 1.875rem;
+      font-weight: 700;
+      line-height: 1.05;
+      color: #FFFFFF;
+      margin-bottom: 12px;
+    }
+    .ps-title span { color: #C9A84C; }
+    .ps-sub { font-size: 0.75rem; line-height: 1.5; color: #BDB4A6; margin-bottom: 20px; }
+    .ps-book {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 16px;
+      background: #C9A84C;
+      color: #0A0A0A;
+      font-size: 0.75rem;
+      font-weight: 400;
+    }
+
+    .ps-prices { padding: 24px 20px; }
+    .ps-prices-title { font-family: Georgia, 'Times New Roman', serif; font-size: 1rem; font-weight: 700; color: #E0D8CC; margin-bottom: 12px; }
+
+    /* Signature: a line from a salon's price list */
+    .price-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 8px 0;
+      font-size: 0.8125rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .price-line::after {
+      content: "";
+      order: 1;
+      flex: 1;
+      border-bottom: 1.5px dotted rgba(224,216,204,0.35);
+    }
+    .price-line b { order: 2; font-weight: 400; color: #C9A84C; white-space: nowrap; }
+
+    .hero-caption {
+      position: absolute;
+      left: 24px;
+      top: 20px;
+      font-size: 0.8125rem;
+      line-height: 20px;
+      color: var(--ink-2);
+    }
+
+    @keyframes heroIn { to { opacity: 1; transform: none; } }
 
     .hero-line {
       position: absolute;
@@ -195,7 +258,8 @@
       background: var(--rule);
     }
 
-    /* ── HOW IT WORKS ── */
+    
+/* ── HOW IT WORKS ── */
     .how {
       padding: 120px 56px;
       display: grid;
@@ -753,10 +817,10 @@
     /* ── RESPONSIVE ── */
     @media (max-width: 860px) {
       nav { padding: 20px 24px; }
-      .hero { padding: 0 24px 56px; }
-      .hero-number { display: none; }
-      .hero-top-label { display: none; }
-      .hero-bottom { flex-direction: column; align-items: flex-start; gap: 28px; }
+      .hero { grid-template-columns: 1fr; gap: 40px; padding: 112px 24px 56px; }
+      .hero-visual { height: 540px; min-height: 0; }
+      .phone { top: 56px; }
+      .hero-line { left: 24px; right: 24px; }
       .how { grid-template-columns: 1fr; padding: 72px 24px; gap: 40px; }
       .work { padding: 72px 24px; }
       .work-header { flex-direction: column; align-items: flex-start; gap: 16px; }
@@ -765,7 +829,9 @@
       .pricing { grid-template-columns: 1fr; padding: 72px 24px; }
       .contact { grid-template-columns: 1fr; padding: 72px 24px; gap: 48px; }
       footer { flex-direction: column; gap: 12px; text-align: center; padding: 28px 24px; }
-      .hero-title { font-size: clamp(2.2rem, 11.5vw, 3.8rem); }
+      .hero-title { font-size: clamp(2.25rem, 10vw, 2.75rem); }
+      .hero-desc { font-size: 1.0625rem; margin-bottom: 32px; }
+      .hero-actions { gap: 20px; }
       .price-card { padding: 48px 28px; }
       .price-amount { font-size: 2.8rem; }
       .price-addon { padding: 24px 0 0; }
@@ -773,15 +839,15 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      .reveal, .hero-tag, .hero-title, .hero-bottom, .hero-top-label { opacity: 1; transform: none; animation: none; transition: none; }
+      .reveal, .hero-content, .hero-visual { opacity: 1; transform: none; animation: none; transition: none; }
     }
   
     /* ── MOBIL ── */
     html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 76px; }
-    .hero { min-height: 100vh; min-height: 100svh; padding-top: 110px; }
+    .hero { min-height: 100vh; min-height: 100svh; }
     .nav-logo, .nav-contact { padding: 14px 0; margin: -14px 0; }
     @media (max-width: 860px) {
-      .hero-tag, .section-label, .template-tag, .price-label, .contact-row-label, .step-num { font-size: 0.75rem; }
+      .section-label, .template-tag, .price-label, .contact-row-label, .step-num { font-size: 0.75rem; }
       .footer-copy { font-size: 0.75rem; }
       .contact-form-btn { width: 100%; justify-content: center; text-align: center; letter-spacing: 0.08em; padding: 18px 20px; }
       .price-cta { width: 100%; justify-content: center; padding: 16px 20px; }
@@ -809,28 +875,44 @@
 
   <!-- HERO -->
   <section class="hero" id="top">
-    <div class="hero-number">EW</div>
-    <div class="hero-top-label">Hemsidor · Småföretag · Sverige</div>
     <div class="hero-content">
-      <p class="hero-tag">Enkel Webb &nbsp;·&nbsp; Hemsidor för småföretag</p>
-      <h1 class="hero-title">
-        Din<br>
-        <span class="outline">hemsida.</span><br>
-        Klar.<br>
-        <span class="italic">Utan krångel.</span>
-      </h1>
-      <div class="hero-bottom">
-        <p class="hero-desc">Vi bygger snygga, professionella hemsidor för frisörer och andra småföretag. Enkelt, snabbt och utan onödigt trassel.</p>
+      <h1 class="hero-title">Färdig hemsida för din salong</h1>
+      <p class="hero-desc">Från 3 000 kr, betalt en gång. Vi lägger in dina priser, bilder och öppettider, och kunderna bokar direkt via Bokadirekt.</p>
+      <div class="hero-actions">
         <a href="#mallar" class="hero-cta">
-          Se våra mallar
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          Se mallarna
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </a>
+        <a href="#priser" class="hero-link">Se priserna</a>
       </div>
     </div>
+    <figure class="hero-visual" aria-label="Grundmallen Salongen Strand i mobilen">
+      <div class="phone" aria-hidden="true">
+        <div class="phone-screen">
+          <div class="ps-nav"><span class="ps-logo">Salongen Strand</span><span class="ps-menu"></span></div>
+          <div class="ps-hero">
+            <p class="ps-tag">Karlstad</p>
+            <p class="ps-title">Känn dig <span>bäst.</span> Alltid.</p>
+            <p class="ps-sub">Professionell hårvård för dig. Boka din tid idag.</p>
+            <span class="ps-book">Boka din tid
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </span>
+          </div>
+          <div class="ps-prices">
+            <p class="ps-prices-title">Priser</p>
+            <p class="price-line">Klippning <b>350 kr</b></p>
+            <p class="price-line">Färgning <b>799 kr</b></p>
+            <p class="price-line">Klippning &amp; färg <b>1 099 kr</b></p>
+          </div>
+        </div>
+      </div>
+      <figcaption class="hero-caption">Grundmallen i mobilen</figcaption>
+    </figure>
     <div class="hero-line"></div>
   </section>
 
-  <!-- HOW IT WORKS -->
+  
+<!-- HOW IT WORKS -->
   <section class="how">
     <div class="how-left reveal">
       <p class="section-label">Hur det fungerar</p>
@@ -981,7 +1063,7 @@
   </section>
 
   <!-- PRICING -->
-  <section class="pricing">
+  <section class="pricing" id="priser">
     <div class="price-card reveal">
       <p class="price-label">Grundpaket</p>
       <p class="price-name">Grundmall</p>
