@@ -9,3 +9,7 @@
 !/404.html
 !/robots.txt
 !/sitemap.xml
+
+# Root-only /* does not match descendants once these directories are included.
+!/fonts/
+!/img/

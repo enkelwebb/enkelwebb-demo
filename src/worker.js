@@ -84,8 +84,8 @@ function clientIp(req) { return req.headers.get('cf-connecting-ip') || req.heade
 
 function htmlPage(body, nonce, status = 200, extraHeaders = {}) {
   const csp = [
-    "default-src 'self'", `script-src 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src https://fonts.gstatic.com", "img-src 'self' data:",
+    "default-src 'self'", `script-src 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'", "img-src 'self' data:",
     "connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org",
     "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');

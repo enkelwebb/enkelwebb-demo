@@ -31,7 +31,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 - **Form backend:** Formspree, delivering to `enkelwebb@outlook.com`
 - **Deploy:** Cloudflare builds from Git. Build command: none. Deploy command: `npx wrangler deploy`.
 - **Worker code (since 2026-12-06):** `src/worker.js` runs only for `/admin*` and `/api/*` (`run_worker_first` in `wrangler.jsonc`); every other path is served as a static file. It needs the D1 database `enkelwebb-admin` (binding `DB`, auto-provisioned by `wrangler deploy`) and the secret `ADMIN_PASSWORD` (at least 12 characters, set in the Cloudflare dashboard, never in the repo). The nightly cron (`17 3 * * *`) deletes old visitor salts, hits older than 400 days and old login failures.
-- No build step, no framework, no dependencies. Plain HTML/CSS/JS, one self-contained file per page. Fonts from Google Fonts, stock photos from Unsplash.
+- No build step, no framework, no dependencies. Plain HTML/CSS/JS, inline page styles and scripts. Fonts and photos are self-hosted in `fonts/` and `img/`; shared font rules live in `fonts/fonts.css`. Font licences are kept beside each family, and photo sources are listed in `img/CREDITS.md`.
 
 ## Files
 
@@ -90,9 +90,10 @@ Status checked against the repo on 2026-12-02.
 ## Conventions
 
 - Swedish for all visible text. Short, plain sentences. No exaggerated sales language.
-- Keep each page a single self-contained HTML file (inline CSS + JS). No build tooling unless Oliver asks.
+- Keep page-specific CSS + JS inline in each HTML file; shared fonts and photos live in `fonts/` and `img/`. No build tooling unless Oliver asks.
 - Design language for the company site: warm beige background, near-black ink, dark green accent (`#3D5A45`), fonts Syne + Epilogue. Templates keep their own palettes.
 - When customising a template for a customer: replace shop name, texts, services/prices, address, hours, phone, email, Instagram, images, Bokadirekt link, Maps embed; **delete the `.demo-banner` element** (the nav moves to the top by itself); set `<title>` without "DEMO"; update `<meta name="description">`; remove unused sections for Grundpaket. The footer year is set by JS (`.js-year`). **Delete the `<!-- STATISTIK … -->` script tag** at the end of the template (it only sends from enkelwebben.se, so a forgotten one does nothing, but customers should not ship it).
+- Customer assets: use relative `fonts/fonts.css` and `img/` paths in templates and `leveransguide.html`. Every customer .zip must include `fonts/` and `img/` alongside the HTML, with only the files used by that template and the delivery guide. Keep the matching `@font-face` rules in the packaged `fonts/fonts.css`, include each used family's `OFL.txt`, and retain the relevant photo credits. Mall 1 uses Playfair Display, Barlow and Barlow Condensed; Mall 2 uses Tenor Sans and Jost; the delivery guide uses Syne and Epilogue. Put replacement customer photos in `img/` and update their local paths.
 - Do not weaken or reword the legal text (what is included / not included, change rounds, payment terms, GDPR note) without asking Oliver, and bump `villkorsversion` if it changes. This text is not legal advice and has not been reviewed by a lawyer or accountant. Invoices must meet Skatteverket requirements (this is handled outside the repo).
 - Ask before pushing anything that changes pricing, terms, or the form's `action`.
 

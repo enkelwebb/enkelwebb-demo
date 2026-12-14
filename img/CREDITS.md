@@ -1,0 +1,24 @@
+# Photo credits
+
+Photos sourced from Unsplash. Original request URLs (including width and quality) are listed below.
+Saved as WebP at the requested dimensions. The two largest hero images were additionally compressed locally to stay below 200 KB.
+
+| Local file | Original URL |
+|---|---|
+| `makeup-portrait-600.webp` | https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?w=600&q=80 |
+| `lavender-hair-600.webp` | https://images.unsplash.com/photo-1492106087820-71f1a00d2b11?w=600&q=80 |
+| `man-portrait-600.webp` | https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&q=80 |
+| `curly-hair-portrait-600.webp` | https://images.unsplash.com/photo-1519345182560-3f2917c472ef?w=600&q=80 |
+| `long-hair-300.webp` | https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=300&q=60 |
+| `long-hair-900.webp` | https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=900&q=80 |
+| `salon-interior-1200.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1200&q=80 |
+| `salon-interior-1600.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1600&q=80 |
+| `salon-interior-500.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500&q=60 |
+| `salon-interior-800.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=60 |
+| `hair-styling-800.webp` | https://images.unsplash.com/photo-1562322140-8baeececf3df?w=800&q=80 |
+| `woman-portrait-600.webp` | https://images.unsplash.com/photo-1573497019236-17f8177b81e8?w=600&q=80 |
+| `hair-coloring-600.webp` | https://images.unsplash.com/photo-1580618672591-eb180b1a973f?w=600&q=80 |
+| `salon-hair-wash-1200.webp` | https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?w=1200&q=85 |
+| `salon-hair-wash-400.webp` | https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?w=400&q=60 |
+| `salon-hair-wash-500.webp` | https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?w=500&q=60 |
+| `barber-haircut-600.webp` | https://images.unsplash.com/photo-1605497788044-5a32c7078486?w=600&q=80 |
