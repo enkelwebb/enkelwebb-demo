@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="robots" content="noindex, follow"/>
+  <title>DEMO — Norrbergs El AB</title>
+  <meta name="description" content="Demomall för en lokal elfirma. Norrbergs El AB i påhittade Björkvik hjälper dig med elinstallationer, felsökning och belysning."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --navy: #142B3B;
+      --navy-light: #203E50;
+      --yellow: #FFCF32;
+      --yellow-light: #FFDD70;
+      --paper: #F2F5F6;
+      --white: #FFFFFF;
+      --ink: #142B3B;
+      --muted: #50616C;
+      --pale: #CAD7DF;
+      --line: #CCD5DB;
+      --heading: 'Space Grotesk', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 150px; }
+    body { font-family: 'Public Sans', sans-serif; color: var(--ink); background: var(--paper); line-height: 1.7; }
+    h1, h2, h3 { font-family: var(--heading); font-weight: 600; line-height: 1.15; }
+    h1 { font-size: clamp(2.8rem, 5.2vw, 4.8rem); letter-spacing: -0.05em; }
+    h2 { font-size: clamp(2rem, 3.5vw, 3rem); letter-spacing: -0.04em; }
+    h3 { font-size: 1.25rem; letter-spacing: -0.02em; }
+    a { color: inherit; text-underline-offset: 4px; }
+    a:hover { text-decoration-thickness: 2px; }
+    button { font: inherit; cursor: pointer; }
+    a, button { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 3px solid currentColor; outline-offset: 5px; }
+    img { display: block; width: 100%; height: auto; }
+    .container { width: min(1180px, calc(100% - 64px)); margin-inline: auto; }
+    .section { padding-block: 96px; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; margin-bottom: 40px; }
+    .section-head > p { max-width: 370px; color: var(--muted); }
+    .eyebrow { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 16px; }
+    .eyebrow::before { content: ''; display: inline-block; width: 22px; height: 3px; background: currentColor; vertical-align: middle; margin-right: 10px; }
+    .text { color: var(--muted); max-width: 560px; }
+    .text + .text { margin-top: 16px; }
+    .note { font-size: 0.8125rem; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 16px; min-height: 52px; padding: 12px 24px; border: 2px solid transparent; font-weight: 700; text-decoration: none; }
+    .btn-primary { background: var(--yellow); color: var(--navy); }
+    .btn-primary:hover { background: var(--yellow-light); }
+    .btn-outline { border-color: var(--pale); color: var(--white); }
+    .btn-outline:hover { background: var(--navy-light); }
+    .btn-dark { background: var(--navy); color: var(--white); }
+    .btn-dark:hover { background: var(--navy-light); }
+    .btn:focus-visible { outline-color: currentColor; box-shadow: 0 0 0 5px var(--white), 0 0 0 8px var(--navy); }
+    .skip-link { position: fixed; top: 10px; left: 16px; z-index: 1000; padding: 12px 20px; background: var(--white); transform: translateY(-180%); }
+    .skip-link:focus { transform: none; }
+
+    /* ── DEMO BANNER & NAV ── */
+    .site-header { position: sticky; top: 0; z-index: 100; }
+    .demo-banner { padding: 5px 16px; background: var(--yellow); color: var(--navy); text-align: center; font-size: 0.75rem; font-weight: 600; }
+    /* Bannern ingår i flödet. Utan den hamnar menyn automatiskt högst upp. */
+    .site-nav { background: var(--white); border-bottom: 1px solid var(--line); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 84px; }
+    .logo { display: inline-flex; align-items: center; gap: 12px; font-family: var(--heading); font-size: 1.1rem; line-height: 1.2; text-decoration: none; font-weight: 700; }
+    .logo-mark { display: grid; place-items: center; width: 42px; height: 42px; background: var(--yellow); color: var(--navy); flex-shrink: 0; font-size: 1.6rem; }
+    .logo small { display: block; font-family: 'Public Sans', sans-serif; font-size: 0.7rem; font-weight: 500; letter-spacing: 0.12em; margin-top: 5px; text-transform: uppercase; }
+    .nav-links { display: flex; list-style: none; align-items: center; gap: 24px; }
+    .nav-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+    .nav-links a:hover { text-decoration: underline; }
+    .nav-links .nav-call { padding: 10px 18px; background: var(--navy); color: var(--white); }
+    .nav-toggle { display: none; min-height: 44px; padding: 8px 12px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font-weight: 600; }
+
+    /* ── HERO ── */
+    .hero { background: var(--navy); color: var(--white); }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; padding-block: 72px; }
+    .hero .eyebrow { color: var(--yellow); }
+    .hero h1 span { color: var(--yellow); }
+    .hero .text { color: var(--pale); margin-top: 24px; max-width: 440px; }
+    .hero .note { color: var(--pale); margin-top: 20px; }
+    .hero-photo { position: relative; margin-bottom: 16px; }
+    .hero-photo img { height: 490px; object-fit: cover; object-position: center; }
+    .photo-label { position: absolute; bottom: -16px; left: -24px; background: var(--yellow); color: var(--navy); padding: 18px 24px; font-family: var(--heading); font-weight: 600; font-size: 1.1rem; line-height: 1.4; }
+    .photo-label small { display: block; font-family: 'Public Sans', sans-serif; font-size: 0.75rem; font-weight: 400; }
+    .hero-strip { border-top: 1px solid #496171; }
+    .hero-strip ul { display: flex; flex-wrap: wrap; gap: 16px 40px; padding-block: 22px; list-style: none; font-size: 0.875rem; }
+    .hero-strip li::before { content: '✓'; color: var(--yellow); margin-right: 10px; }
+
+    /* ── TJÄNSTER & ARBETSGÅNG ── */
+    .services-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .service-card { padding: 30px; background: var(--white); border: 1px solid var(--line); }
+    .service-number { display: inline-block; font-family: var(--heading); font-size: 0.8125rem; background: var(--yellow); padding: 4px 10px; margin-bottom: 24px; }
+    .service-card h3 { margin-bottom: 12px; }
+    .service-card p { color: var(--muted); font-size: 0.9375rem; }
+    .process { background: var(--white); }
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; list-style: none; }
+    .step-number { display: block; font-family: var(--heading); font-size: 2.5rem; border-bottom: 3px solid var(--yellow); padding-bottom: 12px; margin-bottom: 24px; }
+    .steps h3 { margin-bottom: 12px; }
+    .steps p { color: var(--muted); font-size: 0.9375rem; }
+
+    /* ── ROT & OM OSS ── */
+    .rot { background: var(--yellow); }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: start; }
+    .rot .text, .rot .note { color: var(--navy); }
+    .rot .note { margin-top: 18px; }
+    .about h2 { margin-bottom: 24px; }
+    .credentials { list-style: none; border-top: 1px solid var(--line); }
+    .credentials li { padding: 20px 0; border-bottom: 1px solid var(--line); }
+    .credentials h3 { font-size: 1.1rem; margin-bottom: 6px; }
+    .credentials p { color: var(--muted); font-size: 0.9375rem; }
+    .about .note { margin-top: 24px; }
+
+    /* ── GALLERI & OMDÖMEN ── */
+    .gallery { background: var(--navy); color: var(--white); }
+    .gallery .eyebrow { color: var(--yellow); }
+    .gallery .section-head > p { color: var(--pale); }
+    .gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+    .gallery-grid img { aspect-ratio: 3 / 2; object-fit: cover; background: var(--navy-light); }
+    .gallery-grid figcaption { display: flex; justify-content: space-between; gap: 20px; padding-top: 14px; font-family: var(--heading); }
+    .gallery-grid figcaption span { color: var(--pale); font-size: 0.8125rem; font-family: 'Public Sans', sans-serif; }
+    .photo-credit { margin-top: 32px; color: var(--pale); font-size: 0.75rem; }
+    .reviews { background: var(--white); }
+    .reviews-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+    .review-card { padding: 28px; border: 1px solid var(--line); border-top: 4px solid var(--yellow); }
+    .review-card blockquote { margin-bottom: 24px; font-size: 1.0625rem; }
+    .review-card figcaption { font-weight: 700; }
+    .review-card figcaption span { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+
+    /* ── SERVICEOMRÅDE & KONTAKT ── */
+    .area { border-bottom: 1px solid var(--line); }
+    .area h2 { margin-bottom: 24px; }
+    .places { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; }
+    .places li { background: var(--white); border: 1px solid var(--line); padding: 10px 18px; }
+    .area .note { margin-top: 20px; }
+    .contact { background: var(--white); }
+    .contact h2 { margin-bottom: 24px; }
+    .contact-details { margin-top: 28px; }
+    .contact-row { display: grid; grid-template-columns: 105px 1fr; gap: 16px; padding-block: 16px; border-top: 1px solid var(--line); }
+    .contact-row dt { font-weight: 600; font-size: 0.875rem; }
+    .contact-row dd { color: var(--muted); overflow-wrap: anywhere; }
+    .contact-row a { display: inline-block; padding-block: 6px; color: var(--navy); font-weight: 600; }
+    .contact-row address { font-style: normal; }
+    .map-container { align-self: stretch; }
+    .map-container iframe { display: block; width: 100%; height: 430px; border: 0; background: var(--paper); }
+    .map-container figcaption { margin-top: 12px; }
+    .contact .actions { margin-top: 24px; }
+    .site-footer { background: var(--navy); color: var(--white); padding-block: 40px; }
+    .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+    .footer-copy { color: var(--pale); font-size: 0.8125rem; }
+    .footer-copy span { white-space: nowrap; }
+    .footer-link { display: inline-block; padding-block: 10px; font-size: 0.875rem; }
+
+    /* ── MOBIL ── */
+    @media (max-width: 1000px) {
+      .nav-links { gap: 16px; }
+      .nav-links a { font-size: 0.8125rem; }
+      .hero-grid { gap: 40px; }
+      .hero-photo img { height: 440px; }
+      .split { gap: 40px; }
+      .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 800px) {
+      .container { width: calc(100% - 40px); }
+      .section { padding-block: 64px; }
+      .nav-inner { flex-wrap: wrap; gap: 0; padding-block: 12px; min-height: 76px; }
+      .nav-links { flex-basis: 100%; flex-wrap: wrap; gap: 8px 20px; padding-top: 16px; }
+      .nav-links a { font-size: 0.9375rem; }
+      .nav-ready .nav-toggle { display: inline-flex; align-items: center; }
+      .nav-ready .nav-links { display: none; }
+      .nav-ready .nav-links.is-open { display: flex; max-height: 55vh; overflow-y: auto; padding: 16px 8px 8px; }
+      .hero-grid, .split { grid-template-columns: 1fr; gap: 40px; }
+      .hero-grid { padding-block: 48px; }
+      .hero h1 { max-width: 600px; }
+      .hero-photo { margin-left: 12px; }
+      .hero-photo img { height: 360px; }
+      .photo-label { left: -12px; padding: 14px 20px; }
+      .section-head { align-items: flex-start; flex-direction: column; gap: 20px; }
+      .section-head > p { max-width: 560px; }
+      .services-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .reviews-grid { grid-template-columns: 1fr; }
+      .footer-inner { flex-direction: column; align-items: flex-start; }
+    }
+    @media (max-width: 480px) {
+      .demo-banner { font-size: 0.6875rem; }
+      .logo { font-size: 0.9375rem; gap: 8px; }
+      .logo-mark { width: 34px; height: 38px; }
+      .logo small { font-size: 0.625rem; }
+      .nav-toggle { font-size: 0.875rem; }
+      .hero-photo img { height: 300px; }
+      .hero-strip ul { flex-direction: column; gap: 8px; }
+      .services-grid, .steps, .gallery-grid { grid-template-columns: 1fr; }
+      .service-card { padding: 24px; }
+      .actions .btn { width: 100%; }
+      .gallery-grid figcaption { flex-wrap: wrap; gap: 4px 16px; }
+      .contact-row { grid-template-columns: 1fr; gap: 4px; }
+      .map-container iframe { height: 300px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <!-- Anpassning: byt företagsuppgifter, orter, tjänster, behörigheter, bilder och alt-texter.
+       För VVS eller måleri: byt även branschtext och behörighetsuppgifter. Layouten kan behållas.
+       Ta bort demo-banner och statistik, ta bort DEMO i titeln och noindex inför kundleverans. -->
+  <a class="skip-link" href="#innehall">Hoppa till innehållet</a>
+  <header class="site-header">
+    <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
+    <div class="demo-banner">Demo · Påhittat företag · Gjord av <a href="https://enkelwebben.se">Enkel Webb</a></div>
+    <nav class="site-nav" aria-label="Huvudmeny">
+      <div class="container nav-inner">
+        <a href="#top" class="logo"><span class="logo-mark" aria-hidden="true">N</span><span>Norrbergs El AB<small>Din elektriker i Björkvik</small></span></a>
+        <button class="nav-toggle" type="button" aria-label="Öppna menyn" aria-controls="nav-links" aria-expanded="false">Meny <span aria-hidden="true">＋</span></button>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="#tjanster">Tjänster</a></li>
+          <li><a href="#om-oss">Om oss</a></li>
+          <li><a href="#galleri">Referensjobb</a></li>
+          <li><a href="#kontakt">Kontakt</a></li>
+          <li><a class="nav-call" href="tel:+46000000000">Ring oss <span aria-hidden="true">&nbsp;↗</span></a></li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main id="innehall" tabindex="-1">
+    <!-- HERO -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow">Elservice i Björkvik med omnejd</p>
+          <h1 id="hero-title">Vi tar hand<br>om elen.<br><span>Du får vardagen<br>att fungera.</span></h1>
+          <p class="text">Ett uttag som saknas? Ett kök som ska renoveras? Vi hjälper dig med både små eljobb och större installationer.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="tel:+46000000000">Ring oss <span aria-hidden="true">↗</span></a>
+            <a class="btn btn-outline" href="mailto:hej@norrbergsel.example?subject=Offertf%C3%B6rfr%C3%A5gan">Begär offert <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="note">Måndag–fredag 07.00–16.00 · Fast pris efter hembesök</p>
+        </div>
+        <figure class="hero-photo">
+          <img src="https://images.unsplash.com/photo-1646640381839-02748ae8ddf0?auto=format&amp;fit=crop&amp;w=1000&amp;q=85" alt="Elektriker med arbetshandskar monterar en eldosa med skruvdragare." width="1000" height="1000" fetchpriority="high"/>
+          <figcaption class="photo-label">Från första samtal till färdigt jobb.<small>En kontakt genom hela arbetet.</small></figcaption>
+        </figure>
+      </div>
+      <div class="hero-strip">
+        <ul class="container"><li>Kostnadsfritt hembesök</li><li>Skriftlig offert</li><li>Genomgång när jobbet är klart</li></ul>
+      </div>
+    </section>
+
+    <!-- TJÄNSTER -->
+    <section class="section" id="tjanster" aria-labelledby="services-title">
+      <div class="container">
+        <div class="section-head">
+          <div><p class="eyebrow">Våra tjänster</p><h2 id="services-title">Vad behöver du hjälp med?</h2></div>
+          <p>Vi hjälper dig hemma och i mindre lokaler. Berätta vad du vill göra, så hittar vi en lösning tillsammans.</p>
+        </div>
+        <div class="services-grid">
+          <article class="service-card"><span class="service-number" aria-hidden="true">01</span><h3>Felsökning &amp; elservice</h3><p>Vi hittar orsaken när elen krånglar och går igenom vad som behöver åtgärdas.</p></article>
+          <article class="service-card"><span class="service-number" aria-hidden="true">02</span><h3>Uttag &amp; strömbrytare</h3><p>Fler uttag där du behöver dem. Vi byter slitna strömbrytare och installerar nya.</p></article>
+          <article class="service-card"><span class="service-number" aria-hidden="true">03</span><h3>Belysning</h3><p>Ljus över köksbänken, i hallen eller ute på gården. Vi hjälper dig att välja och installera.</p></article>
+          <article class="service-card"><span class="service-number" aria-hidden="true">04</span><h3>Elcentral &amp; jordfelsbrytare</h3><p>Vi ser över din elcentral och föreslår uppdateringar som passar din elanläggning.</p></article>
+          <article class="service-card"><span class="service-number" aria-hidden="true">05</span><h3>El vid renovering</h3><p>Vi planerar elen i ditt nya kök eller badrum och samordnar arbetet med övriga hantverkare.</p></article>
+          <article class="service-card"><span class="service-number" aria-hidden="true">06</span><h3>Laddbox hemma</h3><p>Vi går igenom förutsättningarna och installerar en laddbox som passar din bil och ditt hem.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SÅ GÅR DET TILL -->
+    <section class="section process" id="sa-gar-det-till" aria-labelledby="process-title">
+      <div class="container">
+        <div class="section-head"><div><p class="eyebrow">Från fråga till färdigt</p><h2 id="process-title">Så går det till</h2></div><p>Du vet vad som ska göras, vad det kostar och vem du kan kontakta.</p></div>
+        <ol class="steps">
+          <li><span class="step-number" aria-hidden="true">01</span><h3>Du tar kontakt</h3><p>Ring eller mejla och berätta vad du behöver hjälp med. Vi bokar en tid som passar dig.</p></li>
+          <li><span class="step-number" aria-hidden="true">02</span><h3>Hembesök &amp; offert</h3><p>Vi kommer på ett kostnadsfritt hembesök. Du får en skriftlig offert med fast pris och omfattning.</p></li>
+          <li><span class="step-number" aria-hidden="true">03</span><h3>Vi gör jobbet</h3><p>Vi arbetar på avtalad tid och stämmer av eventuella ändringar med dig innan vi fortsätter.</p></li>
+          <li><span class="step-number" aria-hidden="true">04</span><h3>Slutkontroll &amp; garanti</h3><p>Vi kontrollerar installationen och går igenom jobbet med dig. Du får dokumentation och de garantivillkor vi avtalat om.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ROT-AVDRAG -->
+    <section class="section rot" id="rot-avdrag" aria-labelledby="rot-title">
+      <div class="container split">
+        <div><p class="eyebrow">ROT-avdrag</p><h2 id="rot-title">Avdraget direkt<br>på fakturan.</h2></div>
+        <div>
+          <!-- ROT: Procentsatsen måste kontrolleras mot skatteverket.se före publicering.
+               Fyll bara i aktuella och verifierade uppgifter. Inga procentsatser eller maxbelopp anges i demot. -->
+          <p class="text">Om du och arbetet uppfyller villkoren för ROT-avdrag drar vi av det direkt från arbetskostnaden på fakturan. Material och resor ingår inte i avdraget.</p>
+          <p class="text">Vi sköter ansökan till Skatteverket när arbetet är klart och du har betalat din del. Vi går igenom förutsättningarna med dig inför offerten.</p>
+          <p class="note">Din rätt till avdrag beror på din situation och aktuella regler. <a href="https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/safungerarrotavdraget">Läs om ROT-avdrag hos Skatteverket</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- OM OSS -->
+    <section class="section about" id="om-oss" aria-labelledby="about-title">
+      <div class="container split">
+        <div>
+          <p class="eyebrow">Om Norrbergs El</p><h2 id="about-title">En lokal elfirma.<br>En person att ringa.</h2>
+          <p class="text">Vi är en liten elfirma i Björkvik. Hos oss har du samma kontakt från första frågan till den sista genomgången.</p>
+          <p class="text">Vi lyssnar på vad du behöver, förklarar alternativen och lämnar arbetsplatsen städad efter oss.</p>
+          <p class="note">Demotext: företaget och uppgifterna om behörighet, försäkring och F-skatt är påhittade.</p>
+        </div>
+        <!-- Kontrollera kundens auktorisation, företagsregistrering, försäkring och F-skatt före publicering.
+             Vid byte till VVS eller måleri ersätts dessa uppgifter med kundens relevanta behörigheter. -->
+        <ul class="credentials">
+          <li><h3>Auktoriserad elinstallatör</h3><p>Vi har en auktoriserad elinstallatör för regelefterlevnad och arbetar enligt vårt egenkontrollprogram.</p></li>
+          <li><h3>Registrerat elföretag</h3><p>Företaget är registrerat hos Elsäkerhetsverket för arbete i bostäder.</p></li>
+          <li><h3>Försäkrat arbete</h3><p>Vi har ansvarsförsäkring. Du får information om försäkring och avtalade garantier i din offert.</p></li>
+          <li><h3>Godkänd för F-skatt</h3><p>Företagsuppgifter och arbetets omfattning framgår av offerten.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- REFERENSJOBB / GALLERI — ersätt med kundens egna projekt och foton -->
+    <section class="section gallery" id="galleri" aria-labelledby="gallery-title">
+      <div class="container">
+        <div class="section-head"><div><p class="eyebrow">Referensjobb</p><h2 id="gallery-title">En inblick i arbetet.</h2></div><p>Här visas exempelbilder från Unsplash. Bilderna föreställer inte företagets egna jobb.</p></div>
+        <div class="gallery-grid">
+          <figure><img src="https://images.unsplash.com/photo-1682345262055-8f95f3c513ea?auto=format&amp;fit=crop&amp;w=900&amp;q=80" alt="Händer med arbetshandskar hanterar en elkabel vid en installation." width="900" height="600" loading="lazy" decoding="async"/><figcaption>Kabeldragning <span>Exempelbild</span></figcaption></figure>
+          <figure><img src="https://images.unsplash.com/photo-1753272691001-4d68806ac590?auto=format&amp;fit=crop&amp;w=900&amp;q=80" alt="Öppet elskåp med ledningar och komponenter för styrning av installationer." width="900" height="600" loading="lazy" decoding="async"/><figcaption>El &amp; styrning <span>Exempelbild</span></figcaption></figure>
+          <figure><img src="https://images.unsplash.com/photo-1646640381839-02748ae8ddf0?auto=format&amp;fit=crop&amp;w=900&amp;q=80" alt="Elektriker monterar en eldosa i en byggnad under arbete." width="900" height="600" loading="lazy" decoding="async"/><figcaption>Installation vid renovering <span>Exempelbild</span></figcaption></figure>
+          <figure><img src="https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&amp;fit=crop&amp;w=900&amp;q=80" alt="Elektriker med gul skyddshjälm arbetar med ledningar vid en elinstallation." width="900" height="600" loading="lazy" decoding="async"/><figcaption>Arbete på plats <span>Exempelbild</span></figcaption></figure>
+        </div>
+        <p class="photo-credit">Foto: <a href="https://unsplash.com/photos/a-person-holding-a-pair-of-wires-in-their-hands-U3GiK1u5j24">Jimmy Nilsson Masth</a>, <a href="https://unsplash.com/photos/electrical-panel-with-wires-and-components-q0Jo_J5YxHY">Aleksandr Lyaptsev</a> och <a href="https://unsplash.com/photos/electrician-installing-wiring-with-yellow-hardhat-_2AlIm-F6pw">Emmanuel Ikwuegbu</a> / Unsplash.</p>
+      </div>
+    </section>
+
+    <!-- OMDÖMEN -->
+    <section class="section reviews" id="omdomen" aria-labelledby="reviews-title">
+      <div class="container">
+        <div class="section-head"><div><p class="eyebrow">Omdömen</p><h2 id="reviews-title">Efter avslutat jobb.</h2></div><p>Tre påhittade omdömen som visar hur kundernas röster kan presenteras.</p></div>
+        <div class="reviews-grid">
+          <figure class="review-card"><blockquote><p>”Jag fick en tydlig offert och visste vad som ingick. De nya uttagen sitter precis där jag behöver dem.”</p></blockquote><figcaption>Anna<span>Påhittat omdöme · Nya uttag</span></figcaption></figure>
+          <figure class="review-card"><blockquote><p>”De hittade felet och förklarade vad som hade hänt. Skönt att få det ordnat.”</p></blockquote><figcaption>Johan<span>Påhittat omdöme · Felsökning</span></figcaption></figure>
+          <figure class="review-card"><blockquote><p>”Bra kontakt under köksrenoveringen. Vi gick igenom all belysning tillsammans när jobbet var klart.”</p></blockquote><figcaption>Sara<span>Påhittat omdöme · Köksrenovering</span></figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- SERVICEOMRÅDE -->
+    <section class="section area" id="serviceomrade" aria-labelledby="area-title">
+      <div class="container split">
+        <div><p class="eyebrow">Serviceområde</p><h2 id="area-title">Nära dig i vardagen.</h2><p class="text">Vi utgår från Björkvik och arbetar i orterna runt omkring. Bor du en bit bort? Ring, så ser vi om vi kan hjälpa dig.</p></div>
+        <div><ul class="places" aria-label="Orter där vi arbetar"><li>Björkvik</li><li>Norrby</li><li>Sjöängen</li><li>Lillåsen</li><li>Ekbacka</li><li>Södervik</li></ul><p class="note">Orterna är exempel i ett påhittat serviceområde.</p></div>
+      </div>
+    </section>
+
+    <!-- KONTAKT & KARTA -->
+    <section class="section contact" id="kontakt" aria-labelledby="contact-title">
+      <div class="container split">
+        <div>
+          <p class="eyebrow">Kontakt</p><h2 id="contact-title">Berätta om ditt jobb.</h2>
+          <p class="text">Ring oss eller mejla en kort beskrivning. Skriv gärna vilken ort det gäller och när du vill ha hjälp.</p>
+          <dl class="contact-details">
+            <div class="contact-row"><dt>Telefon</dt><dd><a href="tel:+46000000000">000-00 00 00</a> <span class="note">(demonummer)</span></dd></div>
+            <div class="contact-row"><dt>E-post</dt><dd><a href="mailto:hej@norrbergsel.example?subject=Offertf%C3%B6rfr%C3%A5gan">hej@norrbergsel.example</a></dd></div>
+            <div class="contact-row"><dt>Öppettider</dt><dd>Måndag–fredag 07.00–16.00<br>Lördag–söndag stängt</dd></div>
+            <div class="contact-row"><dt>Adress</dt><dd><address>Verkstadsgatan 4<br>000 00 Björkvik</address><span class="note">Påhittad adress. Besök efter överenskommelse.</span></dd></div>
+          </dl>
+          <div class="actions"><a class="btn btn-dark" href="mailto:hej@norrbergsel.example?subject=Offertf%C3%B6rfr%C3%A5gan">Begär offert via mejl <span aria-hidden="true">→</span></a></div>
+        </div>
+        <figure class="map-container">
+          <!-- Byt ut src mot kundens Google Maps embed-länk. Kartan är en generell exempelkarta. -->
+          <iframe title="Exempelkarta över Stockholm, inte företagets adress" src="https://www.google.com/maps?q=Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          <figcaption class="note">Exempelkarta över Stockholm. Företaget och adressen i den här mallen är påhittade.</figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true">N</span><span>Norrbergs El AB</span></a>
+      <p class="footer-copy">© <span class="js-year">2026</span> Norrbergs El AB<br>Org.nr 556xxx-xxxx · Påhittat demoföretag</p>
+      <a class="footer-link" href="#top">Till toppen ↑</a>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    const nav = document.querySelector('.site-nav');
+    const toggle = document.querySelector('.nav-toggle');
+    const links = document.querySelector('.nav-links');
+    function setMenu(open) {
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Stäng menyn' : 'Öppna menyn');
+      toggle.querySelector('span').textContent = open ? '−' : '＋';
+      links.classList.toggle('is-open', open);
+    }
+    toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
+    links.addEventListener('click', event => {
+      if (event.target.closest('a')) {
+        if (window.matchMedia('(max-width: 800px)').matches) toggle.focus();
+        setMenu(false);
+      }
+    });
+    nav.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+        setMenu(false);
+        toggle.focus();
+      }
+    });
+    window.matchMedia('(max-width: 800px)').addEventListener('change', () => setMenu(false));
+    nav.classList.add('nav-ready');
+  </script>
+
+<!-- STATISTIK — ta bort denna script-tagg innan leverans till kund (den skickar bara från enkelwebben.se) -->
+<script>
+(function(){
+  if(!/(^|\.)enkelwebben\.se$/.test(location.hostname)||navigator.webdriver||!navigator.sendBeacon)return;
+  function send(e){try{navigator.sendBeacon('/api/hit',JSON.stringify({p:location.pathname,r:document.referrer,e:e||'pv'}));}catch(_){}}
+  window.ewTrack=send;send('pv');
+  document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="tel:"],a[href^="mailto:"]');if(a)send(a.getAttribute('href').indexOf('tel:')===0?'tel':'mail');});
+})();
+</script>
+</body>
+</html>
