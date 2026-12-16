@@ -720,7 +720,8 @@ export default {
     }
   },
 
-  // Körs en gång per natt: gamla salter raderas så att besökar-ID inte kan kopplas ihop mellan dagar.
+  // Körs en gång per natt: gamla salter raderas så att besökar-ID inte kan kopplas ihop mellan dagar,
+  // och inaktiva salonger i säljlistan gallras efter 6 månader (se RETENTION_SQL i leads.js).
   async scheduled(event, env) {
     if (!env.DB) return;
     await ensureSchema(env);
@@ -728,6 +729,7 @@ export default {
       env.DB.prepare('DELETE FROM salts WHERE day < ?').bind(daysAgo(1)),
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
+      ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
     ]);
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {

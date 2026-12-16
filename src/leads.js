@@ -342,6 +342,28 @@ export const STOP_CALLS_SQL = [
   `INSERT OR IGNORE INTO meta (k, v) VALUES ('call_list_emptied', datetime('now'))`,
 ];
 
+// ── Gallring (integritetssidan lovar 6 månader) ─────────────
+// Körs varje natt av workern. En salong räknas som inaktiv när inget hänt på 6 månader (skapad, ändrad, uppringd
+// eller mejlad) och det inte finns en kommande återkoppling. Beställda salonger behålls (avtal och bokföring),
+// liksom de som sagt att de är intresserade.
+// - Nej tack, ring inte, fel i listan eller har redan hemsida: bara namn, telefon och ort behålls, så att samma
+//   salong inte hamnar i listan och blir uppringd igen. Kontaktuppgifter, adress, länkar och anteckningar tas bort.
+// - Alla andra inaktiva salonger raderas helt, med sina samtal.
+const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
+  AND (follow_up IS NULL OR follow_up < date('now'))
+  AND max(coalesce(created_at, ''), coalesce(updated_at, ''), coalesce(last_call, ''), coalesce(emailed, '')) < datetime('now', '-6 months')`;
+// coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras.
+const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) = 1 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('not_interested', 'has_site'))`;
+export const RETENTION_SQL = [
+  `UPDATE leads SET email = NULL, website = NULL, facebook = NULL, instagram = NULL, street = NULL, postcode = NULL,
+    lat = NULL, lon = NULL, web_url = NULL, web_info = NULL, bokadirekt_url = NULL, notes = NULL
+    WHERE ${STALE} AND ${KEEP_AS_BLOCK}
+    AND (email IS NOT NULL OR website IS NOT NULL OR facebook IS NOT NULL OR instagram IS NOT NULL OR street IS NOT NULL
+      OR postcode IS NOT NULL OR lat IS NOT NULL OR web_url IS NOT NULL OR web_info IS NOT NULL OR bokadirekt_url IS NOT NULL OR notes IS NOT NULL)`,
+  `DELETE FROM leads WHERE ${STALE} AND NOT ${KEEP_AS_BLOCK}`,
+  `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
+];
+
 // Säger Google att platsen i första hand är något annat än en frisör?
 export function googleTypeNote(p) {
   const prim = p && p.primary;

@@ -157,4 +157,46 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   ok(L.STOP_CALLS_FROM >= '2026-12-19', 'körs tidigast natten mot 19 dec');
 }
 
+// Gallring efter 6 månader (RETENTION_SQL), körd mot en riktig SQLite i minnet
+{
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, city TEXT, email TEXT, website TEXT, facebook TEXT,
+    instagram TEXT, street TEXT, postcode TEXT, lat REAL, lon REAL, web_url TEXT, web_info TEXT, bokadirekt_url TEXT, notes TEXT,
+    ordered INTEGER DEFAULT 0, interested INTEGER DEFAULT 0, do_not_call INTEGER DEFAULT 0, wrong_reason TEXT, outcome TEXT,
+    follow_up TEXT, last_call TEXT, emailed TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE calls (id INTEGER PRIMARY KEY, lead_id INTEGER, ts TEXT, result TEXT);`);
+  const old = "datetime('now', '-7 months')", recent = "datetime('now', '-5 months')";
+  const add = (id, extra = {}, when = old) => {
+    const cols = ['id', 'name', 'phone', 'city', 'email', 'street', 'notes', 'created_at', 'updated_at', ...Object.keys(extra)];
+    const vals = [id, `'Salong ${id}'`, "'+46701234567'", "'Karlstad'", "'a@b.se'", "'Storgatan 1'", "'anteckning'", when, when,
+      ...Object.values(extra)];
+    db.exec(`INSERT INTO leads (${cols.join(',')}) VALUES (${vals.join(',')}); INSERT INTO calls (lead_id, ts, result) VALUES (${id}, ${when}, 'no_answer');`);
+  };
+  add(1);                                              // inaktiv, ingen kontakt: raderas
+  add(2, {}, recent);                                  // nyligen skapad: behålls
+  add(3, { ordered: 1 });                              // beställt: behålls
+  add(4, { interested: 1 });                           // intresserad: behålls
+  add(5, { do_not_call: 1 });                          // ring inte: bantas
+  add(6, { outcome: "'not_interested'" });            // nej tack: bantas
+  add(7, { wrong_reason: "'has_site'" });              // har hemsida: bantas
+  add(8, { follow_up: "date('now', '+10 days')" });    // kommande återkoppling: behålls
+  add(9, { last_call: recent });                       // uppringd nyligen: behålls
+  add(10, { emailed: "date('now', '-1 month')" });     // mejlad nyligen: behålls
+  add(11, { follow_up: "date('now', '-30 days')" });   // gammal återkoppling: raderas
+  const run = () => L.RETENTION_SQL.forEach(sql => db.exec(sql));
+  run();
+  const ids = db.prepare('SELECT id FROM leads ORDER BY id').all().map(r => r.id);
+  eq(ids, [2, 3, 4, 5, 6, 7, 8, 9, 10], 'rätt salonger raderade');
+  eq(db.prepare('SELECT lead_id FROM calls ORDER BY lead_id').all().map(r => r.lead_id), ids, 'samtal till raderade salonger borta');
+  for (const id of [5, 6, 7]) {
+    const r = db.prepare('SELECT name, phone, city, email, street, notes FROM leads WHERE id = ?').get(id);
+    eq([r.email, r.street, r.notes], [null, null, null], `salong ${id}: kontaktuppgifter borttagna`);
+    ok(r.name && r.phone && r.city, `salong ${id}: namn, telefon och ort kvar så att den inte rings igen`);
+  }
+  eq(db.prepare('SELECT email FROM leads WHERE id = 3').get().email, 'a@b.se', 'beställd salong orörd');
+  run();
+  eq(db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 9, 'en andra körning ändrar inget');
+}
+
 console.log(`${n} kontroller av säljverktyget gick igenom.`);
