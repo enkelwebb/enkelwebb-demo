@@ -525,7 +525,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
       <!-- GDPR -->
       <div style="font-size:0.74rem;color:var(--mid);padding:12px 14px;background:var(--white);border:1px solid var(--rule);margin-bottom:20px;line-height:1.7;">
-        <strong style="color:var(--ink)">Personuppgifter (GDPR):</strong> Genom att skicka formuläret godkänner du att Enkel Webb behandlar dina uppgifter för att kunna skapa offert, genomföra beställningen och kontakta dig kring hemsidan. Uppgifterna sparas endast så länge de behövs för uppdraget, bokföring och eventuell uppföljning. Uppgifterna delas inte med tredje part utöver vad som krävs för tjänstens utförande.<br/>
+        <strong style="color:var(--ink)">Personuppgifter (GDPR):</strong> Enkel Webb behandlar dina uppgifter för att kunna skapa offert, genomföra beställningen och kontakta dig kring hemsidan. Det gör vi för att fullgöra avtalet med dig (art. 6.1 b GDPR) och för att följa bokföringslagen (art. 6.1 c). Uppgifterna sparas endast så länge de behövs för uppdraget, bokföring och eventuell uppföljning. Uppgifterna delas inte med tredje part utöver vad som krävs för tjänstens utförande.<br/>
         Mer om hur vi hanterar personuppgifter finns i vår <a href="/integritet" style="color:var(--ink)">integritetspolicy</a>.
       </div>
       <div class="fg">
@@ -534,11 +534,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       </div>
       <div class="cb-row"><input type="checkbox" id="cb1" name="villkor_godkanda" value="ja" required/><label for="cb1">Jag har läst och godkänner villkoren ovan, inklusive vad som ingår och inte ingår.</label></div>
       <div class="cb-row"><input type="checkbox" id="cb2" name="bestallning_bekraftad" value="ja" required/><label for="cb2">Jag bekräftar att jag beställer <strong id="cb-pkg">Grundpaketet</strong> för <strong id="cb-price">3 000 kr</strong> och att beställningen är bindande vid inskick.</label></div>
-      <div class="cb-row"><input type="checkbox" id="cb3" name="gdpr_godkand" value="ja" required/><label for="cb3">Jag godkänner att Enkel Webb behandlar mina personuppgifter enligt GDPR-texten ovan.</label></div>
+      <div class="cb-row"><input type="checkbox" id="cb3" name="gdpr_godkand" value="ja" required/><label for="cb3">Jag har läst hur Enkel Webb behandlar mina personuppgifter (GDPR-texten ovan).</label></div>
       <div class="cb-row"><input type="checkbox" id="cb4" name="kontakt_godkand" value="ja"/><label for="cb4">Jag godkänner att Enkel Webb kontaktar mig via e-post och telefon angående min beställning.</label></div>
       <input type="hidden" name="datum" id="hidden-datum"/>
       <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
-      <input type="hidden" name="villkorsversion" value="v1.1 — 2026-12-02"/>
+      <input type="hidden" name="villkorsversion" value="v1.2 — 2026-12-16"/>
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
       <!-- Spamskydd (honeypot): fältet är dolt för människor, Formspree kastar inskick där det är ifyllt -->
       <div class="hp-field" aria-hidden="true"><label>Lämna tomt<input type="text" name="_gotcha" tabindex="-1" autocomplete="off"/></label></div>
@@ -1055,7 +1055,7 @@ function validateForm() {
   const checkboxes = [
     { id: 'cb1', msg: 'Du måste godkänna villkoren för att fortsätta.' },
     { id: 'cb2', msg: 'Du måste bekräfta beställningen för att fortsätta.' },
-    { id: 'cb3', msg: 'Du måste godkänna GDPR-texten för att fortsätta.' },
+    { id: 'cb3', msg: 'Du måste bekräfta att du har läst GDPR-texten för att fortsätta.' },
   ];
 
   for (const cb of checkboxes) {
