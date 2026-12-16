@@ -125,4 +125,36 @@ eq(L.scoreLead({ web_status: 'none', phone: null, has_phone: 1 }, now).score, 85
 eq(L.scoreLead({ web_status: 'none', phone: null, has_phone: 0 }, now).score, 45);
 ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga dyrare fält');
 
+// Engångsrensning av samtalslistan (STOP_CALLS_SQL), körd mot en riktig SQLite i minnet
+{
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE leads (id INTEGER PRIMARY KEY, source TEXT, name TEXT, ordered INTEGER DEFAULT 0, interested INTEGER DEFAULT 0,
+    email_ok INTEGER DEFAULT 0, outcome TEXT, do_not_call INTEGER DEFAULT 0);
+    CREATE TABLE calls (id INTEGER PRIMARY KEY, lead_id INTEGER, ts TEXT, result TEXT);
+    CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);`);
+  const add = (id, extra = {}) => {
+    const e = { source: "'osm'", ...extra }, cols = ['id', 'name', ...Object.keys(e)], vals = [id, `'Salong ${id}'`, ...Object.values(e)];
+    db.exec(`INSERT INTO leads (${cols.join(',')}) VALUES (${vals.join(',')}); INSERT INTO calls (lead_id, result) VALUES (${id}, 'answered');`);
+  };
+  add(1);                                   // aldrig uppringd: raderas
+  add(2, { outcome: "'not_interested'" }); // nej tack: raderas
+  add(3, { do_not_call: 1 });              // ring inte: raderas (inga fler samtal)
+  add(4, { outcome: "'no_contact'" });     // raderas
+  add(5, { ordered: 1 });                  // beställt: behålls
+  add(6, { interested: 1 });               // intresserad: behålls
+  add(7, { email_ok: 1 });                 // vill ha mejl: behålls
+  add(8, { outcome: "'email_info'" });     // vill ha mejl: behålls
+  add(9, { outcome: "'callback'" });       // bad själv om samtal: behålls
+  add(10, { source: "'scb'" });            // SCB-lead för mejl: rörs inte
+  add(11, { source: "'google'" });         // Google-salong: raderas
+  add(12, { outcome: 'NULL', interested: 'NULL' }); // tomma kolumner: raderas ändå
+  L.STOP_CALLS_SQL.forEach(sql => db.exec(sql));
+  const ids = db.prepare('SELECT id FROM leads ORDER BY id').all().map(r => r.id);
+  eq(ids, [5, 6, 7, 8, 9, 10], 'samtalslistan tömd utom de som bett om något');
+  eq(db.prepare('SELECT lead_id FROM calls ORDER BY lead_id').all().map(r => r.lead_id), ids, 'samtal till raderade salonger borta');
+  ok(db.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").get(), 'markerad som gjord');
+  ok(L.STOP_CALLS_FROM >= '2026-12-19', 'körs tidigast natten mot 19 dec');
+}
+
 console.log(`${n} kontroller av säljverktyget gick igenom.`);

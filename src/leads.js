@@ -330,6 +330,18 @@ export function normPlace(p) {
   };
 }
 
+// ── Inga fler kalla samtal (Oliver, 2026-12-16) ─────────────
+// Oliver valde att sluta ringa salonger. Samtalslistan töms en gång: alla salonger och deras samtal raderas,
+// utom de som själva bett om något (beställt, intresserade, vill ha mejl, bett om att bli uppringda).
+// Salonger från SCB (mejlutskicket) rörs inte. Körs av nattjobbet från STOP_CALLS_FROM, bara en gång (meta-raden).
+export const STOP_CALLS_FROM = '2026-12-19';
+export const STOP_CALLS_SQL = [
+  `DELETE FROM leads WHERE coalesce(source, '') <> 'scb' AND coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
+    AND coalesce(email_ok, 0) = 0 AND coalesce(outcome, '') NOT IN ('ordered', 'interested', 'email_info', 'callback')`,
+  `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
+  `INSERT OR IGNORE INTO meta (k, v) VALUES ('call_list_emptied', datetime('now'))`,
+];
+
 // Säger Google att platsen i första hand är något annat än en frisör?
 export function googleTypeNote(p) {
   const prim = p && p.primary;
