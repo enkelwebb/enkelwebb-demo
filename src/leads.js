@@ -231,7 +231,9 @@ export async function checkLead(lead, fetchFn, now = new Date()) {
 }
 
 async function guessSite(lead, fetchFn, now) {
-  const cands = guessDomains(lead.name);
+  // Domänen i salongens egen e-post (info@salongx.se) provas först: den är nästan alltid deras.
+  const mailDomain = emailDomain(lead.email);
+  const cands = [...new Set([mailDomain, ...guessDomains(lead.name)].filter(Boolean))].slice(0, 5);
   if (!cands.length) return null;
   const results = await Promise.all(cands.map(d => fetchSite('https://' + d + '/', fetchFn, 6000).then(r => ({ d, r }))));
   let best = null;
@@ -241,7 +243,7 @@ async function guessSite(lead, fetchFn, now) {
     if (fc.kind !== 'site') continue;
     const info = analyzeHtml(r.html, now);
     if (info.parked || info.textLength < 80) continue;
-    const m = pageMatches(r.html, lead);
+    const m = pageMatches(r.html, lead) || (d === mailDomain ? 'weak' : null);
     if (!m) continue;
     const cand = { web_status: m === 'strong' ? 'ok' : 'possible', web_url: r.finalUrl, web_host: fc.host, info: { ...info, guessedFrom: d }, bokadirekt_url: info.bokadirekt };
     if (!best || (best.web_status === 'possible' && cand.web_status === 'ok')) best = cand;
@@ -274,6 +276,7 @@ export function scoreLead(l, now = new Date()) {
     default: s = 50; why.push('Hemsida ej kontrollerad');
   }
   if (l.has_bokadirekt === 1 && ['none', 'social', 'parked', 'dead'].includes(l.web_status)) { s += 5; why.push('har Bokadirekt'); }
+  if (l.source === 'scb' && l.email) { s += 5; why.push('har e-post utan spärr (SCB)'); }
   if (!l.phone && !l.has_phone) { s -= 40; why.push('telefonnummer saknas'); }
   if (l.unsure) { s -= 15; why.push(l.unsure.toLowerCase()); }
   return { score: Math.max(0, Math.min(100, s)), why: why.join(' · ') };
@@ -369,4 +372,73 @@ export function googleTypeNote(p) {
   const prim = p && p.primary;
   if (!prim || HAIR_TYPES.includes(prim)) return null;
   return 'Google anger huvudtypen ' + (TYPE_SV[prim] || prim.replace(/_/g, ' ')) + ', inte frisör';
+}
+
+// ── SCB (Företagsregistret) ─────────────────────────────────
+// Rader från SCB:s API bedöms här, i minnet, innan något sparas: enskild firma, spärrade, nedlagda, fel ort och
+// kedjor når aldrig databasen. Koderna (juridisk form, storleksklass) läses från SCB:s kodtabeller och skickas in i
+// ctx, de hårdkodas inte. Fältnamn enligt SCB:s OpenAPI-fil (apiafr.scb.se/swagger/v1/swagger.json, 2026-12-16).
+
+// E-post hos stora e-posttjänster säger inget om salongens egen domän.
+const FREE_MAIL = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
+  'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'yahoo.se', 'telia.com', 'spray.se', 'bredband.net', 'bahnhof.se',
+  'comhem.se', 'tele2.se', 'glocalnet.net', 'passagen.se', 'home.se', 'protonmail.com', 'proton.me', 'gmx.com', 'aol.com'];
+
+// Domänen i en e-postadress (info@salongx.se -> salongx.se), eller null för gratis e-post och skräp.
+export function emailDomain(email) {
+  const m = String(email || '').trim().toLowerCase().match(/^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/);
+  if (!m) return null;
+  const d = m[1].replace(/^www\./, '');
+  if (!/\.[a-z]{2,}$/.test(d) || FREE_MAIL.some(f => d === f || d.endsWith('.' + f))) return null;
+  return d;
+}
+
+const digitsOnly = v => String(v == null ? '' : v).replace(/\D/g, '');
+
+// Organisationsnummer för juridiska personer har 2 eller mer som tredje siffra (enskild firma = personnummer,
+// där siffrorna 3–4 är en månad 01–12). Ett extra skydd utöver juridisk form: ett personnummer sparas aldrig.
+export function isLegalEntityNr(nr) {
+  const d = digitsOnly(nr);
+  const ten = d.length === 12 && d.startsWith('16') ? d.slice(2) : d;
+  return ten.length === 10 && Number(ten[2]) >= 2;
+}
+
+// Ska raden in i säljlistan? ctx = { kommun, sni, okJur: [koder för AB/HB/KB], okSize: [storleksklasser] eller null,
+// blocklist }. Svar: { keep: true } eller { keep: false, reason } där reason är form/closed/kommun/block/size/sni/chain.
+export function scbKeep(row, ctx) {
+  if (!row || typeof row !== 'object') return { keep: false, reason: 'form' };
+  const okJur = (ctx.okJur || []).map(String);
+  if (!isLegalEntityNr(row.orgNr) || !okJur.includes(String(row.jurform))) return { keep: false, reason: 'form' };
+  if (row.slutDat) return { keep: false, reason: 'closed' };
+  if (ctx.kommun && String(row.kommunSate || '') !== String(ctx.kommun)) return { keep: false, reason: 'kommun' };
+  // [assumption] 0 = ingen spärr (kontrolleras i första testfrågan). Saknat värde räknas som 0.
+  if (Number(row.reklamSparrTyp || 0) !== 0 || Number(row.epostSparrTyp || 0) !== 0) return { keep: false, reason: 'block' };
+  if (ctx.okSize && !ctx.okSize.map(String).includes(String(row.anstKl))) return { keep: false, reason: 'size' };
+  if (ctx.sni && Array.isArray(row.naringsgrenar) && row.naringsgrenar.length) {
+    const main = [...row.naringsgrenar].sort((a, b) => (a.rangordning ?? 99) - (b.rangordning ?? 99))[0];
+    if (digitsOnly(main.naringsgren) !== digitsOnly(ctx.sni)) return { keep: false, reason: 'sni' };
+  }
+  if (Number(row.aeAnt || 0) > 2) return { keep: false, reason: 'chain' };
+  if (judgeLead({ name: row.namn }, ctx.blocklist || []).chain) return { keep: false, reason: 'chain' };
+  return { keep: true };
+}
+
+// Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
+export function scbToLead(row, area) {
+  const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
+  const name = str(row.namn, 120);
+  if (!name || !isLegalEntityNr(row.orgNr)) return null;
+  const orgNr = digitsOnly(row.orgNr).slice(-10);
+  const phone = normPhone(row.tel);
+  const email = str(row.epost, 120);
+  const pa = row.postAdress || {};
+  return {
+    source: 'scb', source_id: orgNr, org_nr: orgNr,
+    name, norm_name: normName(name),
+    phone, phone_display: phone ? fmtPhone(phone) : null,
+    email: email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email.toLowerCase() : null,
+    website: null, facebook: null, instagram: null,
+    street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: str(pa.postOrt, 60) || str(area, 60),
+    area: str(area, 60), lat: null, lon: null, kind: 'salon', brand: null,
+  };
 }

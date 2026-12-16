@@ -199,4 +199,56 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   eq(db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 9, 'en andra körning ändrar inget');
 }
 
+// SCB: filtret körs innan något sparas
+{
+  const ctx = { kommun: '2180', sni: '96.210', okJur: ['49', '31', '21'], okSize: ['1', '2'], blocklist: [{ kind: 'name', pattern: 'klippkedjan' }] };
+  const good = {
+    orgNr: '559123-4567', namn: 'Lindqvist & Berg Frisör AB', jurform: '49', kommunSate: '2180', anstKl: '1',
+    reklamSparrTyp: 0, epostSparrTyp: 0, slutDat: null, aeAnt: 1, tel: '026-12 34 56', epost: 'Info@Klippverket.se',
+    postAdress: { gatuAdress: 'Storgatan 1', postNr: '80320', postOrt: 'GÄVLE' },
+    naringsgrenar: [{ rangordning: 2, naringsgren: '47750' }, { rangordning: 1, naringsgren: '96210' }],
+  };
+  eq(L.scbKeep(good, ctx), { keep: true });
+  const why = patch => L.scbKeep({ ...good, ...patch }, ctx).reason;
+  eq(why({ jurform: '10' }), 'form', 'enskild firma (annan juridisk form) bort');
+  eq(why({ orgNr: '850101-1234', jurform: '49' }), 'form', 'personnummer bort även om formen är fel kodad');
+  eq(why({ orgNr: '19850101-1234' }), 'form', 'personnummer med sekel bort');
+  ok(L.isLegalEntityNr('16559123-4567') && L.isLegalEntityNr('969612-3456'), 'AB och HB med och utan 16-prefix');
+  eq(why({ slutDat: '2026-03-01' }), 'closed');
+  eq(why({ kommunSate: '2181' }), 'kommun');
+  eq(why({ reklamSparrTyp: 21 }), 'block', 'reklamspärr');
+  eq(why({ epostSparrTyp: 1 }), 'block', 'e-postspärr');
+  eq(why({ anstKl: '5' }), 'size');
+  eq(why({ naringsgrenar: [{ rangordning: 1, naringsgren: '47750' }, { rangordning: 2, naringsgren: '96210' }] }), 'sni', 'frisör bara som bisyssla');
+  eq(why({ aeAnt: 3 }), 'chain', 'tre arbetsställen = kedja');
+  eq(why({ namn: 'Klippkedjan Gävle AB' }), 'chain', 'blocklistan');
+  eq(why({ namn: 'Nikita Hair AB' }), 'chain', 'känd kedja');
+  eq(L.scbKeep({ ...good, reklamSparrTyp: undefined, epostSparrTyp: undefined }, ctx), { keep: true }, 'saknat spärrvärde räknas som ingen spärr [assumption]');
+  eq(L.scbKeep({ ...good, kommunSate: '2181' }, { ...ctx, kommun: null, okSize: null, sni: null }), { keep: true }, 'utan ort, storlek och SNI i ctx');
+  eq(L.scbKeep(null, ctx).reason, 'form');
+
+  const l = L.scbToLead(good, 'Gävle');
+  eq([l.source, l.source_id, l.org_nr, l.phone, l.email, l.street, l.postcode, l.city, l.area],
+    ['scb', '5591234567', '5591234567', '+4626123456', 'info@klippverket.se', 'Storgatan 1', '80320', 'GÄVLE', 'Gävle']);
+  eq(L.scbToLead({ ...good, orgNr: '850101-1234' }, 'Gävle'), null, 'personnummer blir aldrig en post');
+  eq(L.scbToLead({ ...good, epost: 'inte en adress', tel: null, postAdress: null }, 'Gävle').email, null);
+  eq(L.scbToLead({ ...good, postAdress: null }, 'Gävle').city, 'Gävle');
+
+  // E-postdomän som första hemsidegissning
+  eq(L.emailDomain('Info@SalongX.se'), 'salongx.se');
+  eq(L.emailDomain('kalle@www.salongx.se'), 'salongx.se');
+  eq(L.emailDomain('salong@gmail.com'), null);
+  eq(L.emailDomain('salong@mail.telia.com'), null);
+  eq(L.emailDomain('hej'), null);
+  eq(L.emailDomain('a@b'), null);
+  sites['https://klippverket.se/'] = { status: 200, html: `<html><head><meta name="viewport" content="x"></head><body>${'Klippverket – boka tid hos oss. '.repeat(6)}</body></html>` };
+  r = await L.checkLead(l, fakeFetch, now);
+  eq([r.web_status, r.info.guessedFrom], ['possible', 'klippverket.se'], 'egen e-postdomän hittar sidan även när firmanamnet inte står där');
+  r = await L.checkLead({ ...l, email: 'lb@gmail.com' }, fakeFetch, now);
+  eq(r.web_status, 'none', 'gratis e-post ger ingen gissning');
+  const withMail = L.scoreLead({ ...l, web_status: 'none' }, now), noMail = L.scoreLead({ ...l, email: null, web_status: 'none' }, now);
+  eq(withMail.score - noMail.score, 5); ok(/e-post utan spärr/.test(withMail.why));
+  eq(L.scoreLead({ source: 'osm', email: 'a@b.se', phone: '+4626123456', web_status: 'none' }, now).score, 85, 'bonusen gäller bara SCB-poster');
+}
+
 console.log(`${n} kontroller av säljverktyget gick igenom.`);
