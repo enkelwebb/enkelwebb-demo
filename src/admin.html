@@ -1910,6 +1910,7 @@ $('#scb-form').addEventListener('submit', async e => {
       await loadLeads();
     }
     const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60).length;
+    setProg('#scb-bar', '#scb-prog', 1, `Klart: ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
     slog(`Klart. ${fmt(good)} SCB-salonger i ${area} är bra kandidater att ringa.`, 'ok');
   } catch (err) { slog(err.message, 'err'); }
   finally { busy = false; $('#scb-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
