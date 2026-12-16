@@ -5,6 +5,7 @@ import ADMIN_HTML from './admin.html';
 import LOGIN_HTML from './login.html';
 import * as L from './leads.js';
 import { scbPage, ScbError } from './scb.js';
+import { renderDemo, demoSlug, DEMO_DAYS } from './demo.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -37,6 +38,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS hits_day ON hits(day)`,
   `CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+  // Egna demosidor per salong (/demo/<slug>), raderas efter DEMO_DAYS dagar.
+  `CREATE TABLE IF NOT EXISTS demos (slug TEXT PRIMARY KEY, lead_id INTEGER, name TEXT NOT NULL, city TEXT, created TEXT DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER)`,
   // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
   `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
@@ -692,6 +695,46 @@ async function googleApi(req, env, path, body) {
   return json({ error: 'Finns inte.' }, 404);
 }
 
+// ── Demosidor per salong ──
+const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
+async function demoTemplate(req, env) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/mall1', req.url)));
+  if (!r.ok) throw new HttpError(500, 'Grundmallen kunde inte läsas.');
+  return r.text();
+}
+async function notFound(req, env) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/404', req.url)));
+  return new Response(r.ok ? r.body : 'Sidan finns inte.', { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+}
+async function demoPage(req, env, p) {
+  const slug = p.slice('/demo/'.length).replace(/\/$/, '');
+  if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
+  await ensureSchema(env);
+  const row = await env.DB.prepare(`SELECT name, city FROM demos WHERE slug = ? AND ${DEMO_FRESH}`).bind(slug).first();
+  if (!row) return notFound(req, env);
+  const html = renderDemo(await demoTemplate(req, env), row);
+  return new Response(req.method === 'HEAD' ? null : html, { headers: {
+    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
+    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+  } });
+}
+// Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
+async function createDemo(req, env, id) {
+  const lead = await env.DB.prepare('SELECT id, name, city, area FROM leads WHERE id = ?').bind(id).first();
+  if (!lead) throw new HttpError(404, 'Salongen finns inte.');
+  const own = await env.DB.prepare(`SELECT slug, created FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id).first();
+  const site = new URL(req.url).origin;
+  if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
+  let slug = demoSlug(lead.name);
+  if (!slug) throw new HttpError(400, 'Namnet räcker inte till en adress.');
+  renderDemo(await demoTemplate(req, env), { name: lead.name, city: lead.city || lead.area });   // fel i mallen syns här, inte hos salongen
+  const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
+  if (taken && taken.lead_id !== id) slug = `${slug}-${id}`;
+  await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
+  const row = await env.DB.prepare('SELECT created FROM demos WHERE slug = ?').bind(slug).first();
+  return { url: `${site}/demo/${slug}`, slug, created: row.created };
+}
+
 async function api(req, env, path) {
   if (req.method !== 'GET') {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
@@ -735,6 +778,7 @@ async function api(req, env, path) {
   if ((m = path.match(/^leads\/(\d+)\/delete$/)) && req.method === 'POST') {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(Number(m[1])),
+      env.DB.prepare('DELETE FROM demos WHERE lead_id = ?').bind(Number(m[1])),
       env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(Number(m[1])),
     ]);
     return json({ ok: true });
@@ -747,6 +791,7 @@ async function api(req, env, path) {
   if (path === 'export.csv' && req.method === 'GET') return exportCsv(env);
   if (path.startsWith('google/')) return googleApi(req, env, path.slice(7), body);
   // SCB: en sida i taget (se src/scb.js). Webbläsaren skickar nextCursor tillbaka tills hasMore är false.
+  if ((m = path.match(/^leads\/(\d+)\/demo$/)) && req.method === 'POST') return json(await createDemo(req, env, Number(m[1])));
   if (path === 'scb/status' && req.method === 'GET') return json({ configured: !!env.SCB_API_KEY });
   if (path === 'scb/page' && req.method === 'POST') {
     const r = await scbPage(env, body, { nameKey: gkey });
@@ -762,6 +807,9 @@ export default {
     const p = url.pathname;
     const isAdminPath = p === '/admin' || p.startsWith('/admin/');
     const isApi = p.startsWith('/api/');
+    if (p.startsWith('/demo/')) {
+      try { return await demoPage(req, env, p); } catch (e) { console.error(e); return new Response('Något gick fel på servern.', { status: 500 }); }
+    }
     if (!isAdminPath && !isApi) return env.ASSETS.fetch(req);
 
     if (p === '/api/hit') {
@@ -807,6 +855,7 @@ export default {
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
       ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
+      env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads)`),
     ]);
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
