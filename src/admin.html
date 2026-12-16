@@ -1618,13 +1618,14 @@ function osmToLead(e, barbers) {
     brand: t['brand:wikidata'] ? (t.brand || t['brand:wikidata']) : null,
   };
 }
-async function verifyLoop(barSel, textSel) {
+// from = var på stapeln kontrollen börjar (SCB-hämtningen har redan fyllt halva), så att stapeln aldrig går bakåt.
+async function verifyLoop(barSel, textSel, from = 0) {
   let total = null, done = 0;
   while (!stopFlag) {
     const d = await api('verify', { limit: 4 });
     done += d.checked;
     if (total == null) total = d.remaining + d.checked;
-    setProg(barSel, textSel, total ? done / total : 1, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
+    setProg(barSel, textSel, from + (1 - from) * (total ? done / total : 1), `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
     if (!d.remaining || !d.checked) break;
   }
   return done;
@@ -1851,15 +1852,17 @@ const scbNoSite = () => S.leads.filter(l => l.source === 'scb' && !l.chain && l.
 function renderScbGoogle() {
   const el = $('#scb-google'), todo = scbNoSite();
   if (!S.g.configured || !todo.length) { el.replaceChildren(); return; }
-  const left = gLeft('details');
+  const left = scbGoogleLeft();
   el.replaceChildren(h('div', { class: 'notice info', style: 'margin-top:14px' }, h('span', {},
-    `${fmt(todo.length)} SCB-salonger har ingen hemsida som vi hittat själva. Google kan kontrollera dem: en gratis ID-sökning per salong, och ett salongsuppslag (${fmt(left)} kvar idag) för dem Google känner till.`)),
+    `${fmt(todo.length)} SCB-salonger har ingen hemsida som vi hittat själva. Google kan kontrollera dem: en gratis ID-sökning per salong, och ett salongsuppslag (${fmt(gLeft('details'))} kvar idag) för dem Google känner till.`)),
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', disabled: !left || busy, onclick: e => scbFindSites(e.currentTarget) },
-      left ? `Leta hemsida via Google (${fmt(Math.min(todo.length, left))} st)` : 'Dagens salongsuppslag är slut')));
+      left ? `Leta hemsida via Google (${fmt(Math.min(todo.length, left))} st)` : gLeft('details') ? 'Dagens ID-sökningar är slut' : 'Dagens salongsuppslag är slut')));
 }
+// Varje salong kan behöva en ID-sökning och ett salongsuppslag, så den gräns som tar slut först styr.
+const scbGoogleLeft = () => Math.min(gLeft('details'), gLeft('idsearch'));
 async function scbFindSites(btn) {
   if (busy) return;
-  const todo = scbNoSite().slice(0, gLeft('details'));
+  const todo = scbNoSite().slice(0, scbGoogleLeft());
   if (!todo.length) return;
   busy = true; stopFlag = false; btn.disabled = true;
   $('#scb-status').classList.remove('hidden');
@@ -1870,7 +1873,7 @@ async function scbFindSites(btn) {
       const d = await api('google/findsite', { ids: todo.slice(i, i + 3).map(l => l.id) });
       setUsage(d.usage); d.leads.forEach(putLead); stopped = d.stopped;
       for (const k in sum) sum[k] += d[k] || 0;
-      setProg('#scb-bar', '#scb-prog', Math.min(1, (i + 3) / todo.length), `Google: ${fmt(sum.checked)} av ${fmt(todo.length)} kontrollerade`);
+      setProg('#scb-bar', '#scb-prog', Math.min(1, sum.checked / todo.length), `Google: ${fmt(sum.checked)} av ${fmt(todo.length)} kontrollerade`);
     }
     $('#scb-log').append(h('div', { class: 'ok' }, `Google: ${fmt(sum.found)} hade en hemsida (kontrollerad), ${fmt(sum.noSite)} saknar hemsida hos Google, ${fmt(sum.noPlace)} finns inte på Google Maps.`));
     if (stopped) $('#scb-log').append(h('div', { class: 'err' }, stopped));
@@ -1897,16 +1900,19 @@ $('#scb-form').addEventListener('submit', async e => {
       if (d.hasMore) await new Promise(r => setTimeout(r, 300)); // SCB tillåter högst 5 anrop per sekund
     } while (d.hasMore && cursor != null && !stopFlag);
     const gone = Object.entries(dropped).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${fmt(n)} ${SCB_DROP[k] || k}`);
-    slog(`SCB: ${fmt(sum.received)} företag i branschen i hela landet. ${fmt(sum.added)} nya salonger i ${area}` +
+    slog(`SCB: ${fmt(sum.received)} företag ${stopFlag ? 'lästa innan stoppet' : 'i branschen i hela landet'}. ${fmt(sum.added)} nya salonger i ${area}` +
       (sum.existing + sum.matched ? `, ${fmt(sum.existing + sum.matched)} fanns redan` : '') + '.', 'ok');
     if (gone.length) slog('Bortsorterade: ' + gone.join(', ') + '.');
     if (sum.stopped) slog(`${fmt(sum.stopped)} salonger som redan fanns i listan har nu spärr eller är nedlagda och ringas inte.`, 'err');
     if (d.sizeFilter === false) slog('SCB:s storleksklasser kändes inte igen, så storleken filtrerades inte.', 'err');
-    if (stopFlag) { slog('Stoppad. Hämta igen för att ta resten (redan sparade salonger dubbleras inte).'); return; }
-    await loadLeads();
+    await loadLeads(); // även vid stopp: de salonger som hann sparas syns direkt i listan
+    if (stopFlag) {
+      setProg('#scb-bar', '#scb-prog', .5, `Stoppad efter ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
+      slog('Stoppad. Hämta igen för att ta resten (redan sparade salonger dubbleras inte).'); return;
+    }
     if (sum.added) {
       slog('Kontrollerar hemsidorna gratis (egen e-postdomän och troliga namn) …');
-      await verifyLoop('#scb-bar', '#scb-prog');
+      await verifyLoop('#scb-bar', '#scb-prog', .5);
       await loadLeads();
     }
     const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60).length;
