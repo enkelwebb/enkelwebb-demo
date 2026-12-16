@@ -22,3 +22,8 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `salon-hair-wash-400.webp` | https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?w=400&q=60 |
 | `salon-hair-wash-500.webp` | https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?w=500&q=60 |
 | `barber-haircut-600.webp` | https://images.unsplash.com/photo-1605497788044-5a32c7078486?w=600&q=80 |
+| `electrician-socket-1000.webp` | https://images.unsplash.com/photo-1646640381839-02748ae8ddf0?auto=format&fit=crop&w=1000&q=85 |
+| `electrician-cable-900.webp` | https://images.unsplash.com/photo-1682345262055-8f95f3c513ea?auto=format&fit=crop&w=900&q=80 |
+| `electrical-cabinet-900.webp` | https://images.unsplash.com/photo-1753272691001-4d68806ac590?auto=format&fit=crop&w=900&q=80 |
+| `electrician-socket-900.webp` | https://images.unsplash.com/photo-1646640381839-02748ae8ddf0?auto=format&fit=crop&w=900&q=80 |
+| `electrician-helmet-900.webp` | https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=80 |
