@@ -801,6 +801,12 @@ function mailActions(l, after, make = mailFor) {
       const t = (await prepared()).text;
       try { await navigator.clipboard.writeText(t); toast('Mejltexten är kopierad'); } catch { toast('Kunde inte kopiera. Använd Skriv mejl.', true); }
     } }, 'Kopiera text'),
+    // Titta på salongens egen demosida innan mejlet (i ditt namn) länkar den. Fliken öppnas direkt så att popup-spärren inte tar den.
+    make === firstMailFor ? h('button', { class: 'btn ghost', type: 'button', title: 'Öppna salongens egen demosida', onclick: async () => {
+      const w = window.open('about:blank', '_blank');
+      const url = await ensureDemo(l);
+      if (w) { if (url) w.location.href = url; else w.close(); }
+    } }, 'Visa demo') : null,
     sent,
     h('button', { class: 'btn ghost', type: 'button', title: 'Salongen vill inte bli kontaktad igen', onclick: () => noThanks(l, after) }, 'Nej tack'));
 }
