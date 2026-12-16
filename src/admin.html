@@ -872,7 +872,7 @@ function webBadge(l) {
 function bdBadge(l) {
   if (l.has_bokadirekt === 1) return h('span', { class: 'badge good' }, 'Bokadirekt');
   if (l.has_bokadirekt === 0) return h('span', { class: 'badge plain' }, 'Inget Bokadirekt');
-  return h('span', { class: 'badge plain', style: 'opacity:.75' }, 'Okänt');
+  return h('span', { class: 'badge plain', style: 'opacity:.75' }, 'Bokadirekt okänt');
 }
 function statusBadges(l) {
   const b = [];
@@ -1245,7 +1245,8 @@ function callCard(l, pos, total) {
     h('div', { class: 'call-pos' }, h('span', {}, pos >= 0 ? `${pos + 1} av ${total} i kön` : 'Vald salong'), h('span', {}, l.area || '')),
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;flex-wrap:nowrap' }, h('h2', { class: 'call-name' }, nm(l)), scorePill(l.score)),
     h('div', { class: 'call-addr' }, [l.street, [l.postcode, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || l.area || ''),
-    h('div', { class: 'call-why' }, l.why || ''),
+    // Skäl som bara upprepar hemsidemärket visas inte två gånger.
+    l.why && l.why !== WEB_LABEL[l.web_status] ? h('div', { class: 'call-why' }, l.why) : null,
     h('div', { class: 'call-badges' }, webBadge(l), bdBadge(l), ...statusBadges(l)),
     l.source === 'google' ? h('p', { class: 'gattr' }, 'Namn, nummer och adress från Google Maps') : null,
     l.unsure ? h('div', { class: 'notice', style: 'margin-top:12px' }, icon('warn'), h('span', {}, l.unsure)) : null,
