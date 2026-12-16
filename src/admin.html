@@ -742,15 +742,21 @@ const capLink = after => h('button', { class: 'link', type: 'button', title: 'Da
 const NICHE_LINE = {
   salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
   beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.' };
-// Ingen egen demo per salong ligger ute än, så länken går till exempelmallen. Byt den i mejlet om du gjort en egen demo.
-const demoLink = l => `${SITE}/mall1.html`;
-function firstMailFor(l) {
+// Egen demosida per salong (enkelwebben.se/demo/<namn>, dold för Google, raderas efter 30 dagar). Den skapas när du
+// trycker Skriv mejl eller Kopiera text. Gick det inte, säger mejlet ärligt att länken är ett exempel.
+async function ensureDemo(l) {
+  if (l._demo) return l._demo;
+  try { l._demo = (await api(`leads/${l.id}/demo`, {})).url; }
+  catch (e) { toast('Ingen egen demosida kunde skapas: ' + e.message + ' Mejlet länkar exempelmallen.', true); return null; }
+  return l._demo;
+}
+function firstMailFor(l, demoUrl = l._demo) {
   const name = l.name || 'er salong';
-  const subject = `Gjorde ett förslag på hemsida åt ${name}`;
+  const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
   const body = ['Hej!', '',
     `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${l.city || l.area || 'er kommun'}. Jag hittade ingen hemsida`,
-    `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:`, '',
-    demoLink(l), '',
+    demoUrl ? `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:` : `för ${name}, så här skulle en kunna se ut:`, '',
+    demoUrl || `${SITE}/mall1.html`, '',
     NICHE_LINE[l.kind] || NICHE_LINE.salon, '',
     'Den kostar 3 000 kr, en gång – ingen månadsavgift. Vill ni ha den kan jag anpassa texter och',
     'bilder efter er, och hjälpa till att lägga upp den om ni vill.', '',
@@ -780,14 +786,20 @@ function mailFor(l) {
 }
 function mailActions(l, after, make = mailFor) {
   const m = make(l);
+  // Första mejlet: skapa salongens demosida först, så länken i mejlet går till den.
+  const prepared = async () => make === firstMailFor ? firstMailFor(l, await ensureDemo(l)) : m;
   const sent = chip(l.emailed ? 'Skickat ' + fmtDate(l.emailed) : 'Skickat', l.emailed, async (v, input) => {
     try { await save(l.id, { emailed: v ? today() : null }, v ? 'Markerat som mejlat' : 'Ändrat till ej mejlat'); after && after(); }
     catch { input.checked = !v; }
   });
   return h('div', { class: 'mail-actions' },
-    h('a', { class: 'btn primary', href: m.href }, icon('mail'), 'Skriv mejl'),
+    h('a', { class: 'btn primary', href: m.href, onclick: make === firstMailFor ? async ev => {
+      ev.preventDefault();
+      location.href = (await prepared()).href;
+    } : null }, icon('mail'), 'Skriv mejl'),
     h('button', { class: 'btn', type: 'button', onclick: async () => {
-      try { await navigator.clipboard.writeText(m.text); toast('Mejltexten är kopierad'); } catch { toast('Kunde inte kopiera. Använd Skriv mejl.', true); }
+      const t = (await prepared()).text;
+      try { await navigator.clipboard.writeText(t); toast('Mejltexten är kopierad'); } catch { toast('Kunde inte kopiera. Använd Skriv mejl.', true); }
     } }, 'Kopiera text'),
     sent,
     h('button', { class: 'btn ghost', type: 'button', title: 'Salongen vill inte bli kontaktad igen', onclick: () => noThanks(l, after) }, 'Nej tack'));

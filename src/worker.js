@@ -697,6 +697,8 @@ async function googleApi(req, env, path, body) {
 
 // ── Demosidor per salong ──
 const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
+// "Nej tack" (do_not_call): demosidan försvinner direkt och raderas samma natt.
+const DEMO_REFUSED = 'lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1)';
 async function demoTemplate(req, env) {
   const r = await env.ASSETS.fetch(new Request(new URL('/mall1', req.url)));
   if (!r.ok) throw new HttpError(500, 'Grundmallen kunde inte läsas.');
@@ -710,18 +712,19 @@ async function demoPage(req, env, p) {
   const slug = p.slice('/demo/'.length).replace(/\/$/, '');
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
   await ensureSchema(env);
-  const row = await env.DB.prepare(`SELECT name, city FROM demos WHERE slug = ? AND ${DEMO_FRESH}`).bind(slug).first();
+  const row = await env.DB.prepare(`SELECT name, city FROM demos WHERE slug = ? AND ${DEMO_FRESH} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
   if (!row) return notFound(req, env);
   const html = renderDemo(await demoTemplate(req, env), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
-    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
   } });
 }
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
 async function createDemo(req, env, id) {
-  const lead = await env.DB.prepare('SELECT id, name, city, area FROM leads WHERE id = ?').bind(id).first();
+  const lead = await env.DB.prepare('SELECT id, name, city, area, do_not_call FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
+  if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   const own = await env.DB.prepare(`SELECT slug, created FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id).first();
   const site = new URL(req.url).origin;
   if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
@@ -855,7 +858,7 @@ export default {
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
       ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
-      env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads)`),
+      env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
     ]);
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
