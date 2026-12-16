@@ -50,6 +50,8 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 | `src/admin.html` | The admin app at `enkelwebben.se/admin`: Översikt, Ring (one salon at a time), Lista, Hitta salonger (Google or OpenStreetMap), Besökare. Inline JS runs under a nonce CSP, so no inline event handlers |
 | `src/login.html` | Login page |
 | `tests/leads.test.mjs` | `node tests/leads.test.mjs` — offline checks of `src/leads.js` |
+| `src/scb.js` | SCB business register import: one page of 1000 companies per call, filtered in memory (`scbKeep`), only AB/HB/KB salons without opt-out blocks are stored |
+| `tests/scb.test.mjs` | `node tests/scb.test.mjs` — the real Worker router on in-memory SQLite with a fake SCB/Google server: `scb/page` filters, duplicates, opt-outs after import, `google/findsite` (ID-only mask, caps) |
 
 ## Order form behaviour (both versions share the code)
 

@@ -520,6 +520,29 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
       <div><h1 id="h-hamta">Hitta salonger</h1><p>Hämta frisörer i en kommun eller ett län. Verktyget sorterar bort kedjor och kontrollerar hemsidorna.</p></div>
     </div>
     <div class="grid g2">
+      <div class="card span2" id="scb-card">
+        <h2>Hämta från SCB (företagsregistret)</h2>
+        <div id="scb-setup" class="hidden">
+          <p class="sub">Inte kopplat än.</p>
+          <div class="notice info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Lägg in din SCB-nyckel som hemligheten <b>SCB_API_KEY</b> i Cloudflare (samma ställe som lösenordet). Stegen står i README.md, avsnittet "SCB". SCB:s API är gratis.</span></div>
+        </div>
+        <div id="scb-ready" class="hidden">
+          <p class="sub">Bara aktiebolag, handelsbolag och kommanditbolag som är öppna, har 1–9 anställda, inte är kedjor och inte har reklam-, e-post- eller telefonspärr. Enskilda firmor sparas aldrig. Hemsidan kontrolleras sedan gratis.</p>
+          <form id="scb-form" class="stack">
+            <div class="fg">
+              <label class="field"><span>Bransch</span><select id="scb-sni"><option value="96.210">Frisörer (96.210)</option><option value="96.220">Skönhetsvård (96.220)</option></select></label>
+              <label class="field"><span>Kommun</span><select id="scb-kommun"><option value="2181">Sandviken</option><option value="2180">Gävle</option><option value="1488">Trollhättan</option><option value="1487">Vänersborg</option></select></label>
+            </div>
+            <div class="row"><button class="btn primary" type="submit" id="scb-go">Hämta från SCB</button><button class="btn hidden" type="button" id="scb-stop">Stoppa</button></div>
+          </form>
+          <div id="scb-status" class="hidden">
+            <div class="progress"><div id="scb-bar"></div></div>
+            <div class="small muted" id="scb-prog"></div>
+            <div class="log" id="scb-log"></div>
+          </div>
+          <div id="scb-google"></div>
+        </div>
+      </div>
       <div class="card" id="g-card">
         <h2>Hämta från Google Maps</h2>
         <div id="g-setup" class="hidden">
@@ -757,7 +780,7 @@ async function api(path, body) {
 
 // ── Data ──────────────────────────────────────────────────
 const S = { leads: [], byId: new Map(), today: today(), view: 'oversikt', ringId: null, skipped: new Set(), listLimit: 150, visDays: 30, summary: null,
-  live: new Map(), g: { configured: false, usage: null }, gAreas: [], gFail: new Map() };
+  live: new Map(), g: { configured: false, usage: null }, scb: { configured: false }, gAreas: [], gFail: new Map() };
 
 // Google-salonger: i databasen finns bara plats-ID och dina egna uppgifter. Namn, nummer, adress och hemsida
 // hämtas från Google och finns bara här i minnet (S.live) tills sidan laddas om.
@@ -864,6 +887,7 @@ function statusBadges(l) {
   if (l.follow_up && !l.ordered) b.push(h('span', { class: 'badge warn' }, 'Ring igen ' + fmtDate(l.follow_up)));
   if (l.attempts && !l.answered) b.push(h('span', { class: 'badge plain' }, 'Ej svar ×' + l.attempts));
   if (l.kind === 'barber') b.push(h('span', { class: 'badge plain' }, 'Barberare'));
+  if (l.kind === 'beauty') b.push(h('span', { class: 'badge plain' }, 'Skönhetsvård'));
   return b;
 }
 const q = s => encodeURIComponent(s);
@@ -1500,7 +1524,9 @@ function drawDrawer(id) {
       } }, 'Spara')),
       h('div', {}, h('h3', {}, 'Fel i listan'), wrongMenu(l, () => { close(); render(); })),
       h('div', {}, h('h3', {}, 'Om posten'), h('dl', { class: 'kv' },
-        h('dt', {}, 'Källa'), h('dd', {}, l.source === 'osm' ? 'OpenStreetMap' : l.source === 'google' ? 'Google Maps (namn, nummer och adress hämtas från Google och sparas inte)' : 'Manuellt tillagd'),
+        h('dt', {}, 'Källa'), h('dd', {}, l.source === 'osm' ? 'OpenStreetMap' : l.source === 'google' ? 'Google Maps (namn, nummer och adress hämtas från Google och sparas inte)' : l.source === 'scb' ? 'SCB:s företagsregister' : 'Manuellt tillagd'),
+        l.org_nr ? [h('dt', {}, 'Org.nr'), h('dd', {}, l.org_nr.replace(/^(\d{6})(\d{4})$/, '$1-$2'))] : null,
+        l.place_id ? [h('dt', {}, 'Google Maps'), h('dd', {}, h('a', { href: 'https://www.google.com/maps/place/?q=place_id:' + encodeURIComponent(l.place_id), target: '_blank', rel: 'noopener' }, 'Öppna platsen'))] : null,
         h('dt', {}, 'Hemsida'), h('dd', {}, l.web_url ? h('a', { href: l.web_url, target: '_blank', rel: 'noopener' }, l.web_url) : 'Ingen hittad'),
         info.title ? [h('dt', {}, 'Sidans titel'), h('dd', {}, info.title)] : null,
         info.builder ? [h('dt', {}, 'Byggd med'), h('dd', {}, info.builder)] : null,
@@ -1537,6 +1563,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.p
 let stopFlag = false, busy = false;
 function renderHamta() {
   renderGoogleCard();
+  renderScbCard();
   const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source !== 'google' || l.live)).length;
   const waiting = S.leads.filter(l => !l.web_checked_at && !l.chain && l.source === 'google' && !l.live).length;
   $('#ver-sub').textContent = (un ? `${fmt(un)} salonger har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.') +
@@ -1807,6 +1834,88 @@ $('#g-form').addEventListener('submit', async e => {
 });
 $('#g-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar efter pågående steg …'); });
 
+// ── SCB ───────────────────────────────────────────────────
+// Ett anrop per sida (1 000 företag). Workern filtrerar och sparar; här visas bara hur det gick.
+const SCB_DROP = { kommun: 'annan kommun', form: 'enskild firma eller annan bolagsform', closed: 'nedlagda', block: 'med spärr', size: 'fel storlek',
+  sni: 'frisör/skönhet bara som bisyssla', chain: 'kedjor', duplicate: 'dubbletter', invalid: 'utan namn' };
+async function loadScb() { try { S.scb = await api('scb/status'); } catch { S.scb = { configured: false }; } }
+function renderScbCard() {
+  const on = !!(S.scb && S.scb.configured);
+  $('#scb-setup').classList.toggle('hidden', on);
+  $('#scb-ready').classList.toggle('hidden', !on);
+  $('#scb-go').disabled = busy;
+  renderScbGoogle();
+}
+// SCB-salonger där den gratis kontrollen inte hittade någon hemsida: fråga Google (bara plats-ID, sedan hemsidan).
+const scbNoSite = () => S.leads.filter(l => l.source === 'scb' && !l.chain && l.web_checked_at && !l.google_checked_at && ['none', 'possible'].includes(l.web_status));
+function renderScbGoogle() {
+  const el = $('#scb-google'), todo = scbNoSite();
+  if (!S.g.configured || !todo.length) { el.replaceChildren(); return; }
+  const left = gLeft('details');
+  el.replaceChildren(h('div', { class: 'notice info', style: 'margin-top:14px' }, h('span', {},
+    `${fmt(todo.length)} SCB-salonger har ingen hemsida som vi hittat själva. Google kan kontrollera dem: en gratis ID-sökning per salong, och ett salongsuppslag (${fmt(left)} kvar idag) för dem Google känner till.`)),
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', disabled: !left || busy, onclick: e => scbFindSites(e.currentTarget) },
+      left ? `Leta hemsida via Google (${fmt(Math.min(todo.length, left))} st)` : 'Dagens salongsuppslag är slut')));
+}
+async function scbFindSites(btn) {
+  if (busy) return;
+  const todo = scbNoSite().slice(0, gLeft('details'));
+  if (!todo.length) return;
+  busy = true; stopFlag = false; btn.disabled = true;
+  $('#scb-status').classList.remove('hidden');
+  const sum = { checked: 0, found: 0, noSite: 0, noPlace: 0 };
+  let stopped = null;
+  try {
+    for (let i = 0; i < todo.length && !stopFlag && !stopped; i += 3) {
+      const d = await api('google/findsite', { ids: todo.slice(i, i + 3).map(l => l.id) });
+      setUsage(d.usage); d.leads.forEach(putLead); stopped = d.stopped;
+      for (const k in sum) sum[k] += d[k] || 0;
+      setProg('#scb-bar', '#scb-prog', Math.min(1, (i + 3) / todo.length), `Google: ${fmt(sum.checked)} av ${fmt(todo.length)} kontrollerade`);
+    }
+    $('#scb-log').append(h('div', { class: 'ok' }, `Google: ${fmt(sum.found)} hade en hemsida (kontrollerad), ${fmt(sum.noSite)} saknar hemsida hos Google, ${fmt(sum.noPlace)} finns inte på Google Maps.`));
+    if (stopped) $('#scb-log').append(h('div', { class: 'err' }, stopped));
+  } catch (e) { toast(e.message, true); }
+  finally { busy = false; renderHamta(); updateRingCount(); }
+}
+$('#scb-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const sni = $('#scb-sni').value, kSel = $('#scb-kommun'), kommun = kSel.value, area = kSel.options[kSel.selectedIndex].text;
+  const slog = (m, c) => $('#scb-log').append(h('div', { class: c || '' }, m));
+  busy = true; stopFlag = false;
+  $('#scb-go').disabled = true; $('#scb-stop').classList.remove('hidden');
+  $('#scb-status').classList.remove('hidden'); $('#scb-log').replaceChildren();
+  const sum = { received: 0, added: 0, existing: 0, matched: 0, stopped: 0 }, dropped = {};
+  let cursor = null, pages = 0, d;
+  try {
+    do {
+      setProg('#scb-bar', '#scb-prog', .05 + .45 * (1 - 1 / (pages + 1.5)), `Hämtar sida ${pages + 1} från SCB … ${fmt(sum.received)} företag lästa, ${fmt(sum.added)} sparade`);
+      d = await api('scb/page', { sni, kommun, area, cursor });
+      pages++; cursor = d.nextCursor;
+      for (const k in sum) sum[k] += d[k] || 0;
+      for (const [k, n] of Object.entries(d.dropped || {})) dropped[k] = (dropped[k] || 0) + n;
+      if (d.hasMore) await new Promise(r => setTimeout(r, 300)); // SCB tillåter högst 5 anrop per sekund
+    } while (d.hasMore && cursor != null && !stopFlag);
+    const gone = Object.entries(dropped).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${fmt(n)} ${SCB_DROP[k] || k}`);
+    slog(`SCB: ${fmt(sum.received)} företag i branschen i hela landet. ${fmt(sum.added)} nya salonger i ${area}` +
+      (sum.existing + sum.matched ? `, ${fmt(sum.existing + sum.matched)} fanns redan` : '') + '.', 'ok');
+    if (gone.length) slog('Bortsorterade: ' + gone.join(', ') + '.');
+    if (sum.stopped) slog(`${fmt(sum.stopped)} salonger som redan fanns i listan har nu spärr eller är nedlagda och ringas inte.`, 'err');
+    if (d.sizeFilter === false) slog('SCB:s storleksklasser kändes inte igen, så storleken filtrerades inte.', 'err');
+    if (stopFlag) { slog('Stoppad. Hämta igen för att ta resten (redan sparade salonger dubbleras inte).'); return; }
+    await loadLeads();
+    if (sum.added) {
+      slog('Kontrollerar hemsidorna gratis (egen e-postdomän och troliga namn) …');
+      await verifyLoop('#scb-bar', '#scb-prog');
+      await loadLeads();
+    }
+    const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60).length;
+    slog(`Klart. ${fmt(good)} SCB-salonger i ${area} är bra kandidater att ringa.`, 'ok');
+  } catch (err) { slog(err.message, 'err'); }
+  finally { busy = false; $('#scb-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
+});
+$('#scb-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar efter pågående sida …'); });
+
 // ── Besökare ──────────────────────────────────────────────
 for (const b of $$('#vis-range button')) b.addEventListener('click', () => { S.visDays = Number(b.dataset.days); renderVisitors(); });
 async function renderVisitors() {
@@ -1905,7 +2014,7 @@ $('#refresh').addEventListener('click', async () => { try { await loadLeads(); r
 $('#ring-area').addEventListener('change', () => { S.ringId = null; updateRingCount(); renderRing(); });
 $('#ring-min').addEventListener('change', () => { S.ringId = null; updateRingCount(); renderRing(); });
 (async () => {
-  try { await Promise.all([loadLeads(), loadGoogle()]); } catch (e) { toast(e.message, true); }
+  try { await Promise.all([loadLeads(), loadGoogle(), loadScb()]); } catch (e) { toast(e.message, true); }
   show(location.hash.slice(1) || 'oversikt');
 })();
 </script>
