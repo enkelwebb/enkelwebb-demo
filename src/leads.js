@@ -403,6 +403,13 @@ export function isLegalEntityNr(nr) {
   return ten.length === 10 && Number(ten[2]) >= 2;
 }
 
+// Huvudbranschen (rangordning 1) som bara siffror, eller null om SCB inte skickade någon.
+function mainSni(row) {
+  if (!Array.isArray(row.naringsgrenar) || !row.naringsgrenar.length) return null;
+  const main = [...row.naringsgrenar].sort((a, b) => (a.rangordning ?? 99) - (b.rangordning ?? 99))[0];
+  return digitsOnly(main && main.naringsgren) || null;
+}
+
 // Ska raden in i säljlistan? ctx = { kommun, sni, okJur: [koder för AB/HB/KB], okSize: [storleksklasser] eller null,
 // blocklist }. Svar: { keep: true } eller { keep: false, reason } där reason är form/closed/kommun/block/size/sni/chain.
 export function scbKeep(row, ctx) {
@@ -412,18 +419,30 @@ export function scbKeep(row, ctx) {
   if (row.slutDat) return { keep: false, reason: 'closed' };
   if (ctx.kommun && String(row.kommunSate || '') !== String(ctx.kommun)) return { keep: false, reason: 'kommun' };
   // [assumption] 0 = ingen spärr (kontrolleras i första testfrågan). Saknat värde räknas som 0.
-  if (Number(row.reklamSparrTyp || 0) !== 0 || Number(row.epostSparrTyp || 0) !== 0) return { keep: false, reason: 'block' };
+  // Telefonspärr räknas också: Oliver ringer salongerna, så en spärr mot telefonförsäljning respekteras.
+  if (['reklamSparrTyp', 'epostSparrTyp', 'telefonSparrTyp'].some(k => Number(row[k] || 0) !== 0)) return { keep: false, reason: 'block' };
   if (ctx.okSize && !ctx.okSize.map(String).includes(String(row.anstKl))) return { keep: false, reason: 'size' };
-  if (ctx.sni && Array.isArray(row.naringsgrenar) && row.naringsgrenar.length) {
-    const main = [...row.naringsgrenar].sort((a, b) => (a.rangordning ?? 99) - (b.rangordning ?? 99))[0];
-    if (digitsOnly(main.naringsgren) !== digitsOnly(ctx.sni)) return { keep: false, reason: 'sni' };
-  }
+  if (ctx.sni && mainSni(row) && mainSni(row) !== digitsOnly(ctx.sni)) return { keep: false, reason: 'sni' };
   if (Number(row.aeAnt || 0) > 2) return { keep: false, reason: 'chain' };
   if (judgeLead({ name: row.namn }, ctx.blocklist || []).chain) return { keep: false, reason: 'chain' };
   return { keep: true };
 }
 
+// Finns salongen redan i listan från en annan källa? Samma telefonnummer, eller samma namn på samma ort/område.
+// row = { phone, names: [normaliserade namn att jämföra med], city }, candidates = rader med phone, norm_name, city, area.
+// Samma regel som Google-importen alltid haft; nu delad så att SCB-importen använder exakt samma.
+export function findDuplicate(row, candidates, area) {
+  const names = (row.names || []).filter(Boolean);
+  const places = [fold(row.city), fold(area)];
+  return candidates.find(d => (row.phone && d.phone === row.phone) ||
+    (names.includes(d.norm_name) && [d.city, d.area].some(x => x && places.includes(fold(x))))) || null;
+}
+
+// SCB skriver orter med versaler (GÄVLE). Samma form som övriga källor (Gävle), annars räknas det som två orter.
+const titleCase = s => (s ? s.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('sv')) : s);
+
 // Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
+// Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', annars 'salon'.
 export function scbToLead(row, area) {
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(row.namn, 120);
@@ -438,7 +457,7 @@ export function scbToLead(row, area) {
     phone, phone_display: phone ? fmtPhone(phone) : null,
     email: email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email.toLowerCase() : null,
     website: null, facebook: null, instagram: null,
-    street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: str(pa.postOrt, 60) || str(area, 60),
-    area: str(area, 60), lat: null, lon: null, kind: 'salon', brand: null,
+    street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: titleCase(str(pa.postOrt, 60)) || str(area, 60),
+    area: str(area, 60), lat: null, lon: null, kind: mainSni(row) === '96220' ? 'beauty' : 'salon', brand: null,
   };
 }

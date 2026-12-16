@@ -218,6 +218,7 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   eq(why({ kommunSate: '2181' }), 'kommun');
   eq(why({ reklamSparrTyp: 21 }), 'block', 'reklamspärr');
   eq(why({ epostSparrTyp: 1 }), 'block', 'e-postspärr');
+  eq(why({ telefonSparrTyp: 1 }), 'block', 'telefonspärr (Oliver ringer)');
   eq(why({ anstKl: '5' }), 'size');
   eq(why({ naringsgrenar: [{ rangordning: 1, naringsgren: '47750' }, { rangordning: 2, naringsgren: '96210' }] }), 'sni', 'frisör bara som bisyssla');
   eq(why({ aeAnt: 3 }), 'chain', 'tre arbetsställen = kedja');
@@ -229,10 +230,26 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
 
   const l = L.scbToLead(good, 'Gävle');
   eq([l.source, l.source_id, l.org_nr, l.phone, l.email, l.street, l.postcode, l.city, l.area],
-    ['scb', '5591234567', '5591234567', '+4626123456', 'info@klippverket.se', 'Storgatan 1', '80320', 'GÄVLE', 'Gävle']);
+    ['scb', '5591234567', '5591234567', '+4626123456', 'info@klippverket.se', 'Storgatan 1', '80320', 'Gävle', 'Gävle'], 'ort i samma form som andra källor');
+  eq(l.kind, 'salon');
+  eq(L.scbToLead({ ...good, naringsgrenar: [{ rangordning: 1, naringsgren: '96220' }] }, 'Gävle').kind, 'beauty', 'skönhetsvård');
+  eq(L.scbToLead({ ...good, postAdress: { postOrt: 'UPPLANDS VÄSBY' } }, 'X').city, 'Upplands Väsby');
+  eq(L.scbToLead({ ...good, postAdress: { postOrt: 'ÖSTRA KARUP-HÅLAN' } }, 'X').city, 'Östra Karup-Hålan');
   eq(L.scbToLead({ ...good, orgNr: '850101-1234' }, 'Gävle'), null, 'personnummer blir aldrig en post');
   eq(L.scbToLead({ ...good, epost: 'inte en adress', tel: null, postAdress: null }, 'Gävle').email, null);
   eq(L.scbToLead({ ...good, postAdress: null }, 'Gävle').city, 'Gävle');
+
+  // Dubbletter: samma regel för Google- och SCB-importen
+  const cands = [
+    { id: 1, phone: '+4626123456', norm_name: 'annat namn', city: 'Sandviken', area: 'Sandviken' },
+    { id: 2, phone: null, norm_name: 'salong x', city: 'Gävle', area: 'Gävle' },
+    { id: 3, phone: null, norm_name: 'g:abc', city: null, area: 'Gävle' },
+  ];
+  eq(L.findDuplicate({ phone: '+4626123456', names: ['ny'], city: 'Gävle' }, cands, 'Gävle')?.id, 1, 'samma nummer, annan källa');
+  eq(L.findDuplicate({ phone: null, names: ['salong x'], city: 'GÄVLE' }, cands, 'X')?.id, 2, 'samma namn och ort');
+  eq(L.findDuplicate({ phone: null, names: ['salong x'], city: 'Sandviken' }, cands, 'Sandviken'), null, 'samma namn, annan ort');
+  eq(L.findDuplicate({ phone: null, names: ['salong y', 'g:abc'], city: 'Gävle' }, cands, 'Gävle')?.id, 3, 'hashat Google-namn i samma område');
+  eq(L.findDuplicate({ phone: null, names: [], city: 'Gävle' }, cands, 'Gävle'), null);
 
   // E-postdomän som första hemsidegissning
   eq(L.emailDomain('Info@SalongX.se'), 'salongx.se');
