@@ -67,7 +67,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 - Price inputs get " kr" appended on blur. Services repeater has a duration dropdown (5-minute steps).
 - Fields sent with every submission besides the visible ones: `datum`, `villkorsversion`, `_subject`, `paket`, `pris` (base price), `totalpris` (incl. publiceringshjälp), and the consent checkboxes `villkor_godkanda`, `bestallning_bekraftad`, `gdpr_godkand`, `kontakt_godkand` (value `ja`).
 - Opening hours are sent as `oppnar_<dag>`, `stanger_<dag>`, `stangt_<dag>` with `mandag` … `sondag`.
-- **`villkorsversion` is currently `v1.1 — 2026-12-02`.** If the terms text in `#sec-legal` changes, bump this in *both* forms.
+- **`villkorsversion` is currently `v1.2 — 2026-12-16`** (v1.2: GDPR text names contract + bookkeeping as the legal basis instead of consent). If the terms text in `#sec-legal` changes, bump this in *both* forms.
 
 ## Known issues / TODO (in priority order)
 
