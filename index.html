@@ -274,19 +274,17 @@
     }
 
     .section-label {
-      font-size: 0.65rem;
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: var(--light);
-      margin-bottom: 20px;
+      font-size: 0.875rem;
+      color: var(--ink-2);
+      margin-bottom: 16px;
     }
 
     .section-title {
       font-family: 'Syne', sans-serif;
       font-size: clamp(1.8rem, 3vw, 2.6rem);
-      font-weight: 700;
+      font-weight: 500;
       line-height: 1.1;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.03em;
       color: var(--ink);
     }
 
@@ -308,17 +306,17 @@
 
     .step-num {
       font-family: 'Syne', sans-serif;
-      font-size: 0.7rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      color: var(--light);
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ink-2);
       padding-top: 4px;
+      font-variant-numeric: tabular-nums;
     }
 
     .step-title {
       font-family: 'Syne', sans-serif;
       font-size: 1.05rem;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--ink);
       margin-bottom: 10px;
       letter-spacing: -0.01em;
@@ -327,7 +325,7 @@
     .step-desc {
       font-size: 0.85rem;
       line-height: 1.75;
-      color: var(--mid);
+      color: var(--ink-2);
     }
 
     /* ── WORK / GALLERY ── */
@@ -346,7 +344,7 @@
     .work-header-right {
       font-size: 0.82rem;
       line-height: 1.7;
-      color: var(--mid);
+      color: var(--ink-2);
       max-width: 280px;
       text-align: right;
     }
@@ -383,7 +381,6 @@
       transition: transform 0.6s ease;
     }
 
-    .template-card:hover .preview-inner { transform: scale(1.03); }
 
     /* Template 1 preview — dark barber style */
     .preview-1 {
@@ -524,10 +521,8 @@
 
     .template-name {
       font-family: 'Syne', sans-serif;
-      font-size: 0.85rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      font-size: 1rem;
+      font-weight: 500;
       color: var(--ink);
     }
 
@@ -535,7 +530,6 @@
       font-size: 0.75rem;
       color: var(--mid);
       margin-top: 4px;
-      letter-spacing: 0.05em;
     }
 
     .template-action {
@@ -543,25 +537,21 @@
       align-items: center;
       gap: 10px;
       font-family: 'Syne', sans-serif;
-      font-size: 0.7rem;
-      font-weight: 600;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--mid);
-      transition: color 0.2s, gap 0.2s;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: color 160ms var(--ease);
     }
 
-    .template-card:hover .template-action { color: var(--green); gap: 16px; }
+    .template-card:hover .template-action { color: var(--green); }
 
     .template-tag {
       position: absolute;
       top: 20px;
       left: 20px;
       font-family: 'Syne', sans-serif;
-      font-size: 0.65rem;
-      font-weight: 700;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
+      font-size: 0.8125rem;
+      font-weight: 500;
       color: var(--white);
       background: var(--ink);
       padding: 6px 14px;
@@ -591,27 +581,16 @@
       background: var(--green);
     }
 
-    .price-card::before {
-      content: '';
-      position: absolute;
-      top: -80px; right: -80px;
-      width: 240px; height: 240px;
-      border-radius: 50%;
-      border: 1px solid rgba(255,255,255,0.05);
-    }
-
     .price-label {
-      font-size: 0.65rem;
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: rgba(255,255,255,0.4);
+      font-size: 0.875rem;
+      color: rgba(255,255,255,0.65);
       margin-bottom: 24px;
     }
 
     .price-name {
       font-family: 'Syne', sans-serif;
       font-size: 1.4rem;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--white);
       margin-bottom: 8px;
     }
@@ -619,18 +598,18 @@
     .price-amount {
       font-family: 'Syne', sans-serif;
       font-size: 3.5rem;
-      font-weight: 800;
+      font-weight: 500;
       color: var(--white);
       line-height: 1;
       margin-bottom: 4px;
       letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
     }
 
     .price-note {
       font-size: 0.75rem;
-      color: rgba(255,255,255,0.4);
+      color: rgba(255,255,255,0.65);
       margin-bottom: 48px;
-      letter-spacing: 0.05em;
     }
 
     .price-features {
@@ -664,17 +643,15 @@
       align-items: center;
       gap: 12px;
       font-family: 'Syne', sans-serif;
-      font-size: 0.72rem;
-      font-weight: 600;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
+      font-size: 0.9375rem;
+      font-weight: 500;
       color: var(--ink);
       background: var(--white);
       padding: 15px 32px;
       text-decoration: none;
-      transition: background 0.2s, gap 0.2s;
+      transition: background-color 160ms var(--ease);
     }
-    .price-cta:hover { background: var(--bg); gap: 18px; }
+    .price-cta:hover { background: var(--bg); }
 
     .price-addon {
       grid-column: 1 / -1;
@@ -701,39 +678,30 @@
       align-items: center;
       gap: 12px;
       font-family: 'Syne', sans-serif;
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
+      font-size: 0.9375rem;
+      font-weight: 500;
       color: var(--white);
       background: var(--green);
       padding: 16px 32px;
       text-decoration: none;
-      transition: background 0.2s, gap 0.2s;
+      transition: background-color 160ms var(--ease);
     }
-    .contact-form-btn:hover { background: var(--green-light); gap: 18px; }
+    .contact-form-btn:hover { background: var(--ink); }
 
     .contact-tagline {
       font-family: 'Syne', sans-serif;
       font-size: clamp(2rem, 4vw, 3.5rem);
-      font-weight: 700;
+      font-weight: 500;
       line-height: 1.05;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.03em;
       color: var(--ink);
       margin-bottom: 32px;
-    }
-
-    .contact-tagline em {
-      font-family: 'Epilogue', sans-serif;
-      font-style: italic;
-      font-weight: 300;
-      color: var(--mid);
     }
 
     .contact-desc {
       font-size: 0.9rem;
       line-height: 1.8;
-      color: var(--mid);
+      color: var(--ink-2);
       max-width: 380px;
     }
 
@@ -750,23 +718,19 @@
       padding: 24px 0;
       border-bottom: 1px solid var(--rule);
       text-decoration: none;
-      transition: padding-left 0.2s;
     }
 
     .contact-row:first-child { border-top: 1px solid var(--rule); }
-    .contact-row:hover { padding-left: 8px; }
 
     .contact-row-label {
-      font-size: 0.68rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--light);
+      font-size: 0.875rem;
+      color: var(--ink-2);
     }
 
     .contact-row-value {
       font-family: 'Syne', sans-serif;
       font-size: 0.9rem;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--ink);
       transition: color 0.2s;
     }
@@ -784,17 +748,14 @@
 
     .footer-logo {
       font-family: 'Syne', sans-serif;
-      font-size: 0.85rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
+      font-size: 1.0625rem;
+      font-weight: 600;
       color: var(--ink);
     }
 
     .footer-copy {
-      font-size: 0.7rem;
-      color: var(--light);
-      letter-spacing: 0.08em;
+      font-size: 0.8125rem;
+      color: var(--ink-2);
     }
     .footer-link { color: var(--mid); text-underline-offset: 3px; }
     .footer-link:hover { color: var(--ink); }
@@ -849,7 +810,7 @@
     @media (max-width: 860px) {
       .section-label, .template-tag, .price-label, .contact-row-label, .step-num { font-size: 0.75rem; }
       .footer-copy { font-size: 0.75rem; }
-      .contact-form-btn { width: 100%; justify-content: center; text-align: center; letter-spacing: 0.08em; padding: 18px 20px; }
+      .contact-form-btn { width: 100%; justify-content: center; text-align: center; padding: 16px 20px; }
       .price-cta { width: 100%; justify-content: center; padding: 16px 20px; }
       .template-info { padding: 22px 20px; }
       .contact-row { padding: 20px 0; }
@@ -1106,7 +1067,7 @@
   <!-- CONTACT -->
   <section class="contact" id="kontakt">
     <div class="contact-left reveal">
-      <h2 class="contact-tagline">Redo att<br>komma<br><em>igång?</em></h2>
+      <h2 class="contact-tagline">Redo att<br>komma<br>igång?</h2>
       <p class="contact-desc">Hör av dig via telefon eller mejl så berättar vi mer — eller fyll i vårt beställningsformulär direkt så återkommer vi inom kort.</p>
       <a href="enkel-webb-formular-public.html" class="contact-form-btn reveal" style="margin-top:32px">
         Fyll i beställningsformulär
