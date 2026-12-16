@@ -123,6 +123,7 @@ main{max-width:1340px;margin:0 auto;padding:30px 24px 60px;overflow-x:clip}
 .btn.danger:hover{border-color:var(--red);background:rgba(255,107,107,.12)}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 .btn.ghost:hover{color:var(--ink);border-color:var(--line)}
+.optout summary{cursor:pointer;list-style-position:inside}
 .btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none;filter:none}
 .btn.big{min-height:58px;font-size:1.05rem;padding:12px 22px;border-radius:12px}
 button.link{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:.18em;color:var(--green-ink);font-size:inherit}
@@ -777,7 +778,55 @@ function mailActions(l, after, make = mailFor) {
     h('button', { class: 'btn', type: 'button', onclick: async () => {
       try { await navigator.clipboard.writeText(m.text); toast('Mejltexten är kopierad'); } catch { toast('Kunde inte kopiera. Använd Skriv mejl.', true); }
     } }, 'Kopiera text'),
-    sent);
+    sent,
+    h('button', { class: 'btn ghost', type: 'button', title: 'Salongen vill inte bli kontaktad igen', onclick: () => noThanks(l, after) }, 'Nej tack'));
+}
+// "Nej tack" (svar på mejl, klagomål): salongen kontaktas aldrig igen. Lägg också till den i optout.csv (check-optout.ps1).
+async function noThanks(l, after) {
+  if (!confirm(`${nm(l)} vill inte bli kontaktad. Ta bort från mejllistorna för gott?`)) return;
+  const notes = [l.notes, `Nej tack ${today()}`].filter(Boolean).join('\n');
+  try { await save(l.id, { ...outcomePatch('no_contact'), notes }, 'Kontaktas inte igen'); after && after(); } catch { /* save visar felet */ }
+}
+// Spärrlistan (projects/enkelwebben/optout.csv): klistra in den, så markeras matchande salonger "kontakta inte".
+// Matchar på org.nr, e-post eller domän. Inget skickas någonstans utom till adminens egen lista.
+function parseOptout(text) {
+  const lines = String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const head = lines[0].toLowerCase().split(',').map(x => x.trim());
+  const at = k => head.indexOf(k);
+  const hasHead = at('orgnr') >= 0 || at('email') >= 0 || at('domain') >= 0;
+  return (hasHead ? lines.slice(1) : lines).map(line => {
+    const c = line.split(',').map(x => x.trim().replace(/^"|"$/g, ''));
+    if (!hasHead) { const v = c[0].toLowerCase(); return v.includes('@') ? { email: v } : /^\d[\d-]{9,}$/.test(v) ? { orgnr: v.replace(/\D/g, '').slice(-10) } : { domain: v.replace(/^@/, '') }; }
+    return { orgnr: (c[at('orgnr')] || '').replace(/\D/g, '').slice(-10), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, '') };
+  }).filter(r => r.orgnr || r.email || r.domain);
+}
+function optoutMatches(rows) {
+  const org = new Set(rows.map(r => r.orgnr).filter(x => x && x.length === 10));
+  const mail = new Set(rows.map(r => r.email).filter(Boolean));
+  const dom = new Set(rows.map(r => r.domain).filter(Boolean));
+  return S.leads.filter(l => !l.do_not_call && ((l.org_nr && org.has(String(l.org_nr).replace(/\D/g, '').slice(-10)))
+    || (l.email && (mail.has(l.email.toLowerCase()) || dom.has(l.email.toLowerCase().split('@')[1])))));
+}
+function optoutCard(after) {
+  const ta = h('textarea', { rows: 4, placeholder: 'added,orgnr,email,domain,reason,note\n2027-01-05,5561234567,info@firma.se,,nej-tack,svar', 'aria-label': 'Spärrlista' });
+  const out = h('p', { class: 'small muted' });
+  const run = async () => {
+    const rows = parseOptout(ta.value);
+    if (!rows.length) { out.textContent = 'Klistra in optout.csv först.'; return; }
+    const hit = optoutMatches(rows);
+    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Ingen salong i listan matchar (eller så är de redan markerade).`; return; }
+    if (!confirm(`${fmt(hit.length)} ${hit.length === 1 ? 'salong matchar' : 'salonger matchar'} spärrlistan. Markera som "kontakta inte"?`)) return;
+    let n = 0;
+    for (const l of hit) { try { await save(l.id, { ...outcomePatch('no_contact'), notes: [l.notes, `Spärrlista ${today()}`].filter(Boolean).join('\n') }); n++; } catch { break; } }
+    out.textContent = `${fmt(n)} av ${fmt(hit.length)} markerade som kontakta inte.`;
+    toast(`${fmt(n)} markerade som kontakta inte`);
+    after && after();
+  };
+  return h('details', { class: 'card optout', style: 'margin-bottom:16px' },
+    h('summary', {}, h('strong', {}, 'Spärrlista (nej tack)')),
+    h('p', { class: 'sub', style: 'margin:8px 0' }, 'Klistra in optout.csv. Salonger med samma org.nr, e-post eller domän markeras som kontakta inte och försvinner från mejllistorna.'),
+    ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: run }, 'Markera matchande')), out);
 }
 const PACKAGES = { grund: 'Grundpaket – 3 000 kr', 'grund+pub': 'Grund + publicering – 3 500 kr', premium: 'Premiumpaket – 5 000 kr', 'premium+pub': 'Premium + publicering – 5 500 kr' };
 const PAGE_NAMES = { '/': 'Startsidan', '/mall1': 'Demo: Grundmall', '/mall2': 'Demo: Premiummall', '/mall3': 'Demo: Hantverkarmall', '/enkel-webb-formular-public': 'Beställningsformulär', '/enkel-webb-formular': 'Formulär (förifyllt)', '/leveransguide': 'Leveransguide', '/404': '404-sidan' };
@@ -1482,7 +1531,7 @@ function renderList() {
   if (CALLS_ON) $('#list-mail').replaceChildren();
   else {
     const first = firstMailCard(() => renderList(), { style: 'margin-bottom:16px' });
-    $('#list-mail').replaceChildren(...[mailQueueCard(() => renderList(), { empty: !first, style: 'margin-bottom:16px' }), first].filter(Boolean));
+    $('#list-mail').replaceChildren(...[mailQueueCard(() => renderList(), { empty: !first, style: 'margin-bottom:16px' }), first, S.optoutEl || (S.optoutEl = optoutCard(() => renderList()))].filter(Boolean));
   }
   const shown = rows.slice(0, S.listLimit);
   const mobile = matchMedia('(max-width:720px)').matches;
@@ -1571,7 +1620,9 @@ function drawDrawer(id) {
       h('label', { class: 'field' }, h('span', {}, 'Resultat'), oc),
       l.email_ok && !l.do_not_call ? h('div', {}, h('h3', {}, 'Mejl'),
         h('p', { class: 'small muted', style: 'margin-bottom:10px' }, EMAIL_RE.test(l.email || '') ? 'Till ' + l.email + '. Mejlet öppnas med länkarna ifyllda, och du kan ändra texten innan du skickar.' : 'Fyll i e-postadressen under Uppgifter och spara först.'),
-        mailActions(l, () => drawDrawer(l.id))) : null,
+        mailActions(l, () => drawDrawer(l.id))) : firstMail(l) ? h('div', {}, h('h3', {}, 'Första mejlet'),
+        h('p', { class: 'small muted', style: 'margin-bottom:10px' }, 'Till ' + l.email + ' (från SCB). Mejlet följer mallen, med var adressen kommer ifrån och hur de slipper fler mejl.'),
+        mailActions(l, () => drawDrawer(l.id), firstMailFor)) : null,
       h('div', { class: 'fg' }, h('label', { class: 'field' }, h('span', {}, 'Paket'), pkg), f('Ring igen', 'follow_up', 'date')),
       f('Anteckningar', 'notes', 'textarea', { rows: 3 }),
       h('div', {}, h('h3', {}, 'Uppgifter'), h('div', { class: 'stack' },
