@@ -480,6 +480,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
         <option value="noanswer" data-calls>Svarade inte</option>
         <option value="interested">Intresserade</option>
         <option value="toemail">Att mejla</option>
+        <option value="firstmail">Nya att mejla (SCB)</option>
         <option value="email">Får mejla (alla)</option>
         <option value="notint">Inte intresserade</option>
         <option value="nooutcome" data-calls>Svarade, resultat saknas</option>
@@ -719,6 +720,34 @@ async function resetCallInfo(ids, msg) {
   } catch (e) { toast(e.message, true); }
 }
 const toEmail = l => !!l.email_ok && !l.emailed && !l.do_not_call && !l.ordered;
+// Nya att mejla: SCB-salonger (aktiebolag/handelsbolag/kommanditbolag) med egen e-post i registret och ingen egen hemsida.
+// Salonger med e-postspärr sparas aldrig (scbKeep). Här hoppas också kedjor, fel, "kontakta inte", beställda,
+// redan mejlade och de som redan svarat något över. Mejlet följer mallen Oliver godkände 2026-12-14
+// (outbox/enkelwebben-outreach-template.md) med rad om var adressen kommer ifrån och hur man slipper fler mejl.
+const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
+const firstMail = l => l.source === 'scb' && EMAIL_RE.test(l.email || '') && !l.emailed && !l.email_ok && !l.interested
+  && !l.ordered && !l.do_not_call && !l.chain && !l.wrong_reason && !l.outcome && FIRST_WEB.includes(l.web_status);
+const NICHE_LINE = {
+  salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
+  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.' };
+// Ingen egen demo per salong ligger ute än, så länken går till exempelmallen. Byt den i mejlet om du gjort en egen demo.
+const demoLink = l => `${SITE}/mall1.html`;
+function firstMailFor(l) {
+  const name = l.name || 'er salong';
+  const subject = `Gjorde ett förslag på hemsida åt ${name}`;
+  const body = ['Hej!', '',
+    `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${l.city || l.area || 'er kommun'}. Jag hittade ingen hemsida`,
+    `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:`, '',
+    demoLink(l), '',
+    NICHE_LINE[l.kind] || NICHE_LINE.salon, '',
+    'Den kostar 3 000 kr, en gång – ingen månadsavgift. Vill ni ha den kan jag anpassa texter och',
+    'bilder efter er, och hjälpa till att lägga upp den om ni vill.', '',
+    'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
+    'Vänliga hälsningar', 'Oliver Norr Wass', 'EnkelWebben – enkelwebben.se', '',
+    '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
+    'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
+  return { href: `mailto:${l.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${l.email}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
+}
 const noOutcome = l => !!l.answered && !l.outcome && !l.interested && !l.email_ok && !l.ordered && !l.do_not_call && !l.follow_up && !l.wrong_reason;
 // Färdigt mejl med länkarna. Oliver kan ändra texten innan han skickar.
 const SITE = 'https://enkelwebben.se';
@@ -737,8 +766,8 @@ function mailFor(l) {
   const to = EMAIL_RE.test(l.email || '') ? l.email : '';
   return { href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${to}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
 }
-function mailActions(l, after) {
-  const m = mailFor(l);
+function mailActions(l, after, make = mailFor) {
+  const m = make(l);
   const sent = chip(l.emailed ? 'Skickat ' + fmtDate(l.emailed) : 'Skickat', l.emailed, async (v, input) => {
     try { await save(l.id, { emailed: v ? today() : null }, v ? 'Markerat som mejlat' : 'Ändrat till ej mejlat'); after && after(); }
     catch { input.checked = !v; }
@@ -1016,7 +1045,7 @@ function hbars(rows, total) {
 function mailQueueCard(after, { empty = false, style = 'margin-top:16px' } = {}) {
   const q = S.leads.filter(toEmail).sort((a, b) => (a.updated_at || '').localeCompare(b.updated_at || ''));
   if (!q.length) return empty ? h('div', { class: 'card', style }, h('h2', {}, 'Att mejla'), h('p', { class: 'sub' }, 'Ingen salong väntar på ett mejl just nu.')) : null;
-  return h('div', { class: 'card', style },
+  return h('div', { class: 'card mail-queue', style },
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
       h('div', {}, h('h2', {}, 'Att mejla'), h('p', { class: 'sub' }, 'Salonger som sa ja till mejl. Skriv mejlet och bocka i Skickat.')),
       q.length > 8 ? h('button', { class: 'link', type: 'button', onclick: () => { $('#f-status').value = 'toemail'; show('lista'); } }, `Alla ${fmt(q.length)} →`) : null),
@@ -1024,6 +1053,19 @@ function mailQueueCard(after, { empty = false, style = 'margin-top:16px' } = {})
       h('div', { class: 'mail-who' }, h('button', { class: 'lname' + (l.name ? '' : ' unloaded'), type: 'button', onclick: () => openDrawer(l.id) }, nm(l)),
         h('span', { class: 'small muted' }, [l.email || 'E-post saknas', l.outcome === 'interested' ? 'intresserad' : 'låg intresse'].join(' · '))),
       mailActions(l, after)))));
+}
+
+function firstMailCard(after, { style = 'margin-top:16px' } = {}) {
+  const q = S.leads.filter(firstMail).sort((a, b) => (b.score || 0) - (a.score || 0) || (a.name || '').localeCompare(b.name || '', 'sv'));
+  if (!q.length) return null;
+  return h('div', { class: 'card first-mail', style },
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
+      h('div', {}, h('h2', {}, 'Nya att mejla'), h('p', { class: 'sub' }, 'Bolag från SCB med egen e-post och ingen egen hemsida. Mejlet säger var adressen kommer ifrån och hur de slipper fler mejl. Bocka i Skickat när det har gått iväg.')),
+      q.length > 8 ? h('button', { class: 'link', type: 'button', onclick: () => { $('#f-status').value = 'firstmail'; show('lista'); } }, `Alla ${fmt(q.length)} →`) : null),
+    h('div', { class: 'mail-list' }, q.slice(0, 8).map(l => h('div', { class: 'mail-item' },
+      h('div', { class: 'mail-who' }, h('button', { class: 'lname', type: 'button', onclick: () => openDrawer(l.id) }, nm(l)),
+        h('span', { class: 'small muted' }, [l.email, l.city || l.area, WEB_LABEL[l.web_status]].filter(Boolean).join(' · '))),
+      mailActions(l, after, firstMailFor)))));
 }
 
 // ── Översikt ──────────────────────────────────────────────
@@ -1047,6 +1089,8 @@ async function renderOverview() {
   for (const l of answeredLeads) { const k = l.outcome || (l.ordered ? 'ordered' : l.email_ok ? (l.interested ? 'interested' : 'email_info') : l.do_not_call ? 'no_contact' : l.follow_up ? 'callback' : l.wrong_reason === 'has_site' ? 'has_site' : 'none'); ocCount[k] = (ocCount[k] || 0) + 1; }
   const ocRows = [...Object.keys(OUTCOME), 'none'].filter(k => ocCount[k]).map(k => ({ label: k === 'none' ? 'Resultat saknas' : OUTCOME[k][0], n: ocCount[k] }));
   const mailCard = mailQueueCard(() => renderOverview());
+  const firstCard = CALLS_ON ? null : firstMailCard(() => renderOverview());
+  const firstN = S.leads.filter(firstMail).length;
   const kpi = (label, value, note, accent, goto) => h('div', { class: 'kpi' + (accent ? ' accent' : '') },
     h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null,
     goto ? h('div', { class: 'note' }, h('button', { class: 'link', 'data-goto': goto }, 'Öppna →')) : null);
@@ -1055,7 +1099,7 @@ async function renderOverview() {
       kpi('Att ringa', fmt(c.to_call), (c.follow_due ? fmt(c.follow_due) + ' uppföljningar idag' : 'Nya salonger med poäng 60+'), true, 'ring'),
       kpi('Ringda', fmt(c.called), `${fmt(c.answered)} svarade (${pct(c.answered, c.called)})`),
       kpi('Intresserade', fmt(c.interested), `${fmt(mailQueue.length)} att mejla`)] : [
-      kpi('Att mejla', fmt(mailQueue.length), 'Salonger som sa ja till mejl', true, 'lista'),
+      kpi('Att mejla', fmt(mailQueue.length + firstN), `${fmt(mailQueue.length)} sa ja · ${fmt(firstN)} nya från SCB`, true, 'lista'),
       kpi('Mejlade', fmt(S.leads.filter(l => l.emailed).length), 'Mejl markerade som skickade'),
       kpi('Intresserade', fmt(c.interested), null)]),
     kpi('Beställningar', fmt(c.ordered), d.revenue ? fmt(d.revenue) + ' kr' : 'Inga än'));
@@ -1085,7 +1129,7 @@ async function renderOverview() {
     h('thead', {}, h('tr', {}, h('th', {}, 'Område'), h('th', { class: 'c' }, 'Salonger'), h('th', { class: 'c' }, 'Kedjor'), CALLS_ON ? h('th', { class: 'c' }, 'Ringda') : null, h('th', { class: 'c' }, 'Beställt'))),
     h('tbody', {}, (d.byArea || []).map(r => h('tr', {}, h('td', {}, r.area || 'Okänt'), h('td', { class: 'c num' }, fmt(r.n)), h('td', { class: 'c num' }, fmt(r.chains)), CALLS_ON ? h('td', { class: 'c num' }, fmt(r.called)) : null, h('td', { class: 'c num' }, fmt(r.ordered))))));
 
-  body.replaceChildren(heroCard(c, callsToday), kpis, ...(mailCard ? [mailCard] : []), h('div', { class: 'grid g2' },
+  body.replaceChildren(heroCard(c, callsToday), kpis, ...(mailCard ? [mailCard] : []), ...(firstCard ? [firstCard] : []), h('div', { class: 'grid g2' },
     ...(CALLS_ON ? [
       h('div', { class: 'card' }, h('h2', {}, 'Från samtal till beställning'), h('p', { class: 'sub' }, 'Hela listan. Procent räknas mot steget före.'), funnel),
       h('div', { class: 'card' }, h('h2', {}, 'Samtal per dag'), h('p', { class: 'sub' }, 'Senaste 30 dagarna'),
@@ -1106,7 +1150,7 @@ function greeting() {
 function getGoal() { try { return Math.max(1, Number(localStorage.getItem('ew-goal')) || 20); } catch { return 20; } }
 function heroCard(c, callsToday) {
   if (!CALLS_ON) {
-    const n = S.leads.filter(toEmail).length;
+    const n = S.leads.filter(l => toEmail(l) || firstMail(l)).length;
     return h('div', { class: 'card hero' }, h('div', {}, h('h2', {}, greeting() + ', ', h('em', {}, 'Oliver'), '.'),
       h('p', {}, n ? `${fmt(n)} ${n === 1 ? 'salong väntar' : 'salonger väntar'} på ett mejl.` : 'Ingen salong väntar på ett mejl just nu.'),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', 'data-goto': 'lista', type: 'button' }, icon('mail'), 'Öppna listan'),
@@ -1396,6 +1440,7 @@ function listFilter(l, f) {
     case 'interested': return !!l.interested;
     case 'email': return !!l.email_ok;
     case 'toemail': return toEmail(l);
+    case 'firstmail': return firstMail(l);
     case 'notint': return l.outcome === 'not_interested';
     case 'nooutcome': return noOutcome(l);
     case 'ordered': return !!l.ordered;
@@ -1434,7 +1479,11 @@ function renderList() {
   const rows = filteredList();
   $('#list-count').textContent = `${fmt(rows.length)} av ${fmt(S.leads.length)} salonger`;
   $('#list-gnote').replaceChildren(...[gAreaBar(rows, 'urvalet')].filter(Boolean));
-  $('#list-mail').replaceChildren(...(CALLS_ON ? [] : [mailQueueCard(() => renderList(), { empty: true, style: 'margin-bottom:16px' })]));
+  if (CALLS_ON) $('#list-mail').replaceChildren();
+  else {
+    const first = firstMailCard(() => renderList(), { style: 'margin-bottom:16px' });
+    $('#list-mail').replaceChildren(...[mailQueueCard(() => renderList(), { empty: !first, style: 'margin-bottom:16px' }), first].filter(Boolean));
+  }
   const shown = rows.slice(0, S.listLimit);
   const mobile = matchMedia('(max-width:720px)').matches;
   if (!mobile) {
