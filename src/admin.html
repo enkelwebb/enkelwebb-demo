@@ -534,7 +534,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
           <form id="scb-form" class="stack">
             <div class="fg">
               <label class="field"><span>Bransch</span><select id="scb-sni"><option value="96.210">Frisörer (96.210)</option><option value="96.220">Skönhetsvård (96.220)</option></select></label>
-              <label class="field"><span>Kommun</span><select id="scb-kommun"><option value="2181">Sandviken</option><option value="2180">Gävle</option><option value="1488">Trollhättan</option><option value="1487">Vänersborg</option></select></label>
+              <label class="field"><span>Kommun</span><select id="scb-kommun"><optgroup label="Januari"><option value="2181">Sandviken</option><option value="2180">Gävle</option><option value="1488">Trollhättan</option><option value="1487">Vänersborg</option></optgroup><optgroup label="Reserv (när de första är slut)"><option value="1485">Uddevalla</option><option value="2080">Falun</option><option value="2081">Borlänge</option><option value="1489">Alingsås</option><option value="1494">Lidköping</option><option value="2182">Söderhamn</option><option value="2184">Hudiksvall</option><option value="1490">Borås</option><option value="0380">Uppsala</option></optgroup></select></label>
             </div>
             <div class="row"><button class="btn primary" type="submit" id="scb-go">Hämta från SCB</button><button class="btn hidden" type="button" id="scb-stop">Stoppa</button></div>
           </form>
