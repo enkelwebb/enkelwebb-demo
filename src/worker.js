@@ -178,6 +178,7 @@ async function recordHit(req, env, text) {
   if (!/^\/[\w\-./]*$/.test(path)) return;
   if (path === '/index.html' || path === '/index') path = '/';
   path = path.replace(/\.html$/, '');
+  if (path.startsWith('/demo/')) path = path.replace(/\/+$/, ''); // samma demo med eller utan / på slutet
   const ev = ['pv', 'order', 'tel', 'mail'].includes(d.e) ? d.e : 'pv';
   let ref = '';
   try {
@@ -192,22 +193,28 @@ async function recordHit(req, env, text) {
     .bind(Date.now(), day, path, ref, country, device, vid, ev).run();
 }
 
+// Demosidor (/demo/<slug>) räknas för sig: visningar per salong i säljlistan, inte i webbplatsens siffror (plan C6).
+const NOT_DEMO = "path NOT LIKE '/demo/%'";
+const DEMO_VIEWS_SQL = `SELECT d.lead_id AS id, COUNT(*) AS n, MAX(h.day) AS last FROM hits h JOIN demos d ON h.path = '/demo/' || d.slug WHERE h.ev = 'pv' AND h.path LIKE '/demo/%' GROUP BY d.lead_id`;
+// Besök på en demosida raderas när demon raderas (30 dagar, nej tack, salongen borttagen), inte efter 400 dagar.
+const DEMO_HITS_CLEANUP_SQL = "DELETE FROM hits WHERE path LIKE '/demo/%' AND substr(path, 7) NOT IN (SELECT slug FROM demos)";
 async function visitorStats(env, days) {
   const from = daysAgo(days - 1);
   const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then(r => r.results);
-  const [daily, pages, refs, devices, countries, events, totals] = await Promise.all([
-    q(`SELECT day, SUM(ev='pv') AS pv, COUNT(DISTINCT CASE WHEN ev='pv' THEN vid END) AS uv FROM hits WHERE day >= ? GROUP BY day ORDER BY day`, from),
-    q(`SELECT path, COUNT(*) AS n, COUNT(DISTINCT vid) AS uv FROM hits WHERE day >= ? AND ev='pv' GROUP BY path ORDER BY n DESC LIMIT 12`, from),
-    q(`SELECT ref, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ref != '' GROUP BY ref ORDER BY n DESC LIMIT 10`, from),
-    q(`SELECT device, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' GROUP BY device ORDER BY n DESC`, from),
-    q(`SELECT country, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' GROUP BY country ORDER BY n DESC LIMIT 8`, from),
-    q(`SELECT ev, COUNT(*) AS n FROM hits WHERE day >= ? AND ev != 'pv' GROUP BY ev`, from),
-    q(`SELECT SUM(ev='pv') AS pv, COUNT(DISTINCT day || vid) AS uv FROM hits WHERE day >= ? AND ev='pv'`, from),
+  const [daily, pages, refs, devices, countries, events, totals, demos] = await Promise.all([
+    q(`SELECT day, SUM(ev='pv') AS pv, COUNT(DISTINCT CASE WHEN ev='pv' THEN vid END) AS uv FROM hits WHERE day >= ? AND ${NOT_DEMO} GROUP BY day ORDER BY day`, from),
+    q(`SELECT path, COUNT(*) AS n, COUNT(DISTINCT vid) AS uv FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO} GROUP BY path ORDER BY n DESC LIMIT 12`, from),
+    q(`SELECT ref, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ref != '' AND ${NOT_DEMO} GROUP BY ref ORDER BY n DESC LIMIT 10`, from),
+    q(`SELECT device, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO} GROUP BY device ORDER BY n DESC`, from),
+    q(`SELECT country, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO} GROUP BY country ORDER BY n DESC LIMIT 8`, from),
+    q(`SELECT ev, COUNT(*) AS n FROM hits WHERE day >= ? AND ev != 'pv' AND ${NOT_DEMO} GROUP BY ev`, from),
+    q(`SELECT SUM(ev='pv') AS pv, COUNT(DISTINCT day || vid) AS uv FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO}`, from),
+    q(`SELECT COUNT(DISTINCT path) AS pages, COUNT(*) AS pv FROM hits WHERE day >= ? AND ev='pv' AND path LIKE '/demo/%'`, from),
   ]);
   const byDay = Object.fromEntries(daily.map(r => [r.day, r]));
   const series = [];
   for (let i = days - 1; i >= 0; i--) { const day = daysAgo(i); series.push({ day, pv: byDay[day]?.pv || 0, uv: byDay[day]?.uv || 0 }); }
-  return { days, series, pages, refs, devices, countries, events: Object.fromEntries(events.map(e => [e.ev, e.n])), totals: totals[0] || { pv: 0, uv: 0 } };
+  return { days, series, pages, refs, devices, countries, events: Object.fromEntries(events.map(e => [e.ev, e.n])), totals: totals[0] || { pv: 0, uv: 0 }, demos: demos[0] || { pages: 0, pv: 0 } };
 }
 
 // ── Säljlistan ──────────────────────────────────────────────
@@ -871,7 +878,8 @@ async function api(req, env, path) {
   }
   if (path === 'leads' && req.method === 'GET') {
     const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
-    return json({ leads: rows, today: stockholmDay() });
+    const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
+    return json({ leads: rows, demoViews: views, today: stockholmDay() });
   }
   if (path === 'leads' && req.method === 'POST') {
     const l = L.cleanIncoming({ ...body, source: 'manual' }, body.city);
@@ -979,6 +987,7 @@ export default {
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
       ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
+      env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
     ]);
     if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
     else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget

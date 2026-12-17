@@ -946,7 +946,9 @@ function putLead(l) {
   if (i >= 0) S.leads[i] = l; else S.leads.push(l);
   S.byId.set(l.id, l);
 }
-async function loadLeads() { const d = await api('leads'); setLeads(d.leads); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
+// Demosidan öppnad (plan C6): räknas av sidans egen besöksräknare (utan kakor; dina egna besök räknas inte), per salong.
+const demoSeen = l => S.demoViews && S.demoViews.get(l.id);
+async function loadLeads() { const d = await api('leads'); S.demoViews = new Map((d.demoViews || []).map(v => [v.id, v])); setLeads(d.leads); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
 
 function areas() {
   const m = new Map();
@@ -1014,6 +1016,8 @@ function statusBadges(l) {
   if (l.ordered) b.push(h('span', { class: 'badge good' }, 'Beställt' + (l.package ? ' · ' + (PACKAGES[l.package] || '').split(' – ')[0] : '')));
   else if (l.interested) b.push(h('span', { class: 'badge good' }, 'Intresserad'));
   if (l.outcome === 'not_interested') b.push(h('span', { class: 'badge plain' }, 'Inte intresserad'));
+  const seen = demoSeen(l);
+  if (seen) b.push(h('span', { class: 'badge good', title: 'Besök på företagets demosida (dina egna räknas inte)' }, `Demo öppnad ${seen.n === 1 ? '1 gång' : seen.n + ' ggr'} · ${fmtDate(seen.last)}`));
   if (l.email_ok && !l.ordered && !l.do_not_call) b.push(l.emailed ? h('span', { class: 'badge good' }, 'Mejlad ' + fmtDate(l.emailed)) : h('span', { class: 'badge info' }, 'Att mejla'));
   if (noOutcome(l)) b.push(h('span', { class: 'badge warn', title: 'Salongen svarade men inget resultat är valt' }, 'Resultat saknas'));
   if (l.follow_up && !l.ordered) b.push(h('span', { class: 'badge warn' }, 'Ring igen ' + fmtDate(l.follow_up)));
@@ -1211,7 +1215,7 @@ async function renderOverview() {
       kpi('Ringda', fmt(c.called), `${fmt(c.answered)} svarade (${pct(c.answered, c.called)})`),
       kpi('Intresserade', fmt(c.interested), `${fmt(mailQueue.length)} att mejla`)] : [
       kpi('Att mejla', fmt(mailQueue.length + firstN), `${fmt(mailQueue.length)} sa ja · ${fmt(firstN)} nya från SCB${firstN ? ` (${fmt(Math.min(firstN, firstLeft()))} idag)` : ''}`, true, 'lista'),
-      kpi('Mejlade', fmt(S.leads.filter(l => l.emailed).length), 'Mejl markerade som skickade'),
+      kpi('Mejlade', fmt(S.leads.filter(l => l.emailed).length), (() => { const m = S.leads.filter(l => l.emailed), o = m.filter(demoSeen).length; return m.length ? `${fmt(o)} öppnade sin demo (${pct(o, m.length)})` : 'Mejl markerade som skickade'; })()),
       kpi('Intresserade', fmt(c.interested), null)]),
     kpi('Beställningar', fmt(c.ordered), d.revenue ? fmt(d.revenue) + ' kr' : 'Inga än'));
 
@@ -2133,7 +2137,8 @@ async function renderVisitors() {
       kpi('Besökare', fmt(v.totals.uv), 'unika per dag, summerat'),
       kpi('Sidvisningar', fmt(v.totals.pv), v.totals.uv ? (v.totals.pv / v.totals.uv).toFixed(1).replace('.', ',') + ' per besökare' : ''),
       kpi('Beställningar', fmt(ev.order), 'skickade via formuläret'),
-      kpi('Klick på kontakt', fmt((ev.tel || 0) + (ev.mail || 0)), `${fmt(ev.tel)} telefon · ${fmt(ev.mail)} e-post`)),
+      kpi('Klick på kontakt', fmt((ev.tel || 0) + (ev.mail || 0)), `${fmt(ev.tel)} telefon · ${fmt(ev.mail)} e-post`),
+      v.demos && v.demos.pv ? kpi('Demosidor', fmt(v.demos.pv), `visningar på ${fmt(v.demos.pages)} företags demosidor (inte med i siffrorna ovan)`) : null),
     h('div', { class: 'grid g2' },
       h('div', { class: 'card span2' }, h('h2', {}, 'Besökare per dag'), h('p', { class: 'sub' }, 'Håll muspekaren över en stapel för sidvisningar.'),
         barChart(v.series, { value: x => x.uv, label: x => fmtDate(x.day), tip: x => [h('b', {}, fmtDate(x.day)), h('br'), `${x.uv} besökare · ${x.pv} sidvisningar`], height: 220 })),

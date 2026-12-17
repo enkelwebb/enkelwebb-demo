@@ -99,7 +99,6 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
     `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
-  sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
   sub(/Vi har tagit hand om Karlstads hår sedan 2012\./, `Välkommen till ${name} i ${town}.`, 'about text');
@@ -150,7 +149,6 @@ export function renderTradesDemo(template, { name: company, city, street, postco
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
     `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
-  sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
   sub(/Norrbergs (?:El|Rör|Måleri) AB/g, name, 'name');
   sub(/Om Norrbergs (?:El|Rör|Måleri)</, `Om ${name}<`, 'about eyebrow');
   sub(/<ul class="places"([^>]*)>[\s\S]*?<\/ul><p class="note">[^<]*<\/p>/, `<ul class="places"$1><li>${town}</li></ul>`, 'service area');

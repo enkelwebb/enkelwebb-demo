@@ -12,8 +12,11 @@ test('demo page: salon name and town in, sample salon and invented facts out', (
   assert.match(h, /Inte företagets officiella sida/);
   assert.match(h, /Välkommen till Hårstudio Åsa i Gävle\./);
   assert.match(h, /bilder på den här sidan är exempel/);
-  for (const gone of ['Salongen Strand', 'Karlstad', 'Storgatan 22', 'Drop-in välkomnas', 'hej@salongenstrand', 'instagram.com', 'sendBeacon', 'tel:+46544567890'])
+  for (const gone of ['Salongen Strand', 'Karlstad', 'Storgatan 22', 'Drop-in välkomnas', 'hej@salongenstrand', 'instagram.com', 'tel:+46544567890'])
     assert.ok(!h.includes(gone), `still contains ${gone}`);
+  // The site's cookie-free counter stays (plan C6: was the demo opened?); it only sends from enkelwebben.se.
+  assert.equal((h.match(/sendBeacon\('\/api\/hit'/g) || []).length, 1);
+  assert.match(h, /enkelwebben\\.se\$/);
 });
 
 test('demo page: asset paths start at the site root (page lives at /demo/<slug>)', () => {
@@ -135,8 +138,9 @@ test('trades demo (mall3): company, town, address and phone in; Norrbergs El and
   assert.match(h, /Ring 026-12 34 56/);
   assert.match(h, /maps\?q=S%C3%B6dra%20Kungsgatan%2012%2C%20G%C3%A4vle%2C%20Sverige&amp;/);
   assert.match(h, /enkel-webb-formular\?[^"]*demo=gavle-el-data-ab/);
-  for (const gone of ['Norrberg', 'norrbergsel', 'Björkvik', 'Verkstadsgatan', 'Påhittad adress', '556xxx', 'demonummer', 'tel:+46000000000', 'sendBeacon', 'Exempelkarta', 'Sjöängen'])
+  for (const gone of ['Norrberg', 'norrbergsel', 'Björkvik', 'Verkstadsgatan', 'Påhittad adress', '556xxx', 'demonummer', 'tel:+46000000000', 'Exempelkarta', 'Sjöängen'])
     assert.ok(!h.includes(gone), `still contains ${gone}`);
+  assert.equal((h.match(/sendBeacon\('\/api\/hit'/g) || []).length, 1, 'trades demo keeps the counter');
   assert.ok(!/(href|src)="(img|fonts)\//.test(h), 'asset paths start at the root');
   assert.equal((h.match(/<\/body>/g) || []).length, 1);
 });
