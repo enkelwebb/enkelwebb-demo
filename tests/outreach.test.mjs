@@ -198,6 +198,8 @@ console.log(`outreach: ${n} checks passed`);
   const t = O.firstMailText({ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, null);
   assert.ok(t.body.includes('kunder kan ringa eller mejla er direkt för en offert'), 'trades line');
   assert.ok(t.body.includes('https://enkelwebben.se/mall3.html') && !t.body.includes('mall1'), 'trades example page is mall3');
+  const p = O.firstMailText({ name: 'Gävle Rör AB', city: 'Gävle', email: 'info@gavleror.se', kind: 'plumbing' }, null);
+  assert.ok(p.body.includes('direkt för en offert') && p.body.includes('https://enkelwebben.se/mall3-vvs.html'), 'plumbing: trades line + mall3-vvs example');
   const s2 = O.firstMailText({ name: 'Hår AB', city: 'Gävle', email: 'a@b.se', kind: 'salon' }, null);
   assert.ok(s2.body.includes('/mall1.html'), 'salons keep mall1');
   const tpl = readFileSync(new URL('../../../vault/outbox/enkelwebben-outreach-template.md', import.meta.url), 'utf8');

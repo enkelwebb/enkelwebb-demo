@@ -33,9 +33,10 @@ export function blocked(lead, blocklist) {
 const NICHE_LINE = {
   salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
   beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.',
-  trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
+  trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
+  plumbing: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
 // Example template linked when no own demo could be made (same per kind as the demo pages).
-export const EXAMPLE_PAGE = { trades: '/mall3.html' };
+export const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html' };
 
 // Word for word the admin's firstMailFor (approved template, outbox/enkelwebben-outreach-template.md).
 export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {

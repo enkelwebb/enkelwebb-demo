@@ -155,6 +155,18 @@ test('trades demo order link opens the form in trade mode (bransch=el); salon de
   assert.equal(link(renderDemoFor(mall1, { name: 'Hår AB', city: 'Falun', slug: 'har-ab' })).searchParams.has('bransch'), false);
   assert.equal(new URL(orderLink({ name: 'X', kind: 'salon' }), 'https://e.se').searchParams.has('bransch'), false);
 });
+
+const mall3vvs = fs.readFileSync(new URL('../mall3-vvs.html', import.meta.url), 'utf8');
+test('plumber demo (mall3-vvs): company and town in, sample facts and electrician words out, order form in vvs mode', () => {
+  assert.equal(templatePath('plumbing'), '/mall3-vvs');
+  const h = renderDemoFor(mall3vvs, { kind: 'plumbing', name: 'Gävle Rör & Värme AB', city: 'Gävle', street: 'Norra Kopparslagargatan 3', postcode: '80310', phone: '+46261234567', phone_display: '026-12 34 567', slug: 'gavle-ror-varme-ab' });
+  assert.ok(h.includes('Gävle Rör &amp; Värme AB') && h.includes('Din rörmokare i&nbsp;Gävle'));
+  assert.ok(!/Norrberg|norrbergs|Björkvik|Din elektriker|elinstallat|elcentral|laddbox|electrician-/i.test(h), 'no sample facts or electrician words');
+  assert.match(h, /tel:\+46261234567/);
+  const u = new URL(h.match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&'), 'https://e.se');
+  assert.equal(u.searchParams.get('bransch'), 'vvs');
+  assert.equal(u.searchParams.get('demo'), 'gavle-ror-varme-ab');
+});
 test('template per kind: trades -> mall3, everything else -> mall1; salons still render mall1', () => {
   assert.equal(templatePath('trades'), '/mall3');
   for (const k of ['salon', 'beauty', 'barber', undefined, null]) assert.equal(templatePath(k), '/mall1');

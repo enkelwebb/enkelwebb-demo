@@ -442,8 +442,8 @@ export function findDuplicate(row, candidates, area) {
 const titleCase = s => (s ? s.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('sv')) : s);
 
 // Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
-// Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', 43.210 (elinstallationer) 'trades', annars 'salon'.
-const KIND_FOR_SNI = { '96220': 'beauty', '43210': 'trades' };
+// Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', 43.210 (elinstallationer) 'trades', 43.221 (VVS) 'plumbing', annars 'salon'.
+const KIND_FOR_SNI = { '96220': 'beauty', '43210': 'trades', '43221': 'plumbing' };
 export function scbToLead(row, area) {
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(row.namn, 120);

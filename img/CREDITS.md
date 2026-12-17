@@ -27,3 +27,8 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `electrical-cabinet-900.webp` | https://images.unsplash.com/photo-1753272691001-4d68806ac590?auto=format&fit=crop&w=900&q=80 |
 | `electrician-socket-900.webp` | https://images.unsplash.com/photo-1646640381839-02748ae8ddf0?auto=format&fit=crop&w=900&q=80 |
 | `electrician-helmet-900.webp` | https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=80 |
+| `plumber-pipe-1000.webp` | https://images.unsplash.com/photo-1676210133055-eab6ef033ce3?fm=webp&fit=crop&crop=entropy&w=1000&h=1000&q=80 (Timur Shakerzianov, Unsplash License) |
+| `plumber-pipe-900.webp` | https://images.unsplash.com/photo-1676210133055-eab6ef033ce3?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Timur Shakerzianov) |
+| `plumber-heater-900.webp` | https://images.unsplash.com/photo-1676210134190-3f2c0d5cf58d?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Timur Shakerzianov) |
+| `plumber-toilet-900.webp` | https://images.unsplash.com/photo-1676210134050-6f12c6898395?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Timur Shakerzianov) |
+| `plumber-taps-900.webp` | https://images.unsplash.com/photo-1797324564380-39fe39a3e98b?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Emily Irene Photo Co., Unsplash License) |

@@ -313,3 +313,10 @@ console.log(`${n} kontroller av SCB-flödet gick igenom.`);
   eq(L.scbToLead(r, 'Gävle').kind, 'beauty', 'skönhetsvård är kvar beauty');
   eq(SCB.SCB_NICHES['43210'], 'Elinstallationer', 'elinstallationer finns som bransch');
 }
+// VVS-firmor (SNI 43.221, plan C4): kind 'plumbing' (mall3-vvs demo).
+{
+  const r = JSON.parse(JSON.stringify(page1Row(0)));
+  r.naringsgrenar = [{ naringsgren: '43.221', rangordning: 1 }];
+  eq(L.scbToLead(r, 'Gävle').kind, 'plumbing', 'VVS-firma blir kind plumbing');
+  eq(SCB.SCB_NICHES['43221'], 'VVS-arbeten', 'VVS-arbeten finns som bransch');
+}

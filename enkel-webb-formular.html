@@ -539,7 +539,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <input type="hidden" name="datum" id="hidden-datum"/>
       <!-- Beställd från en salongs demosida (/demo/<namn>): så kan beställningen kopplas till salongen. 2026-12-17 -->
       <input type="hidden" name="demo" id="hidden-demo" disabled/>
-      <!-- Beställd från en elfirmas demosida (?bransch=el): formuläret byter salongsord mot hantverksord. 2026-12-17 -->
+      <!-- Beställd från en hantverkardemo (?bransch=el eller vvs): formuläret byter salongsord mot hantverksord. 2026-12-17 -->
       <input type="hidden" name="bransch" id="hidden-bransch" disabled/>
       <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
       <input type="hidden" name="villkorsversion" value="v1.2 — 2026-12-16"/>
@@ -1007,17 +1007,24 @@ document.querySelectorAll('input[name="paket"]').forEach(r => r.addEventListener
 function getParam(k) { return new URLSearchParams(window.location.search).get(k) || ''; }
 
 // ══════════════════════════════════════════
-// BRANSCH: elfirma (?bransch=el, från en hantverkardemo) — 2026-12-17
+// BRANSCH: elfirma (?bransch=el) eller VVS-firma (?bransch=vvs), från en hantverkardemo — 2026-12-17
 // Samma formulär och samma Formspree; bara salongsorden byts mot hantverksord,
 // och bokningslänken blir "Område ni jobbar i". Texterna följer Hantverkarmallen (mall3).
 // ══════════════════════════════════════════
-const TRADE = new URLSearchParams(location.search).get('bransch') === 'el';
+const TRADES = {
+  el:  { firma: 'elfirma', h1: 'Din elektriker.', img: 'img/electrician-socket-900.webp', aboutH: 'Trygg el hemma',
+         aboutP: 'Vi hjälper hushåll med allt från felsökning till laddbox.', svcs: ['Felsökning & elservice', 'Uttag & strömbrytare', 'Belysning'] },
+  vvs: { firma: 'VVS-firma', h1: 'Din rörmokare.', img: 'img/plumber-pipe-900.webp', aboutH: 'Tätt och tryggt hemma',
+         aboutP: 'Vi hjälper hushåll med allt från droppande kranar till nytt badrum.', svcs: ['Läckor & akuta fel', 'Kranar & blandare', 'Stopp i avlopp'] }
+};
+const BRANSCH = new URLSearchParams(location.search).get('bransch');
+const TRADE = Object.prototype.hasOwnProperty.call(TRADES, BRANSCH) ? TRADES[BRANSCH] : null;
 function applyTrade() {
   const $ = id => document.getElementById(id);
   const text = (id, t) => { const el = $(id); if (el) el.textContent = t; };
   const ph = (id, t) => { const el = $(id); if (el) el.placeholder = t; };
-  const b = $('hidden-bransch'); b.value = 'el'; b.disabled = false;
-  document.querySelector('input[name="_subject"]').value = 'Ny beställning (elfirma) — Enkel Webb';
+  const b = $('hidden-bransch'); b.value = BRANSCH; b.disabled = false;
+  document.querySelector('input[name="_subject"]').value = `Ny beställning (${TRADE.firma}) — Enkel Webb`;
   const feat = document.querySelector('label[for="pkg1"] .pkg-features li:nth-child(2)');
   if (feat) feat.textContent = 'Knapp för offertförfrågan';
   ph('f-namn', 'Företagets namn');
@@ -1044,12 +1051,12 @@ function applyTrade() {
   ph('f-godkannare-foretag', 'Företagets officiella namn');
   // Förhandsvisningen: hantverkarsida i stället för salong
   text('p-navbtn', 'Begär offert');
-  $('p-h1').innerHTML = 'Din elektriker.<br><span id="p-accent">Fast pris.</span>';
+  $('p-h1').innerHTML = `${TRADE.h1}<br><span id="p-accent">Fast pris.</span>`;
   text('p-sub', 'Skriftlig offert med fast pris innan vi börjar.');
   text('p-cta', 'Begär offert →');
-  $('p-about-img').style.backgroundImage = "url('img/electrician-socket-900.webp')";
-  text('p-about-h', 'Trygg el hemma');
-  text('p-about-p', 'Vi hjälper hushåll med allt från felsökning till laddbox.');
+  $('p-about-img').style.backgroundImage = `url('${TRADE.img}')`;
+  text('p-about-h', TRADE.aboutH);
+  text('p-about-p', TRADE.aboutP);
   $('p-booking-h').innerHTML = 'Begär<br><span id="p-booking-accent">offert</span>';
   text('p-booking-sub', 'Ring eller mejla — vi återkommer med ett fast pris.');
   text('p-booking-btn', 'Begär offert →');
@@ -1228,9 +1235,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (TRADE) applyTrade();
   buildHours();
   if (TRADE) {
-    addService('Felsökning & elservice');
-    addService('Uttag & strömbrytare');
-    addService('Belysning');
+    TRADE.svcs.forEach(n => addService(n));
   } else {
     addService('Klippning','350 kr','30min');
     addService('Färgning','799 kr','60min');
