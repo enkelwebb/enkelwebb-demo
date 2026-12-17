@@ -61,3 +61,29 @@ export function pickFirstMails(rows, blocklist, cap = DAILY_CAP) {
   }
   return { picks, skipped };
 }
+
+// ── Follow-up (one reminder, same thread) ──────────────────
+// Draft text (outbox/enkelwebben-outreach-template.md "Follow-up e-mail", 2026-12-17, NOT approved yet: Trial only
+// until Oliver's yes). Once, 7-21 days after the first e-mail, only to salons that never answered (no reply of any
+// kind, no "nej tack", no order), only while their demo is still up, never twice.
+export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, d.slug FROM leads l
+  JOIN demos d ON d.lead_id = l.id AND d.created >= datetime('now', '-30 days')
+  WHERE l.source = 'scb' AND l.email IS NOT NULL AND l.email <> ''
+    AND l.emailed IS NOT NULL AND l.emailed <> '' AND l.emailed <= date(?, '-7 days') AND l.emailed >= date(?, '-21 days')
+    AND coalesce(l.email_ok, 0) = 0 AND coalesce(l.interested, 0) = 0 AND coalesce(l.ordered, 0) = 0
+    AND coalesce(l.do_not_call, 0) = 0 AND coalesce(l.answered, 0) = 0 AND coalesce(l.wrong_reason, '') = '' AND coalesce(l.outcome, '') = ''
+    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = l.id AND m.kind = 'followup' AND m.mode = 'sent')
+  ORDER BY l.emailed ASC, l.id ASC LIMIT ?`;
+
+export function followUpText(lead, demoUrl) {
+  const name = lead.name || 'er salong';
+  const subject = `Sv: Gjorde ett förslag på hemsida åt ${name}`;
+  const body = ['Hej igen!', '',
+    `Jag skickade ett förslag på hemsida för ${name} förra veckan och ville bara höra att det kom fram:`, '',
+    demoUrl, '',
+    'Sidan ligger kvar i ungefär tre veckor till. Är det inte aktuellt just nu är det helt okej, då hör jag inte av mig mer.', '',
+    'Vänliga hälsningar', 'Oliver Norr Wass', 'EnkelWebben – enkelwebben.se', '',
+    '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
+    'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
+  return { to: String(lead.email).trim(), subject, body };
+}

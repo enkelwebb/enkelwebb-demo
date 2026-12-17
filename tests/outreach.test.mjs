@@ -90,8 +90,38 @@ const login = await worker.fetch(new Request(SITE + '/admin/login', { method: 'P
 const cookie = login.headers.get('set-cookie').split(';')[0];
 let r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial', { headers: { cookie } }), env, {});
 eq(r.status, 200); const d = await r.json(); eq(d.mode, 'trial'); eq(d.rows.length, 3);
+
 r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial'), env, {});
 eq(r.status, 401, 'not logged in');
+
+// 6b. Follow-ups: once, 7-21 days after the first e-mail, no answer of any kind, demo still up; counted in the cap.
+const dayAgo = k => db.prepare(`SELECT date('now', '-${k} days') d`).get().d;
+const fins = (i, o) => {
+  add(i, { score: 1, emailed: dayAgo(o.ago), name: `Påminn ${i} AB`, norm: `paminn ${i}` });
+  const id = db.prepare('SELECT max(id) id FROM leads').get().id;
+  if (o.set) db.prepare(`UPDATE leads SET ${o.set} WHERE id = ?`).run(id);
+  if (o.demo !== false) db.prepare(`INSERT INTO demos (slug, lead_id, name, city, created) VALUES (?, ?, ?, 'Gävle', datetime('now', ?))`).run(`paminn-${i}`, id, `Påminn ${i} AB`, `-${o.demoAge ?? o.ago} days`);
+  return id;
+};
+const fDue = fins(40, { ago: 8 });
+const fDue2 = fins(41, { ago: 20 });
+fins(42, { ago: 3 });                               // too early
+fins(43, { ago: 25, demoAge: 25 });                 // too late
+fins(44, { ago: 8, set: 'answered = 1' });          // answered
+fins(45, { ago: 8, set: "outcome = 'not_interested'" });
+fins(46, { ago: 8, set: 'do_not_call = 1' });
+fins(47, { ago: 8, demo: false });                  // no demo to remind about
+const fSent = fins(48, { ago: 9 });
+db.prepare(`INSERT INTO mail_log (lead_id, kind, mode, day) VALUES (?, 'followup', 'sent', ?)`).run(fSent, dayAgo(1));   // already reminded
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '5' });
+const tl = db.prepare("SELECT lead_id, kind, subject, body FROM mail_log WHERE mode = 'trial' ORDER BY id").all();
+eq(tl.filter(r => r.kind === 'followup').map(r => r.lead_id), [fDue2, fDue], 'only the 2 due follow-ups, oldest first');
+eq(tl.length, 5, 'follow-ups count in the cap (2 + 3 first mails)');
+eq(tl[1].subject, 'Sv: Gjorde ett förslag på hemsida åt Påminn 40 AB');
+ok(tl[1].body.includes('https://enkelwebben.se/demo/paminn-40') && tl[1].body.includes('nej tack') && tl[1].body.includes('SCB'), 'follow-up has demo link, opt-out, source');
+const draft = readFileSync(new URL('../../../vault/outbox/enkelwebben-outreach-template.md', import.meta.url), 'utf8').match(/Hej igen![\s\S]*?integritet/);
+if (draft) eq(tl[1].body.replace(/\r\n/g, '\n'), draft[0].replace('{foretag}', 'Påminn 40 AB').replace('{demo_lank}', 'https://enkelwebben.se/demo/paminn-40').replace('{kalla}', 'SCB:s företagsregister').replace(/\r\n/g, '\n'), 'follow-up = the draft word for word');
+await worker.scheduled({}, env);   // restore 15 for the checks below
 
 // 7. Pure pick rule: blocked reasons.
 eq(O.blocked({ email: 'a@sub.kedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), 'spärrad domän');
