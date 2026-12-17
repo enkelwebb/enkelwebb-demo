@@ -2045,7 +2045,7 @@ function renderScbGoogle() {
   if (!S.g.configured || !todo.length) { el.replaceChildren(); return; }
   const left = scbGoogleLeft();
   el.replaceChildren(h('div', { class: 'notice info', style: 'margin-top:14px' }, h('span', {},
-    `${fmt(todo.length)} SCB-salonger har ingen hemsida som vi hittat själva. Google kan kontrollera dem: en gratis ID-sökning per salong, och ett salongsuppslag (${fmt(gLeft('details'))} kvar idag) för dem Google känner till.`)),
+    `${fmt(todo.length)} SCB-företag har ingen hemsida som vi hittat själva. Google kan kontrollera dem: en gratis ID-sökning per företag, och ett uppslag (${fmt(gLeft('details'))} kvar idag) för dem Google känner till.`)),
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', disabled: !left || busy, onclick: e => scbFindSites(e.currentTarget) },
       left ? `Leta hemsida via Google (${fmt(Math.min(todo.length, left))} st)` : gLeft('details') ? 'Dagens ID-sökningar är slut' : 'Dagens salongsuppslag är slut')));
 }
@@ -2071,10 +2071,13 @@ async function scbFindSites(btn) {
   } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); updateRingCount(); }
 }
+const SCB_TRADE_KIND = { '43.210': 'trades', '43.221': 'plumbing', '43.341': 'painting' };   // samma som KIND_FOR_SNI i src/leads.js
 $('#scb-form').addEventListener('submit', async e => {
   e.preventDefault();
   if (busy) return;
   const sni = $('#scb-sni').value, kSel = $('#scb-kommun'), kommun = kSel.value, area = kSel.options[kSel.selectedIndex].text;
+  // Hantverkare heter företag i loggen, inte salonger, och slutsiffran räknar bara den valda branschen (2026-12-17).
+  const tk = SCB_TRADE_KIND[sni], word = tk ? 'företag' : 'salonger';
   const slog = (m, c) => $('#scb-log').append(h('div', { class: c || '' }, m));
   busy = true; stopFlag = false;
   $('#scb-go').disabled = true; $('#scb-stop').classList.remove('hidden');
@@ -2091,24 +2094,25 @@ $('#scb-form').addEventListener('submit', async e => {
       if (d.hasMore) await new Promise(r => setTimeout(r, 300)); // SCB tillåter högst 5 anrop per sekund
     } while (d.hasMore && cursor != null && !stopFlag);
     const gone = Object.entries(dropped).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${fmt(n)} ${SCB_DROP[k] || k}`);
-    slog(`SCB: ${fmt(sum.received)} företag ${stopFlag ? 'lästa innan stoppet' : 'i branschen i hela landet'}. ${fmt(sum.added)} nya salonger i ${area}` +
+    slog(`SCB: ${fmt(sum.received)} företag ${stopFlag ? 'lästa innan stoppet' : 'i branschen i hela landet'}. ${fmt(sum.added)} nya ${word} i ${area}` +
       (sum.existing + sum.matched ? `, ${fmt(sum.existing + sum.matched)} fanns redan` : '') + '.', 'ok');
     if (gone.length) slog('Bortsorterade: ' + gone.join(', ') + '.');
-    if (sum.stopped) slog(`${fmt(sum.stopped)} salonger som redan fanns i listan har nu spärr eller är nedlagda och ${CALLS_ON ? 'ringas' : 'kontaktas'} inte.`, 'err');
+    if (sum.stopped) slog(`${fmt(sum.stopped)} ${word} som redan fanns i listan har nu spärr eller är nedlagda och ${CALLS_ON ? 'ringas' : 'kontaktas'} inte.`, 'err');
     if (d.sizeFilter === false) slog('SCB:s storleksklasser kändes inte igen, så storleken filtrerades inte.', 'err');
     await loadLeads(); // även vid stopp: de salonger som hann sparas syns direkt i listan
     if (stopFlag) {
       setProg('#scb-bar', '#scb-prog', .5, `Stoppad efter ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
-      slog('Stoppad. Hämta igen för att ta resten (redan sparade salonger dubbleras inte).'); return;
+      slog(`Stoppad. Hämta igen för att ta resten (redan sparade ${word} dubbleras inte).`); return;
     }
     if (sum.added) {
       slog('Kontrollerar hemsidorna gratis (egen e-postdomän och troliga namn) …');
       await verifyLoop('#scb-bar', '#scb-prog', .5);
       await loadLeads();
     }
-    const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60).length;
+    const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60
+      && (tk ? l.kind === tk : !Object.values(SCB_TRADE_KIND).includes(l.kind))).length;
     setProg('#scb-bar', '#scb-prog', 1, `Klart: ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
-    slog(`Klart. ${fmt(good)} SCB-salonger i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
+    slog(`Klart. ${fmt(good)} SCB-${word} i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
   } catch (err) { slog(err.message, 'err'); }
   finally { busy = false; $('#scb-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
 });
