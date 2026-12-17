@@ -422,7 +422,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
     <button class="tab" data-view="oversikt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="tl">Översikt</span></button>
     <button class="tab" data-view="ring" data-calls><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg><span class="tl">Ring</span><span class="count hidden" id="ring-count"></span></button>
     <button class="tab" data-view="lista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="tl">Lista</span></button>
-    <button class="tab" data-view="hamta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tl">Hitta salonger</span></button>
+    <button class="tab" data-view="hamta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tl">Hitta företag</span></button>
     <button class="tab" data-view="besok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span class="tl">Besökare</span></button>
   </nav>
   <div class="top-right">
@@ -520,7 +520,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   <!-- HITTA SALONGER -->
   <section id="v-hamta" class="view hidden" aria-labelledby="h-hamta">
     <div class="view-head">
-      <div><h1 id="h-hamta">Hitta salonger</h1><p>Hämta frisörer i en kommun eller ett län. Verktyget sorterar bort kedjor och kontrollerar hemsidorna.</p></div>
+      <div><h1 id="h-hamta">Hitta företag</h1><p>Hämta frisörer i en kommun eller ett län, och hantverkare via SCB. Verktyget sorterar bort kedjor och kontrollerar hemsidorna.</p></div>
     </div>
     <div class="grid g2">
       <div class="card span2" id="scb-card">
@@ -806,7 +806,7 @@ function mailActions(l, after, make = mailFor) {
       try { await navigator.clipboard.writeText(t); toast('Mejltexten är kopierad'); } catch { toast('Kunde inte kopiera. Använd Skriv mejl.', true); }
     } }, 'Kopiera text'),
     // Titta på salongens egen demosida innan mejlet (i ditt namn) länkar den. Fliken öppnas direkt så att popup-spärren inte tar den.
-    make === firstMailFor ? h('button', { class: 'btn ghost', type: 'button', title: 'Öppna salongens egen demosida', onclick: async () => {
+    make === firstMailFor ? h('button', { class: 'btn ghost', type: 'button', title: 'Öppna företagets egen demosida', onclick: async () => {
       const w = window.open('about:blank', '_blank');
       const url = await ensureDemo(l);
       if (w) { if (url) w.location.href = url; else w.close(); }
@@ -848,8 +848,8 @@ function optoutCard(after) {
     const rows = parseOptout(ta.value);
     if (!rows.length) { out.textContent = 'Klistra in optout.csv först.'; return; }
     const hit = optoutMatches(rows);
-    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Ingen salong i listan matchar (eller så är de redan markerade).`; return; }
-    if (!confirm(`${fmt(hit.length)} ${hit.length === 1 ? 'salong matchar' : 'salonger matchar'} spärrlistan. Markera som "kontakta inte"?`)) return;
+    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Inget företag i listan matchar (eller så är de redan markerade).`; return; }
+    if (!confirm(`${fmt(hit.length)} företag matchar spärrlistan. Markera som "kontakta inte"?`)) return;
     let n = 0;
     for (const l of hit) { try { await save(l.id, { ...outcomePatch('no_contact'), notes: [l.notes, `Spärrlista ${today()}`].filter(Boolean).join('\n') }); n++; } catch { break; } }
     out.textContent = `${fmt(n)} av ${fmt(hit.length)} markerade som kontakta inte.`;
@@ -872,7 +872,7 @@ function trialCard() {
     try {
       const d = await api('outreach/trial');
       if (d.mode !== 'trial') { box.textContent = 'Av. Nattjobbet väljer inga mejl förrän OUTREACH_MODE = trial är satt i Cloudflare.'; return; }
-      if (!d.rows.length) { box.textContent = 'Inga mejl i natt: inga nya salonger att mejla och inga påminnelser.'; return; }
+      if (!d.rows.length) { box.textContent = 'Inga mejl i natt: inga nya företag att mejla och inga påminnelser.'; return; }
       box.replaceChildren(h('p', {}, `${fmt(d.rows.length)} mejl skulle ha gått ut ${d.rows[0].day}. Inget har skickats.`),
         ...d.rows.map(r => h('details', { style: 'margin:6px 0' },
           h('summary', {}, `${r.kind === 'followup' ? 'Påminnelse' : 'Första mejl'} · ${r.to_addr} · ${r.subject}`),
@@ -1149,7 +1149,7 @@ function hbars(rows, total) {
 // ── Att mejla ─────────────────────────────────────────────
 function mailQueueCard(after, { empty = false, style = 'margin-top:16px' } = {}) {
   const q = S.leads.filter(toEmail).sort((a, b) => (a.updated_at || '').localeCompare(b.updated_at || ''));
-  if (!q.length) return empty ? h('div', { class: 'card', style }, h('h2', {}, 'Att mejla'), h('p', { class: 'sub' }, 'Ingen salong väntar på ett mejl just nu.')) : null;
+  if (!q.length) return empty ? h('div', { class: 'card', style }, h('h2', {}, 'Att mejla'), h('p', { class: 'sub' }, 'Inget företag väntar på ett mejl just nu.')) : null;
   return h('div', { class: 'card mail-queue', style },
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
       h('div', {}, h('h2', {}, 'Att mejla'), h('p', { class: 'sub' }, 'Salonger som sa ja till mejl. Skriv mejlet och bocka i Skickat.')),
@@ -1166,7 +1166,7 @@ function firstMailCard(after, { style = 'margin-top:16px' } = {}) {
   const left = firstLeft();
   if (!left) return h('div', { class: 'card first-mail done', style },
     h('h2', {}, 'Nya att mejla'),
-    h('p', { class: 'sub' }, `Klart för idag. ${fmt(q.length)} ${q.length === 1 ? 'salong väntar' : 'salonger väntar'} till i morgon, så att mejlen inte hamnar i skräpposten.`),
+    h('p', { class: 'sub' }, `Klart för idag. ${fmt(q.length)} företag väntar till i morgon, så att mejlen inte hamnar i skräpposten.`),
     h('p', { class: 'small' }, capLink(after)));
   return h('div', { class: 'card first-mail', style },
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
@@ -1188,7 +1188,7 @@ async function renderOverview() {
   const c = d.counts || {};
   if (!c.total) {
     body.replaceChildren(heroCard(c, 0), h('div', { class: 'card empty' }, h('h3', {}, 'Listan är tom'),
-      h('p', {}, 'Börja med att hämta salonger i en kommun.'), h('p', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', 'data-goto': 'hamta' }, 'Hitta salonger'))));
+      h('p', {}, 'Börja med att hämta salonger i en kommun.'), h('p', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', 'data-goto': 'hamta' }, 'Hitta företag'))));
     body.append(h('div', { style: 'margin-top:16px' }, visitorsMini(d.visitors)));
     animateRing(body);
     return;
@@ -1263,7 +1263,7 @@ function heroCard(c, callsToday) {
   if (!CALLS_ON) {
     const n = S.leads.filter(l => toEmail(l) || firstMail(l)).length;
     return h('div', { class: 'card hero' }, h('div', {}, h('h2', {}, greeting() + ', ', h('em', {}, 'Oliver'), '.'),
-      h('p', {}, n ? `${fmt(n)} ${n === 1 ? 'salong väntar' : 'salonger väntar'} på ett mejl.` : 'Ingen salong väntar på ett mejl just nu.',
+      h('p', {}, n ? `${fmt(n)} företag väntar på ett mejl.` : 'Inget företag väntar på ett mejl just nu.',
         S.leads.some(firstMail) && !firstLeft() ? ` Dagens ${fmt(getMailCap())} första mejl är skickade.` : ''),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', 'data-goto': 'lista', type: 'button' }, icon('mail'), 'Öppna listan'),
         h('button', { class: 'btn ghost', type: 'button', onclick: openPalette }, 'Sök salong ', h('kbd', {}, 'Ctrl K')))));
@@ -1342,7 +1342,7 @@ function renderRing() {
     body.replaceChildren(h('div', { class: 'card empty' }, h('h3', {}, S.leads.length ? 'Inga fler att ringa just nu' : 'Listan är tom'),
       h('p', {}, S.leads.length ? 'Alla salonger i urvalet är ringda eller har en senare uppföljning. Hämta fler salonger eller sänk poänggränsen.' : 'Hämta salonger först.'),
       S.skipped.size ? h('p', { style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => { S.skipped.clear(); renderRing(); updateRingCount(); } }, `Visa ${S.skipped.size} överhoppade igen`)) : null,
-      h('p', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', 'data-goto': 'hamta' }, 'Hitta salonger'))));
+      h('p', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', 'data-goto': 'hamta' }, 'Hitta företag'))));
     return;
   }
   S.ringId = lead.id;
@@ -1589,7 +1589,7 @@ function toggleCell(l, key, label) {
 const TOGGLES = [['reviewed', 'Kontrollerad'], ['answered', 'Svarade'], ['interested', 'Intresserad'], ['email_ok', 'Får mejla'], ['ordered', 'Beställt']];
 function renderList() {
   const rows = filteredList();
-  $('#list-count').textContent = `${fmt(rows.length)} av ${fmt(S.leads.length)} salonger`;
+  $('#list-count').textContent = `${fmt(rows.length)} av ${fmt(S.leads.length)} företag`;
   $('#list-gnote').replaceChildren(...[gAreaBar(rows, 'urvalet')].filter(Boolean));
   if (CALLS_ON) $('#list-mail').replaceChildren();
   else {
@@ -1604,13 +1604,13 @@ function renderList() {
       h('td', { style: 'white-space:nowrap' }, l.phone ? h('a', { href: 'tel:' + l.phone }, l.phone_display || l.phone) : h('span', { class: 'muted' }, l.has_phone ? 'finns' : '–')),
       h('td', {}, webBadge(l)), h('td', {}, bdBadge(l)), h('td', { class: 'c' }, scorePill(l.score)),
       ...TOGGLES.map(([k, lab]) => h('td', { class: 'c' }, toggleCell(l, k, lab))))));
-    if (!shown.length) $('#list-rows').replaceChildren(h('tr', {}, h('td', { colspan: 10, class: 'empty' }, 'Inga salonger matchar.')));
+    if (!shown.length) $('#list-rows').replaceChildren(h('tr', {}, h('td', { colspan: 10, class: 'empty' }, 'Inga företag matchar.')));
     $('#list-cards').replaceChildren();
   } else {
     $('#list-cards').replaceChildren(...(shown.length ? shown.map(l => h('div', { class: 'lead-card' },
       h('div', { class: 'lc-top' }, h('div', { style: 'min-width:0' }, h('button', { class: 'lname' + (l.name ? '' : ' unloaded'), type: 'button', onclick: () => openDrawer(l.id) }, nm(l)), h('span', { class: 'lcity' }, l.city || l.area || '')), scorePill(l.score)),
       h('div', { class: 'lc-flags' }, l.phone ? h('a', { class: 'badge info plain', href: 'tel:' + l.phone }, l.phone_display || l.phone) : null, webBadge(l), bdBadge(l), ...statusBadges(l)),
-      h('div', { class: 'lc-flags' }, TOGGLES.map(([k, lab]) => h('label', { class: 'mini' }, toggleCell(l, k, lab), lab))))) : [h('div', { class: 'card empty' }, 'Inga salonger matchar.')]));
+      h('div', { class: 'lc-flags' }, TOGGLES.map(([k, lab]) => h('label', { class: 'mini' }, toggleCell(l, k, lab), lab))))) : [h('div', { class: 'card empty' }, 'Inga företag matchar.')]));
     $('#list-rows').replaceChildren();
   }
   const more = $('#list-more');
@@ -1622,15 +1622,15 @@ for (const id of ['f-q', 'f-status', 'f-area', 'f-sort']) $('#' + id).addEventLi
 $('#list-more').addEventListener('click', () => { S.listLimit += 300; renderList(); });
 $('#list-reset').addEventListener('click', async () => {
   const rows = filteredList().filter(hasCallInfo);
-  if (!rows.length) { toast('Inga salonger i urvalet har samtalsinfo att rensa.'); return; }
+  if (!rows.length) { toast('Inga företag i urvalet har samtalsinfo att rensa.'); return; }
   const all = rows.length === S.leads.filter(hasCallInfo).length;
-  const what = all ? `alla ${fmt(rows.length)} salonger som har samtalsinfo` : `${fmt(rows.length)} salonger i urvalet (${$('#f-status').selectedOptions[0].textContent.trim()}${$('#f-area').value ? ', ' + $('#f-area').value : ''}${$('#f-q').value.trim() ? ', sökning "' + $('#f-q').value.trim() + '"' : ''})`;
+  const what = all ? `alla ${fmt(rows.length)} företag som har samtalsinfo` : `${fmt(rows.length)} företag i urvalet (${$('#f-status').selectedOptions[0].textContent.trim()}${$('#f-area').value ? ', ' + $('#f-area').value : ''}${$('#f-q').value.trim() ? ', sökning "' + $('#f-q').value.trim() + '"' : ''})`;
   const text = `Rensa samtal, resultat, anteckningar och e-post för ${what}?\n\nÄven "Kontrollerad" och "Vill inte bli kontaktad" tas bort. Salongerna ligger kvar i listan och kommer tillbaka i kön. Det går inte att ångra.`;
   if (rows.length > 5) {
     const v = prompt(text + '\n\nSkriv RENSA för att fortsätta.');
     if ((v || '').trim().toUpperCase() !== 'RENSA') { if (v !== null) toast('Inget rensades. Skriv RENSA för att bekräfta.', true); return; }
   } else if (!confirm(text)) return;
-  await resetCallInfo(rows.map(l => l.id), `Rensat för ${fmt(rows.length)} ${rows.length === 1 ? 'salong' : 'salonger'}`);
+  await resetCallInfo(rows.map(l => l.id), `Rensat för ${fmt(rows.length)} företag`);
 });
 let wasMobile = matchMedia('(max-width:720px)').matches;
 addEventListener('resize', () => { const m = matchMedia('(max-width:720px)').matches; if (m !== wasMobile) { wasMobile = m; if (S.view === 'lista') renderList(); } });
@@ -1685,7 +1685,7 @@ function drawDrawer(id) {
         h('p', { class: 'small muted', style: 'margin-bottom:10px' }, EMAIL_RE.test(l.email || '') ? 'Till ' + l.email + '. Mejlet öppnas med länkarna ifyllda, och du kan ändra texten innan du skickar.' : 'Fyll i e-postadressen under Uppgifter och spara först.'),
         mailActions(l, () => drawDrawer(l.id))) : firstMail(l) ? h('div', {}, h('h3', {}, 'Första mejlet'),
         firstLeft() ? h('p', { class: 'small muted', style: 'margin-bottom:10px' }, 'Till ' + l.email + ' (från SCB). Mejlet följer mallen, med var adressen kommer ifrån och hur de slipper fler mejl.')
-          : h('p', { class: 'small muted', style: 'margin-bottom:10px' }, 'Klart för idag: dagens första mejl är skickade. Den här salongen står kvar till i morgon. ', capLink(() => drawDrawer(l.id))),
+          : h('p', { class: 'small muted', style: 'margin-bottom:10px' }, 'Klart för idag: dagens första mejl är skickade. Det här företaget står kvar till i morgon. ', capLink(() => drawDrawer(l.id))),
         firstLeft() ? mailActions(l, () => drawDrawer(l.id), firstMailFor) : null) : null,
       h('div', { class: 'fg' }, h('label', { class: 'field' }, h('span', {}, 'Paket'), pkg), f('Ring igen', 'follow_up', 'date')),
       f('Anteckningar', 'notes', 'textarea', { rows: 3 }),
@@ -1748,7 +1748,7 @@ function drawDrawer(id) {
 }
 $('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
-// ── Hitta salonger ────────────────────────────────────────
+// ── Hitta företag ────────────────────────────────────────
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let stopFlag = false, busy = false;
 function renderHamta() {
@@ -1756,7 +1756,7 @@ function renderHamta() {
   renderScbCard();
   const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source !== 'google' || l.live)).length;
   const waiting = S.leads.filter(l => !l.web_checked_at && !l.chain && l.source === 'google' && !l.live).length;
-  $('#ver-sub').textContent = (un ? `${fmt(un)} salonger har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.') +
+  $('#ver-sub').textContent = (un ? `${fmt(un)} företag har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.') +
     (waiting ? ` ${fmt(waiting)} Google-salonger kontrolleras när de har hämtats från Google.` : '');
   $('#ver-go').disabled = !un || busy;
   const rows = areas();
@@ -2147,7 +2147,7 @@ async function renderVisitors() {
 // ── Snabbsök (Ctrl K) och kortkommandon ──────────────────
 const PAL_ACTIONS = [
   { t: 'Översikt', run: () => show('oversikt') }, ...(CALLS_ON ? [{ t: 'Ring', run: () => show('ring') }] : []), { t: 'Lista', run: () => show('lista') },
-  { t: 'Hitta salonger', run: () => show('hamta') }, { t: 'Besökare', run: () => show('besok') },
+  { t: 'Hitta företag', run: () => show('hamta') }, { t: 'Besökare', run: () => show('besok') },
   { t: 'Exportera listan till Excel', run: () => { location.href = '/api/admin/export.csv'; } },
   { t: 'Uppdatera data', run: () => $('#refresh').click() },
 ];
