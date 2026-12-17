@@ -533,7 +533,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
           <p class="sub">Bara aktiebolag, handelsbolag och kommanditbolag som är öppna, har 1–9 anställda, inte är kedjor och inte har reklam-, e-post- eller telefonspärr. Enskilda firmor sparas aldrig. Hemsidan kontrolleras sedan gratis.</p>
           <form id="scb-form" class="stack">
             <div class="fg">
-              <label class="field"><span>Bransch</span><select id="scb-sni"><option value="96.210">Frisörer (96.210)</option><option value="96.220">Skönhetsvård (96.220)</option></select></label>
+              <label class="field"><span>Bransch</span><select id="scb-sni"><option value="96.210">Frisörer (96.210)</option><option value="96.220">Skönhetsvård (96.220)</option><option value="43.210">Elinstallationer (43.210)</option></select></label>
               <label class="field"><span>Kommun</span><select id="scb-kommun"><optgroup label="Januari"><option value="2181">Sandviken</option><option value="2180">Gävle</option><option value="1488">Trollhättan</option><option value="1487">Vänersborg</option></optgroup><optgroup label="Reserv (när de första är slut)"><option value="1485">Uddevalla</option><option value="2080">Falun</option><option value="2081">Borlänge</option><option value="1489">Alingsås</option><option value="1494">Lidköping</option><option value="2182">Söderhamn</option><option value="2184">Hudiksvall</option><option value="1490">Borås</option><option value="0380">Uppsala</option></optgroup></select></label>
             </div>
             <div class="row"><button class="btn primary" type="submit" id="scb-go">Hämta från SCB</button><button class="btn hidden" type="button" id="scb-stop">Stoppa</button></div>
@@ -741,7 +741,9 @@ const capLink = after => h('button', { class: 'link', type: 'button', title: 'Da
   `${fmt(firstSentToday())} av ${fmt(getMailCap())} skickade idag`);
 const NICHE_LINE = {
   salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
-  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.' };
+  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.',
+  trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
+const EXAMPLE_PAGE = { trades: '/mall3.html' };
 // Egen demosida per salong (enkelwebben.se/demo/<namn>, dold för Google, raderas efter 30 dagar). Den skapas när du
 // trycker Skriv mejl eller Kopiera text. Gick det inte, säger mejlet ärligt att länken är ett exempel.
 async function ensureDemo(l) {
@@ -756,7 +758,7 @@ function firstMailFor(l, demoUrl = l._demo) {
   const body = ['Hej!', '',
     `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${l.city || l.area || 'er kommun'}. Jag hittade ingen hemsida`,
     demoUrl ? `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:` : `för ${name}, så här skulle en kunna se ut:`, '',
-    demoUrl || `${SITE}/mall1.html`, '',
+    demoUrl || `${SITE}${EXAMPLE_PAGE[l.kind] || '/mall1.html'}`, '',
     NICHE_LINE[l.kind] || NICHE_LINE.salon, '',
     'Den kostar 3 000 kr, en gång – ingen månadsavgift. Vill ni ha den kan jag anpassa texter och',
     'bilder efter er, och hjälpa till att lägga upp den om ni vill.', '',
@@ -1016,6 +1018,7 @@ function statusBadges(l) {
   if (l.attempts && !l.answered) b.push(h('span', { class: 'badge plain' }, 'Ej svar ×' + l.attempts));
   if (l.kind === 'barber') b.push(h('span', { class: 'badge plain' }, 'Barberare'));
   if (l.kind === 'beauty') b.push(h('span', { class: 'badge plain' }, 'Skönhetsvård'));
+  if (l.kind === 'trades') b.push(h('span', { class: 'badge plain' }, 'Elfirma'));
   return b;
 }
 const q = s => encodeURIComponent(s);

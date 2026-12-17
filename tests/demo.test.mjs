@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { renderDemo, demoSlug, bookingUrl, orderLink, DEMO_DAYS } from '../src/demo.js';
+import { renderDemo, renderDemoFor, templatePath, demoSlug, bookingUrl, orderLink, DEMO_DAYS } from '../src/demo.js';
 
 const mall1 = fs.readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
 
@@ -121,4 +121,34 @@ test('demo facts: page asks /fakta after load and builds text only', () => {
   assert.ok(!/innerHTML/.test(h.slice(h.indexOf('demo-hours'))), 'no innerHTML from the answer');
   assert.ok(h.includes('Mån – Fre &nbsp; 09:00 – 18:00'), 'example hours stay until Google answers');
   assert.equal((h.match(/<\/body>/g) || []).length, 1);
+});
+
+const mall3 = fs.readFileSync(new URL('../mall3.html', import.meta.url), 'utf8');
+test('trades demo (mall3): company, town, address and phone in; Norrbergs El and Björkvik out', () => {
+  const h = renderDemoFor(mall3, { kind: 'trades', name: 'Gävle El & Data AB', city: 'Gävle', street: 'Södra Kungsgatan 12', postcode: '80255', phone: '+46261234567', phone_display: '026-12 34 56', slug: 'gavle-el-data-ab' });
+  assert.match(h, /<meta name="robots" content="noindex, nofollow"\/>/);
+  assert.match(h, /<title>Förslag — Gävle El &amp; Data AB<\/title>/);
+  assert.match(h, /Inte företagets officiella sida/);
+  assert.match(h, /Din elektriker i&nbsp;Gävle/);
+  assert.match(h, /Södra Kungsgatan 12<br>802 55 Gävle/);
+  assert.match(h, /href="tel:\+46261234567"/);
+  assert.match(h, /Ring 026-12 34 56/);
+  assert.match(h, /maps\?q=S%C3%B6dra%20Kungsgatan%2012%2C%20G%C3%A4vle%2C%20Sverige&amp;/);
+  assert.match(h, /enkel-webb-formular\?[^"]*demo=gavle-el-data-ab/);
+  for (const gone of ['Norrberg', 'norrbergsel', 'Björkvik', 'Verkstadsgatan', 'Påhittad adress', '556xxx', 'demonummer', 'tel:+46000000000', 'sendBeacon', 'Exempelkarta', 'Sjöängen'])
+    assert.ok(!h.includes(gone), `still contains ${gone}`);
+  assert.ok(!/(href|src)="(img|fonts)\//.test(h), 'asset paths start at the root');
+  assert.equal((h.match(/<\/body>/g) || []).length, 1);
+});
+test('trades demo without phone or street: demo number stays marked, town only', () => {
+  const h = renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' });
+  assert.match(h, /<address>Falun<\/address>/);
+  assert.match(h, /\(demonummer\)/);
+  assert.ok(!h.includes('Björkvik') && !h.includes('norrbergsel'));
+});
+test('template per kind: trades -> mall3, everything else -> mall1; salons still render mall1', () => {
+  assert.equal(templatePath('trades'), '/mall3');
+  for (const k of ['salon', 'beauty', 'barber', undefined, null]) assert.equal(templatePath(k), '/mall1');
+  assert.match(renderDemoFor(mall1, { kind: 'salon', name: 'Hår AB', city: 'Gävle' }), /Välkommen till Hår AB i Gävle/);
+  assert.throws(() => renderDemoFor(mall1, { kind: 'trades', name: 'X', city: 'Y' }), /mall3/);
 });

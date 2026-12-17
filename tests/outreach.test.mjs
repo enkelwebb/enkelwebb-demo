@@ -35,9 +35,11 @@ let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok
 // 1. The text is word for word the admin's firstMailFor (approved template).
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
-const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
+const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
 for (const [lead, demo] of [[{ name: 'Hårstudio Åsa AB', city: 'Gävle', email: 'info@asa.se', kind: 'salon' }, 'https://enkelwebben.se/demo/harstudio-asa-ab'],
-  [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null]]) {
+  [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null],
+  [{ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, 'https://enkelwebben.se/demo/gavle-el-ab'],
+  [{ name: 'Falu El AB', area: 'Falun', email: 'a@faluel.se', kind: 'trades' }, null]]) {
   const a = adminFirstMailFor(lead, demo), w = O.firstMailText(lead, demo);
   eq(a.text, `Till: ${w.to}\nÄmne: ${w.subject}\n\n${w.body.replace(/\r\n/g, '\n')}`, 'same text as the admin for ' + (lead.name || 'no name'));
 }
@@ -190,3 +192,14 @@ globalThis.fetch = realFetch;
 eq(logged.length, 0, 'no errors in live runs: ' + JSON.stringify(logged).slice(0, 200));
 
 console.log(`outreach: ${n} checks passed`);
+
+// Trades (elfirmor): the approved template's trades line, and mall3 as the example page when no own demo exists.
+{
+  const t = O.firstMailText({ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, null);
+  assert.ok(t.body.includes('kunder kan ringa eller mejla er direkt för en offert'), 'trades line');
+  assert.ok(t.body.includes('https://enkelwebben.se/mall3.html') && !t.body.includes('mall1'), 'trades example page is mall3');
+  const s2 = O.firstMailText({ name: 'Hår AB', city: 'Gävle', email: 'a@b.se', kind: 'salon' }, null);
+  assert.ok(s2.body.includes('/mall1.html'), 'salons keep mall1');
+  const tpl = readFileSync(new URL('../../../vault/outbox/enkelwebben-outreach-template.md', import.meta.url), 'utf8');
+  assert.ok(tpl.includes('`Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.`'), 'trades line is word for word the approved template');
+}

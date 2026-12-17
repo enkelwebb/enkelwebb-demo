@@ -32,7 +32,10 @@ export function blocked(lead, blocklist) {
 
 const NICHE_LINE = {
   salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
-  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.' };
+  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.',
+  trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
+// Example template linked when no own demo could be made (same per kind as the demo pages).
+export const EXAMPLE_PAGE = { trades: '/mall3.html' };
 
 // Word for word the admin's firstMailFor (approved template, outbox/enkelwebben-outreach-template.md).
 export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
@@ -41,7 +44,7 @@ export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
   const body = ['Hej!', '',
     `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${lead.city || lead.area || 'er kommun'}. Jag hittade ingen hemsida`,
     demoUrl ? `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:` : `för ${name}, så här skulle en kunna se ut:`, '',
-    demoUrl || `${site}/mall1.html`, '',
+    demoUrl || `${site}${EXAMPLE_PAGE[lead.kind] || '/mall1.html'}`, '',
     NICHE_LINE[lead.kind] || NICHE_LINE.salon, '',
     'Den kostar 3 000 kr, en gång – ingen månadsavgift. Vill ni ha den kan jag anpassa texter och',
     'bilder efter er, och hjälpa till att lägga upp den om ni vill.', '',

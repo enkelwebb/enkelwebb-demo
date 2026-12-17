@@ -116,3 +116,59 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
   h = h.replace(asset, (m, pre, dir) => `${pre}/${dir}/`);
   return h;
 }
+
+// ── Trades (elfirmor, SNI 43.210) get Hantverkarmallen (mall3) ── 2026-12-17
+// mall3 is written for an electrician (texts, photos, services), so only kind 'trades' = electricians use it;
+// plumbers and painters need their own variant first. Same rule as renderDemo: every replacement must match,
+// so a changed template throws instead of leaving Norrbergs El's invented facts on a real company's demo.
+export const TEMPLATE_FOR_KIND = { trades: '/mall3' };
+export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1'; }
+export function renderDemoFor(template, row) {
+  return row && row.kind === 'trades' ? renderTradesDemo(template, row) : renderDemo(template, row);
+}
+export function renderTradesDemo(template, { name: company, city, street, postcode, phone, phone_display, slug }) {
+  if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
+  let h = String(template);
+  const sub = (re, to, what) => {
+    if (!re.test(h)) throw new Error(`Template changed: nothing matched for "${what}" in mall3.html`);
+    re.lastIndex = 0;
+    h = h.replace(re, () => to);
+  };
+  const name = esc(String(company).trim());
+  const town = esc(String(city || '').trim()) || 'er ort';
+  const st = esc(String(street || '').trim()), pc = esc(String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2'));
+
+  sub(/<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex, nofollow"/>', 'robots');
+  sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
+  sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
+  sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
+    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug }))}">Beställ sidan</a></div>`, 'banner');
+  sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
+  sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
+  sub(/Norrbergs El AB/g, name, 'name');
+  sub(/Om Norrbergs El</, `Om ${name}<`, 'about eyebrow');
+  sub(/<ul class="places"([^>]*)>[\s\S]*?<\/ul><p class="note">[^<]*<\/p>/, `<ul class="places"$1><li>${town}</li></ul>`, 'service area');
+  sub(/Björkvik/g, town, 'town');
+  sub(/<address>[^<]*<br>[^<]*<\/address><span class="note">[^<]*<\/span>/,
+    `<address>${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</address>`, 'address');
+  const mapQ = encodeURIComponent((st ? `${String(street).trim()}, ` : '') + String(city || '').trim() + ', Sverige');
+  sub(/<iframe title="[^"]*" src="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `<iframe title="Karta över ${st ? st + ', ' : ''}${town}" src="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
+  sub(/<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, `<figcaption class="note">Karta över ${st ? st + ', ' : ''}${town}.</figcaption>`, 'map caption');
+  sub(/<p class="note">Demotext:[^<]*<\/p>/, '<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter innan sidan publiceras.</p>', 'about note');
+  sub(/Org\.nr 556xxx-xxxx · Påhittat demoföretag/, 'Förslag från Enkel Webb · Inte företagets officiella sida', 'footer line');
+  const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
+  if (tel) {
+    sub(/tel:\+46000000000/g, `tel:${tel}`, 'phone links');
+    sub(/000-00 00 00/g, esc(phone_display || tel), 'phone text');
+    sub(/ <span class="note">\(demonummer\)<\/span>/, '', 'demo number note');
+  }
+  // E-mail: like mall1, the company's address is not put on the page; the buttons go to the contact section.
+  sub(/href="mailto:hej@norrbergsel\.example[^"]*"/g, 'href="#kontakt"', 'mail links');
+  sub(/>hej@norrbergsel\.example</, '>Er e-post<', 'mail text');
+  sub(/<footer class="site-footer">/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Öppettider, priser, omdömen och bilder på den här sidan är exempel.</p>\n  <footer class="site-footer">', 'footer');
+  if (/Norrberg|norrbergsel|Björkvik|Påhittad adress/.test(h)) throw new Error('Template changed: invented sample facts left in mall3.html');
+  const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;
+  if (!asset.test(h)) throw new Error('Template changed: nothing matched for "asset paths" in mall3.html');
+  h = h.replace(asset, (m, pre, dir) => `${pre}/${dir}/`);
+  return h;
+}

@@ -9,7 +9,7 @@ import * as L from './leads.js';
 
 export class ScbError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-export const SCB_NICHES = { '96210': 'Frisörer', '96220': 'Skönhetsvård' };
+export const SCB_NICHES = { '96210': 'Frisörer', '96220': 'Skönhetsvård', '43210': 'Elinstallationer' };
 export const PAGE_SIZE = 1000;
 const MAX_PARAMS = 90; // D1 tillåter högst 100 bundna värden per fråga
 const CODE_TTL = 24 * 3600 * 1000;
@@ -70,7 +70,7 @@ export async function scbPage(env, body, deps = {}) {
   const nameKey = deps.nameKey || (async () => null);
   if (!env.SCB_API_KEY) throw new ScbError(503, 'SCB är inte kopplat än. Lägg in SCB_API_KEY i Cloudflare (se README.md, avsnittet "SCB").');
   const sni = String(body.sni || '').replace(/\D/g, '');
-  if (!SCB_NICHES[sni]) throw new ScbError(400, 'Okänd bransch. Välj frisörer (96.210) eller skönhetsvård (96.220).');
+  if (!SCB_NICHES[sni]) throw new ScbError(400, 'Okänd bransch. Välj frisörer (96.210), skönhetsvård (96.220) eller elinstallationer (43.210).');
   const kommun = String(body.kommun || '');
   if (!/^\d{4}$/.test(kommun)) throw new ScbError(400, 'Kommunkoden ska vara fyra siffror.');
   const area = String(body.area || '').trim().slice(0, 60) || 'Kommun ' + kommun;

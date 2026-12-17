@@ -442,7 +442,8 @@ export function findDuplicate(row, candidates, area) {
 const titleCase = s => (s ? s.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('sv')) : s);
 
 // Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
-// Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', annars 'salon'.
+// Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', 43.210 (elinstallationer) 'trades', annars 'salon'.
+const KIND_FOR_SNI = { '96220': 'beauty', '43210': 'trades' };
 export function scbToLead(row, area) {
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(row.namn, 120);
@@ -458,6 +459,6 @@ export function scbToLead(row, area) {
     email: email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email.toLowerCase() : null,
     website: null, facebook: null, instagram: null,
     street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: titleCase(str(pa.postOrt, 60)) || str(area, 60),
-    area: str(area, 60), lat: null, lon: null, kind: mainSni(row) === '96220' ? 'beauty' : 'salon', brand: null,
+    area: str(area, 60), lat: null, lon: null, kind: KIND_FOR_SNI[mainSni(row)] || 'salon', brand: null,
   };
 }

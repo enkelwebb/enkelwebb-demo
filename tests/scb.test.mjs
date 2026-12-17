@@ -303,3 +303,13 @@ ok(csv.includes('place_id:ChIJ_place_with_site_00'), 'kartlänk från plats-ID')
 
 server.close();
 console.log(`${n} kontroller av SCB-flödet gick igenom.`);
+
+// Elfirmor (SNI 43.210, 2026-12-17): accepted as a niche and saved as kind 'trades' (they get the mall3 demo).
+{
+  const r = JSON.parse(JSON.stringify(page1Row(0)));
+  r.naringsgrenar = [{ naringsgren: '43.210', rangordning: 1 }];
+  eq(L.scbToLead(r, 'Gävle').kind, 'trades', 'elfirma blir kind trades');
+  r.naringsgrenar = [{ naringsgren: '96.220', rangordning: 1 }];
+  eq(L.scbToLead(r, 'Gävle').kind, 'beauty', 'skönhetsvård är kvar beauty');
+  eq(SCB.SCB_NICHES['43210'], 'Elinstallationer', 'elinstallationer finns som bransch');
+}
