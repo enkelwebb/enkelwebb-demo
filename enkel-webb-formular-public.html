@@ -330,18 +330,18 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="fsec-title">Grundinformation</div>
       <p class="fsec-note">Fyll i dina uppgifter nedan. Lämna tomt om något saknas — vi kan fylla i det senare.</p>
       <div class="fg">
-        <div class="field"><label>Företagsnamn *</label><input type="text" name="foretagsnamn" id="f-namn" autocomplete="organization" required placeholder="Salongens namn" oninput="syncPreview()"/></div>
-        <div class="field"><label>Telefonnummer</label><input type="tel" autocomplete="tel" name="telefon" id="f-telefon" placeholder="+46 70 000 00 00" oninput="syncPreview()"/></div>
+        <div class="field"><label for="f-namn">Företagsnamn *</label><input type="text" name="foretagsnamn" id="f-namn" autocomplete="organization" required placeholder="Salongens namn" oninput="syncPreview()"/></div>
+        <div class="field"><label for="f-telefon">Telefonnummer</label><input type="tel" autocomplete="tel" name="telefon" id="f-telefon" placeholder="+46 70 000 00 00" oninput="syncPreview()"/></div>
       </div>
       <div class="fg w1">
-        <div class="field"><label>Adress</label><input type="text" name="adress" id="f-adress" autocomplete="street-address" placeholder="Storgatan 1, 123 45 Stad" oninput="syncPreview()"/></div>
+        <div class="field"><label for="f-adress">Adress</label><input type="text" name="adress" id="f-adress" autocomplete="street-address" placeholder="Storgatan 1, 123 45 Stad" oninput="syncPreview()"/></div>
       </div>
       <div class="fg">
-        <div class="field"><label>E-post</label><input type="email" name="epost" id="f-epost" autocomplete="email" autocapitalize="none" placeholder="hej@salong.se"/></div>
-        <div class="field"><label>Instagram</label><input type="text" name="instagram" id="f-instagram" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
+        <div class="field"><label for="f-epost">E-post</label><input type="email" name="epost" id="f-epost" autocomplete="email" autocapitalize="none" placeholder="hej@salong.se"/></div>
+        <div class="field"><label for="f-instagram">Instagram</label><input type="text" name="instagram" id="f-instagram" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
       </div>
       <div class="fg">
-        <div class="field"><label>Facebook</label><input type="text" name="facebook" id="f-facebook" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
+        <div class="field"><label for="f-facebook">Facebook</label><input type="text" name="facebook" id="f-facebook" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@salong"/></div>
         <div class="field" style="visibility:hidden"></div>
       </div>
 
@@ -385,31 +385,31 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="fsec" id="sec-text">
       <div class="fsec-title">Textinnehåll</div>
       <div class="fg w1">
-        <div class="field"><label>Kort beskrivning av verksamheten *</label>
+        <div class="field"><label for="f-beskrivning">Kort beskrivning av verksamheten *</label>
           <textarea name="beskrivning" id="f-beskrivning" required rows="3" placeholder="T.ex. 'Vi är en salong i centrala Göteborg med fokus på färgning och moderna klippningar...'"></textarea>
         </div>
       </div>
       <div class="fg w1">
-        <div class="field"><label>Vad vill du att kunderna ska känna när de besöker sidan?</label>
-          <textarea name="kansla" rows="2" placeholder="T.ex. trygghet, exklusivitet, välkomnande..."></textarea>
+        <div class="field"><label for="f-kansla">Vad vill du att kunderna ska känna när de besöker sidan?</label>
+          <textarea id="f-kansla" name="kansla" rows="2" placeholder="T.ex. trygghet, exklusivitet, välkomnande..."></textarea>
         </div>
       </div>
       <div class="fg w1">
-        <div class="field"><label>Finns det viktig information som måste vara med?</label>
-          <textarea name="viktig_info" rows="2" placeholder="T.ex. parkering, tillgänglighet, drop-in-tider..."></textarea>
+        <div class="field"><label for="f-viktig-info">Finns det viktig information som måste vara med?</label>
+          <textarea id="f-viktig-info" name="viktig_info" rows="2" placeholder="T.ex. parkering, tillgänglighet, drop-in-tider..."></textarea>
         </div>
       </div>
       <!-- PREMIUM LOCKED -->
       <div class="locked-sec" id="lock-text" inert>
         <div class="locked-badge" id="badge-text">🔒 Ingår i Premiumpaket</div>
         <div class="fg w1" style="margin-top:0">
-          <div class="field"><label>Om oss — längre beskrivning</label>
-            <textarea name="om_oss" rows="3" placeholder="Salongens historia, värderingar och vision..."></textarea>
+          <div class="field"><label for="f-om-oss">Om oss — längre beskrivning</label>
+            <textarea id="f-om-oss" name="om_oss" rows="3" placeholder="Salongens historia, värderingar och vision..."></textarea>
           </div>
         </div>
         <div class="fg w1">
-          <div class="field"><label>Längre beskrivning av behandlingar</label>
-            <textarea name="behandlingar" rows="3" placeholder="Beskriv behandlingarna och teknikerna mer ingående..."></textarea>
+          <div class="field"><label for="f-behandlingar">Längre beskrivning av behandlingar</label>
+            <textarea id="f-behandlingar" name="behandlingar" rows="3" placeholder="Beskriv behandlingarna och teknikerna mer ingående..."></textarea>
           </div>
         </div>
       </div>
@@ -425,10 +425,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
         <label class="radio-opt"><input type="radio" name="bilder" value="Exempelbilder" checked/><div class="rdot"></div><span class="radio-opt-text">Nej — använd neutrala exempelbilder tills vidare</span></label>
       </div>
       <div class="fg w1" style="margin-top:14px">
-        <div class="field"><label>Länk till bildmaterial (valfritt)</label><input type="text" name="bildlank" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Länk till Google Drive eller Dropbox"/></div>
+        <div class="field"><label for="f-bildlank">Länk till bildmaterial (valfritt)</label><input id="f-bildlank" type="text" name="bildlank" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Länk till Google Drive eller Dropbox"/></div>
       </div>
       <div class="fg w1" style="margin-bottom:0">
-        <div class="field"><label>Önskemål om bildkänsla (valfritt)</label><input type="text" name="bildonskemal" placeholder="T.ex. ljust och luftigt, naturlig miljö..."/></div>
+        <div class="field"><label for="f-bildonskemal">Önskemål om bildkänsla (valfritt)</label><input id="f-bildonskemal" type="text" name="bildonskemal" placeholder="T.ex. ljust och luftigt, naturlig miljö..."/></div>
       </div>
     </div>
 
@@ -459,7 +459,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       </div>
 
       <div class="fg w1" style="margin-bottom:0">
-        <div class="field"><label>Referenssida du gillar stilen på (valfritt)</label><input type="text" name="referens" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://..."/></div>
+        <div class="field"><label for="f-referens">Referenssida du gillar stilen på (valfritt)</label><input id="f-referens" type="text" name="referens" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://..."/></div>
       </div>
 
       <!-- PREMIUM: TEAM -->
@@ -474,8 +474,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="locked-sec" id="lock-reviews" inert>
         <div class="locked-badge" id="badge-reviews">🔒 Ingår i Premiumpaket — Omdömen</div>
         <div class="fg w1" style="margin-top:0">
-          <div class="field"><label>Kundomdömen att visa på sidan (valfritt)</label>
-            <textarea name="omdomen" rows="4" placeholder="Namn: Anna K.&#10;Omdöme: Bästa salongen...&#10;&#10;Namn: Erik S.&#10;Omdöme: ..."></textarea>
+          <div class="field"><label for="f-omdomen">Kundomdömen att visa på sidan (valfritt)</label>
+            <textarea id="f-omdomen" name="omdomen" rows="4" placeholder="Namn: Anna K.&#10;Omdöme: Bästa salongen...&#10;&#10;Namn: Erik S.&#10;Omdöme: ..."></textarea>
           </div>
         </div>
       </div>
@@ -485,8 +485,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="fsec" id="sec-other">
       <div class="fsec-title">Övriga önskemål</div>
       <div class="fg w1">
-        <div class="field"><label>Finns det något annat du vill ha med eller som vi ska tänka på?</label>
-          <textarea name="ovrigt" rows="4" placeholder="Skriv gärna fritt om det är något mer som är viktigt för din sida."></textarea>
+        <div class="field"><label for="f-ovrigt">Finns det något annat du vill ha med eller som vi ska tänka på?</label>
+          <textarea id="f-ovrigt" name="ovrigt" rows="4" placeholder="Skriv gärna fritt om det är något mer som är viktigt för din sida."></textarea>
         </div>
       </div>
     </div>
@@ -532,8 +532,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       </div>
 
       <div class="fg">
-        <div class="field"><label>Ditt namn *</label><input type="text" name="godkannare_namn" autocomplete="name" required placeholder="För- och efternamn"/></div>
-        <div class="field"><label>Företagets namn *</label><input type="text" name="godkannare_foretag" autocomplete="organization" required placeholder="Salongens officiella namn"/></div>
+        <div class="field"><label for="f-godkannare-namn">Ditt namn *</label><input id="f-godkannare-namn" type="text" name="godkannare_namn" autocomplete="name" required placeholder="För- och efternamn"/></div>
+        <div class="field"><label for="f-godkannare-foretag">Företagets namn *</label><input id="f-godkannare-foretag" type="text" name="godkannare_foretag" autocomplete="organization" required placeholder="Salongens officiella namn"/></div>
       </div>
       <div class="cb-row"><input type="checkbox" id="cb1" name="villkor_godkanda" value="ja" required/><label for="cb1">Jag har läst och godkänner villkoren ovan, inklusive vad som ingår och inte ingår.</label></div>
       <div class="cb-row"><input type="checkbox" id="cb2" name="bestallning_bekraftad" value="ja" required/><label for="cb2">Jag bekräftar att jag beställer <strong id="cb-pkg">Grundpaketet</strong> för <strong id="cb-price">3 000 kr</strong> och att beställningen är bindande vid inskick.</label></div>
