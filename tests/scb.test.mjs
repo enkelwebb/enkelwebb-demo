@@ -319,4 +319,7 @@ console.log(`${n} kontroller av SCB-flödet gick igenom.`);
   r.naringsgrenar = [{ naringsgren: '43.221', rangordning: 1 }];
   eq(L.scbToLead(r, 'Gävle').kind, 'plumbing', 'VVS-firma blir kind plumbing');
   eq(SCB.SCB_NICHES['43221'], 'VVS-arbeten', 'VVS-arbeten finns som bransch');
+  r.naringsgrenar = [{ naringsgren: '43.341', rangordning: 1 }];
+  eq(L.scbToLead(r, 'Gävle').kind, 'painting', 'målerifirma blir kind painting');
+  eq(SCB.SCB_NICHES['43341'], 'Måleriarbeten', 'måleriarbeten finns som bransch');
 }

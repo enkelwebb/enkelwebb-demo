@@ -1007,7 +1007,7 @@ document.querySelectorAll('input[name="paket"]').forEach(r => r.addEventListener
 function getParam(k) { return new URLSearchParams(window.location.search).get(k) || ''; }
 
 // ══════════════════════════════════════════
-// BRANSCH: elfirma (?bransch=el) eller VVS-firma (?bransch=vvs), från en hantverkardemo — 2026-12-17
+// BRANSCH: elfirma (?bransch=el), VVS-firma (?bransch=vvs) eller målerifirma (?bransch=maleri), från en hantverkardemo — 2026-12-17
 // Samma formulär och samma Formspree; bara salongsorden byts mot hantverksord,
 // och bokningslänken blir "Område ni jobbar i". Texterna följer Hantverkarmallen (mall3).
 // ══════════════════════════════════════════
@@ -1015,7 +1015,9 @@ const TRADES = {
   el:  { firma: 'elfirma', h1: 'Din elektriker.', img: 'img/electrician-socket-900.webp', aboutH: 'Trygg el hemma',
          aboutP: 'Vi hjälper hushåll med allt från felsökning till laddbox.', svcs: ['Felsökning & elservice', 'Uttag & strömbrytare', 'Belysning'] },
   vvs: { firma: 'VVS-firma', h1: 'Din rörmokare.', img: 'img/plumber-pipe-900.webp', aboutH: 'Tätt och tryggt hemma',
-         aboutP: 'Vi hjälper hushåll med allt från droppande kranar till nytt badrum.', svcs: ['Läckor & akuta fel', 'Kranar & blandare', 'Stopp i avlopp'] }
+         aboutP: 'Vi hjälper hushåll med allt från droppande kranar till nytt badrum.', svcs: ['Läckor & akuta fel', 'Kranar & blandare', 'Stopp i avlopp'] },
+  maleri: { firma: 'målerifirma', h1: 'Din målare.', img: 'img/painter-wall-1000.webp', aboutH: 'Nymålat hemma',
+         aboutP: 'Vi hjälper hushåll med allt från en vägg till hela fasaden.', svcs: ['Målning inomhus', 'Fasadmålning', 'Tapetsering'] }
 };
 const BRANSCH = new URLSearchParams(location.search).get('bransch');
 const TRADE = Object.prototype.hasOwnProperty.call(TRADES, BRANSCH) ? TRADES[BRANSCH] : null;

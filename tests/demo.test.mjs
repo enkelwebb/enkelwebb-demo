@@ -167,6 +167,16 @@ test('plumber demo (mall3-vvs): company and town in, sample facts and electricia
   assert.equal(u.searchParams.get('bransch'), 'vvs');
   assert.equal(u.searchParams.get('demo'), 'gavle-ror-varme-ab');
 });
+
+const mall3maleri = fs.readFileSync(new URL('../mall3-maleri.html', import.meta.url), 'utf8');
+test('painter demo (mall3-maleri): company and town in, sample facts and electrician words out, order form in maleri mode', () => {
+  assert.equal(templatePath('painting'), '/mall3-maleri');
+  const h = renderDemoFor(mall3maleri, { kind: 'painting', name: 'Gävle Färg & Måleri AB', city: 'Gävle', phone: '+46261234567', phone_display: '026-12 34 567', slug: 'gavle-farg-maleri-ab' });
+  assert.ok(h.includes('Gävle Färg &amp; Måleri AB') && h.includes('Din målare i&nbsp;Gävle'));
+  assert.ok(!/Norrberg|norrbergs|Björkvik|elektriker|elinstallat|elcentral|laddbox|electrician-/i.test(h), 'no sample facts or electrician words');
+  const u = new URL(h.match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&'), 'https://e.se');
+  assert.equal(u.searchParams.get('bransch'), 'maleri');
+});
 test('template per kind: trades -> mall3, everything else -> mall1; salons still render mall1', () => {
   assert.equal(templatePath('trades'), '/mall3');
   for (const k of ['salon', 'beauty', 'barber', undefined, null]) assert.equal(templatePath(k), '/mall1');

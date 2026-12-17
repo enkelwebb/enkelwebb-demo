@@ -25,7 +25,7 @@ export function bookingUrl(website) {
 }
 
 // One-click order (2026-12-17): the existing order form, pre-filled through its URL parameters (namn, telefon, adress, paket).
-const BRANSCH_FOR_KIND = { trades: 'el', plumbing: 'vvs' };
+const BRANSCH_FOR_KIND = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
 export function orderLink({ name, city, street, postcode, phone, slug, kind }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
@@ -123,7 +123,7 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
 // mall3 is written for an electrician (texts, photos, services), so only kind 'trades' = electricians use it;
 // plumbers and painters need their own variant first. Same rule as renderDemo: every replacement must match,
 // so a changed template throws instead of leaving Norrbergs El's invented facts on a real company's demo.
-export const TEMPLATE_FOR_KIND = { trades: '/mall3', plumbing: '/mall3-vvs' };   // mall3-vvs = mall3 rewritten for plumbers (plan C4)
+export const TEMPLATE_FOR_KIND = { trades: '/mall3', plumbing: '/mall3-vvs', painting: '/mall3-maleri' };   // mall3-vvs = mall3 rewritten for plumbers (plan C4)
 export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1'; }
 export function renderDemoFor(template, row) {
   return row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
@@ -147,8 +147,8 @@ export function renderTradesDemo(template, { name: company, city, street, postco
     `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
-  sub(/Norrbergs (?:El|Rör) AB/g, name, 'name');
-  sub(/Om Norrbergs (?:El|Rör)</, `Om ${name}<`, 'about eyebrow');
+  sub(/Norrbergs (?:El|Rör|Måleri) AB/g, name, 'name');
+  sub(/Om Norrbergs (?:El|Rör|Måleri)</, `Om ${name}<`, 'about eyebrow');
   sub(/<ul class="places"([^>]*)>[\s\S]*?<\/ul><p class="note">[^<]*<\/p>/, `<ul class="places"$1><li>${town}</li></ul>`, 'service area');
   sub(/Björkvik/g, town, 'town');
   sub(/<address>[^<]*<br>[^<]*<\/address><span class="note">[^<]*<\/span>/,
@@ -165,8 +165,8 @@ export function renderTradesDemo(template, { name: company, city, street, postco
     sub(/ <span class="note">\(demonummer\)<\/span>/, '', 'demo number note');
   }
   // E-mail: like mall1, the company's address is not put on the page; the buttons go to the contact section.
-  sub(/href="mailto:hej@norrbergs(?:el|ror)\.example[^"]*"/g, 'href="#kontakt"', 'mail links');
-  sub(/>hej@norrbergs(?:el|ror)\.example</, '>Er e-post<', 'mail text');
+  sub(/href="mailto:hej@norrbergs(?:el|ror|maleri)\.example[^"]*"/g, 'href="#kontakt"', 'mail links');
+  sub(/>hej@norrbergs(?:el|ror|maleri)\.example</, '>Er e-post<', 'mail text');
   sub(/<footer class="site-footer">/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Öppettider, priser, omdömen och bilder på den här sidan är exempel.</p>\n  <footer class="site-footer">', 'footer');
   if (/Norrberg|norrbergs|Björkvik|Påhittad adress/.test(h)) throw new Error('Template changed: invented sample facts left in mall3.html');
   const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;
