@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { renderDemo, demoSlug, bookingUrl, DEMO_DAYS } from '../src/demo.js';
+import { renderDemo, demoSlug, bookingUrl, orderLink, DEMO_DAYS } from '../src/demo.js';
 
 const mall1 = fs.readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
 
@@ -66,4 +66,17 @@ test('demo v2: doubtful facts fall back to the placeholders, never invented', ()
   assert.equal(bookingUrl('https://notbokadirekt.se/places/a'), null, 'look-alike host refused');
   const x = renderDemo(mall1, { name: 'X', city: 'Y', street: '<b>Gata</b> 1', phone_display: '<i>', phone: '+46701234567' });
   assert.ok(x.includes('&lt;b&gt;Gata&lt;/b&gt; 1') && x.includes('>&lt;i&gt;</a>'), 'escaped');
+});
+
+test('demo v2: banner links the pre-filled order form (one-click order)', () => {
+  const h = renderDemo(mall1, { name: 'Hår & Co AB', city: 'Gävle', street: 'Gatan 1', postcode: '80320', phone: '+4626123456' });
+  const m = h.match(/<div class="demo-banner">.*?href="([^"]*enkel-webb-formular[^"]*)"/);
+  assert.ok(m, 'order link in banner');
+  const u = new URL(m[1].replace(/&amp;/g, '&'), 'https://enkelwebben.se');
+  assert.equal(u.pathname, '/enkel-webb-formular');
+  assert.equal(u.searchParams.get('namn'), 'Hår & Co AB');
+  assert.equal(u.searchParams.get('telefon'), '+4626123456');
+  assert.equal(u.searchParams.get('adress'), 'Gatan 1, 80320 Gävle');
+  assert.equal(u.searchParams.get('paket'), 'grund');
+  assert.equal(new URL(orderLink({ name: 'X', phone: 'bad' }), 'https://e.se').searchParams.has('telefon'), false);
 });
