@@ -43,7 +43,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS demos (slug TEXT PRIMARY KEY, lead_id INTEGER, name TEXT NOT NULL, city TEXT, created TEXT DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER)`,
   // Automatiska mejl (plan C3 steg 3). mode 'trial' = vad som skulle ha skickats i natt; inget skickas.
-  `CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, mode TEXT NOT NULL, to_addr TEXT, subject TEXT, body TEXT, demo_slug TEXT, day TEXT, created TEXT DEFAULT (datetime('now')))`,
+  // Skarpt läge: 'pending' (skrivs innan API-anropet) -> 'sent' eller 'failed'. msg_id = vårt Message-ID.
+  `CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, mode TEXT NOT NULL, to_addr TEXT, subject TEXT, body TEXT, demo_slug TEXT, day TEXT, msg_id TEXT, error TEXT, created TEXT DEFAULT (datetime('now')))`,
   // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
   `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
   `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
@@ -705,7 +706,7 @@ const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
 // "Nej tack" (do_not_call): demosidan försvinner direkt och raderas samma natt.
 const DEMO_REFUSED = 'lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1)';
 async function demoTemplate(req, env) {
-  const r = await env.ASSETS.fetch(new Request(new URL('/mall1', req.url)));
+  const r = await env.ASSETS.fetch(new Request(new URL('/mall1', typeof req === 'string' ? req : req.url)));
   if (!r.ok) throw new HttpError(500, 'Grundmallen kunde inte läsas.');
   return r.text();
 }
@@ -749,12 +750,16 @@ async function createDemo(req, env, id) {
   const lead = await env.DB.prepare('SELECT id, name, city, area, do_not_call FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
+  return ensureDemo(env, lead, new URL(req.url).origin, () => demoTemplate(req, env));
+}
+// Gemensam för adminens knapp och nattens skarpa utskick. template() läses bara när en ny demo behövs.
+async function ensureDemo(env, lead, site, template) {
+  const id = lead.id;
   const own = await env.DB.prepare(`SELECT slug, created FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id).first();
-  const site = new URL(req.url).origin;
   if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
   let slug = demoSlug(lead.name);
   if (!slug) throw new HttpError(400, 'Namnet räcker inte till en adress.');
-  renderDemo(await demoTemplate(req, env), { name: lead.name, city: lead.city || lead.area });   // fel i mallen syns här, inte hos salongen
+  renderDemo(await template(), { name: lead.name, city: lead.city || lead.area });   // fel i mallen syns här, inte hos salongen
   const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
   if (taken && taken.lead_id !== id) slug = `${slug}-${id}`;
   await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
@@ -790,6 +795,62 @@ async function outreachTrial(env, site = env.SITE_URL || 'https://enkelwebben.se
   }
   await env.DB.batch(stmts);
   return { mode: 'trial', picks: picks.length, followups: due.length, skipped: skipped.length, day };
+}
+
+// Nattens skarpa utskick (OUTREACH_MODE = 'live', plan C3 steg 3). Körs bara med ett mejlkonto (steg 5: MAIL_API_KEY,
+// MAIL_FROM, MAIL_REPLY_TO); utan det skickas inget. Samma urval, spärrlista och text som Trial. För varje mejl:
+// rad 'pending' i mail_log -> API-anropet -> 'sent' (och salongen markeras mejlad) eller 'failed' (salongen tas inte
+// igen automatiskt; en 'pending' som blev kvar betyder okänt läge och tas inte heller igen). Taket gäller per dygn,
+// även om jobbet körs två gånger. Två misslyckanden i rad stoppar natten (kontot eller tjänsten är troligen nere).
+async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se') {
+  if (env.OUTREACH_MODE !== 'live') return { mode: env.OUTREACH_MODE || 'off', sent: 0 };
+  const send = O.mailSender(env);
+  if (!send) { console.error('outreach live: inget mejlkonto inställt, inget skickat'); return { mode: 'live', sent: 0, error: 'no sender' }; }
+  const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
+  const day = stockholmDay();
+  const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
+  let left = cap - today, sent = 0, failed = 0, inRow = 0;
+  if (left <= 0) return { mode: 'live', sent, failed, day };
+  const block = await getBlocklist(env);
+  const one = async (lead, kind, slug, m, inReplyTo) => {
+    const messageId = O.messageId(lead.id, kind, day);
+    const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
+      .bind(lead.id, kind, m.to, m.subject, m.body, slug, day, messageId).first();
+    left--;
+    try {
+      await send({ ...m, messageId, inReplyTo });
+    } catch (e) {
+      await env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(String(e && e.message || e).slice(0, 300), row.id).run();
+      failed++; inRow++;
+      return;
+    }
+    const done = [env.DB.prepare("UPDATE mail_log SET mode = 'sent' WHERE id = ?").bind(row.id)];
+    if (kind === 'first') done.push(env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(day, lead.id));
+    await env.DB.batch(done);
+    sent++; inRow = 0;
+  };
+  // Påminnelser först, i samma tråd som första mejlet.
+  const due = (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
+  for (const l of due) {
+    if (left <= 0 || inRow >= 2) break;
+    const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
+    await one(l, 'followup', l.slug, O.followUpText(l, `${site}/demo/${l.slug}`), first || undefined);
+  }
+  if (left > 0 && inRow < 2) {
+    const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
+    const { picks } = O.pickFirstMails(rows, block, left);
+    let template;
+    for (const l of picks) {
+      if (left <= 0 || inRow >= 2) break;
+      let demo;
+      try {
+        demo = await ensureDemo(env, l, site, async () => (template ??= await demoTemplate(site, env)));
+      } catch (e) { console.error('outreach live: demo', l.id, e && e.message); continue; }   // ingen demo = inget mejl
+      await one(l, 'first', demo.slug, O.firstMailText(l, demo.url, site));
+    }
+  }
+  if (inRow >= 2) console.error('outreach live: två misslyckade utskick i rad, stoppade natten');
+  return { mode: 'live', sent, failed, day };
 }
 
 async function api(req, env, path) {
@@ -918,7 +979,8 @@ export default {
       ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
     ]);
-    try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } // Trial: loggar bara, skickar inget
+    if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
+    else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
       await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));

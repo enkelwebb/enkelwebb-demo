@@ -127,4 +127,66 @@ await worker.scheduled({}, env);   // restore 15 for the checks below
 eq(O.blocked({ email: 'a@sub.kedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), 'spärrad domän');
 eq(O.blocked({ email: 'a@notkedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), null, 'look-alike domain not blocked');
 eq(logged.length, 0, 'no errors logged: ' + JSON.stringify(logged).slice(0, 200));
+
+// 8. Live mode (step 3 real path). Without the mail account: nothing is sent, nothing changes, one error line.
+const MALL1 = readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
+const live = { ...env, OUTREACH_MODE: 'live', OUTREACH_CAP: '5', ASSETS: { fetch: async req => new URL(req.url).pathname === '/mall1' ? new Response(MALL1) : new Response('nf', { status: 404 }) } };
+const leadsBefore = JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all());
+const logBefore = JSON.stringify(db.prepare('SELECT * FROM mail_log ORDER BY id').all());
+await worker.scheduled({}, live);
+eq(JSON.stringify(db.prepare('SELECT * FROM mail_log ORDER BY id').all()), logBefore, 'live without account: mail_log unchanged');
+eq(JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all()), leadsBefore, 'live without account: no lead changed');
+ok(logged.length === 1 && String(logged[0][0]).includes('inget mejlkonto'), 'live without account: one error line');
+logged.length = 0;
+const acct = { ...live, MAIL_API_KEY: 're_test', MAIL_FROM: 'Oliver på EnkelWebben <hej@enkelwebben.se>', MAIL_REPLY_TO: 'hej@enkelwebben.se' };
+eq(O.mailSender({ ...acct, MAIL_REPLY_TO: 'nope' }), null, 'bad reply-to = no sender');
+
+// With the account: follow-ups first (threaded onto the first mail), then first mails with a real demo each.
+db.prepare(`INSERT INTO mail_log (lead_id, kind, mode, day, msg_id) VALUES (?, 'first', 'sent', ?, '<ew-first-x@enkelwebben.se>')`).run(fDue, dayAgo(8));
+const calls = []; let fail = false;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return fail ? new Response('{"message":"down"}', { status: 500 }) : new Response(JSON.stringify({ id: 'id' + calls.length })); };
+await worker.scheduled({}, acct);
+eq(calls.length, 5, 'cap 5: 2 follow-ups + 3 first mails');
+ok(calls.every(c => c.url === 'https://api.resend.com/emails' && c.init.headers.authorization === 'Bearer re_test'), 'API address and key');
+eq(calls.map(c => c.body.to[0]).slice(2), ['info@salong1.se', 'info@salong2.se', 'info@salong3.se'], 'first mails to the best 3');
+ok(calls.every(c => c.body.reply_to === 'hej@enkelwebben.se' && c.body.headers['List-Unsubscribe'] === '<mailto:hej@enkelwebben.se?subject=nej%20tack>'), 'reply-to + unsubscribe header');
+const fu = calls.find(c => c.body.to[0] === 'info@salong40.se');
+eq(fu.body.headers['In-Reply-To'], '<ew-first-x@enkelwebben.se>', 'follow-up threads onto the first mail');
+eq(calls.find(c => c.body.to[0] === 'info@salong41.se').body.headers['In-Reply-To'], undefined, 'no first msg id = no thread header');
+const d1 = db.prepare("SELECT slug FROM demos WHERE lead_id = 1").get();
+ok(d1 && calls[2].body.text.includes(`https://enkelwebben.se/demo/${d1.slug}`), 'first mail links the demo that now exists');
+const today = db.prepare("SELECT day FROM mail_log WHERE mode = 'sent' ORDER BY id DESC LIMIT 1").get().day;
+eq(db.prepare('SELECT id FROM leads WHERE emailed = ? ORDER BY id').all(today).map(r => r.id), [1, 2, 3], 'only the 3 sent salons marked e-mailed today');
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'sent' AND day = ?").get(today).c, 5, '5 sent rows');
+ok(db.prepare("SELECT msg_id FROM mail_log WHERE mode = 'sent' AND lead_id = 1").get().msg_id.endsWith('@enkelwebben.se>'), 'our Message-ID stored');
+
+// Same night again: the cap is per day, nothing more goes out.
+await worker.scheduled({}, acct);
+eq(calls.length, 5, 'second run the same day sends nothing');
+
+// The service fails: two failures in a row stop the night; those salons are not marked and not retried automatically.
+fail = true;
+await worker.scheduled({}, { ...acct, OUTREACH_CAP: '10' });
+eq(calls.length, 7, 'stopped after 2 failures');
+const failedIds = db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'failed' ORDER BY id").all().map(r => r.lead_id);
+eq(failedIds, [4, 5]);
+eq(db.prepare('SELECT count(*) c FROM leads WHERE id IN (4, 5) AND emailed IS NOT NULL').get().c, 0, 'failed = not marked e-mailed');
+ok(db.prepare("SELECT error FROM mail_log WHERE mode = 'failed' LIMIT 1").get().error.includes('500'), 'error kept');
+ok(logged.some(a => String(a[0]).includes('två misslyckade')), 'stop is logged');
+fail = false; logged.length = 0;
+await worker.scheduled({}, { ...acct, OUTREACH_CAP: '9' });
+eq(calls.slice(7).map(c => c.body.to[0]), ['info@salong6.se', 'info@salong7.se'], 'next run skips the failed ones; 5 sent + 2 failed + 2 = cap 9');
+// Trial never sees the sent/failed salons again either.
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '3' });
+eq(db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'trial' ORDER BY id").all().map(r => r.lead_id), [8, 9, 10], 'trial skips sent and failed');
+// The admin's 'Visa demo' button (same ensureDemo): an existing demo keeps its address, a new one is created once.
+const post = id => worker.fetch(new Request(SITE + `/api/admin/leads/${id}/demo`, { method: 'POST', headers: { cookie, origin: SITE, 'x-ew': '1', 'content-type': 'application/json' }, body: '{}' }), live, {});
+r = await post(1); eq(r.status, 200); eq((await r.json()).url, `${SITE}/demo/${d1.slug}`, 'admin button reuses the demo the mail linked');
+r = await post(12); eq(r.status, 200); const d12 = (await r.json()).slug;
+r = await post(12); eq((await r.json()).slug, d12, 'same salon, same address');
+eq(db.prepare('SELECT count(*) c FROM demos WHERE lead_id = 12').get().c, 1, 'one demo row');
+globalThis.fetch = realFetch;
+eq(logged.length, 0, 'no errors in live runs: ' + JSON.stringify(logged).slice(0, 200));
+
 console.log(`outreach: ${n} checks passed`);

@@ -15,6 +15,7 @@ export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, ki
   WHERE source = 'scb' AND email IS NOT NULL AND email <> '' AND coalesce(emailed, '') = '' AND coalesce(email_ok, 0) = 0
     AND coalesce(interested, 0) = 0 AND coalesce(ordered, 0) = 0 AND coalesce(do_not_call, 0) = 0 AND coalesce(chain, 0) = 0
     AND coalesce(wrong_reason, '') = '' AND coalesce(outcome, '') = '' AND web_status IN (${FIRST_WEB.map(w => `'${w}'`).join(', ')})
+    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = leads.id AND m.kind = 'first' AND m.mode IN ('pending', 'sent', 'failed'))
   ORDER BY coalesce(score, 0) DESC, id ASC LIMIT ?`;
 
 // Blocklist (chains, opt-outs): e-mail domain or normalized name. Bad-looking addresses are skipped too.
@@ -72,7 +73,7 @@ export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, d.slug F
     AND l.emailed IS NOT NULL AND l.emailed <> '' AND l.emailed <= date(?, '-7 days') AND l.emailed >= date(?, '-21 days')
     AND coalesce(l.email_ok, 0) = 0 AND coalesce(l.interested, 0) = 0 AND coalesce(l.ordered, 0) = 0
     AND coalesce(l.do_not_call, 0) = 0 AND coalesce(l.answered, 0) = 0 AND coalesce(l.wrong_reason, '') = '' AND coalesce(l.outcome, '') = ''
-    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = l.id AND m.kind = 'followup' AND m.mode = 'sent')
+    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = l.id AND m.kind = 'followup' AND m.mode IN ('pending', 'sent', 'failed'))
   ORDER BY l.emailed ASC, l.id ASC LIMIT ?`;
 
 export function followUpText(lead, demoUrl) {
@@ -86,4 +87,29 @@ export function followUpText(lead, demoUrl) {
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
     'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
   return { to: String(lead.email).trim(), subject, body };
+}
+
+// ── The real sender (plan C3 step 3, live mode) ──────────────────
+// Only used when OUTREACH_MODE = 'live' AND the mail account from step 5 is set up (MAIL_API_KEY, MAIL_FROM,
+// MAIL_REPLY_TO as Worker secrets/vars). Without all three there is no sender and the night job sends nothing.
+// The HTTP call follows Resend's JSON shape (POST /emails: from, to[], subject, text, reply_to, headers) [assumption:
+// the provider is Oliver's choice in step 5; another one only means changing this function]. MAIL_API_URL overrides
+// the address. We set our own Message-ID so the follow-up can thread onto the first e-mail (In-Reply-To/References).
+export function messageId(leadId, kind, day) {
+  return `<ew-${kind}-${Number(leadId)}-${String(day).replace(/[^0-9]/g, '')}@enkelwebben.se>`;
+}
+export function mailSender(env) {
+  const key = env.MAIL_API_KEY, from = String(env.MAIL_FROM || ''), replyTo = String(env.MAIL_REPLY_TO || '').trim();
+  if (!key || !from.includes('@') || !EMAIL_RE.test(replyTo)) return null;
+  const url = env.MAIL_API_URL || 'https://api.resend.com/emails';
+  return async msg => {
+    if (!EMAIL_RE.test(String(msg.to || ''))) throw new Error('ogiltig mottagare');
+    const headers = { 'Message-ID': msg.messageId, 'List-Unsubscribe': `<mailto:${replyTo}?subject=nej%20tack>` };
+    if (msg.inReplyTo) { headers['In-Reply-To'] = msg.inReplyTo; headers.References = msg.inReplyTo; }
+    const r = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from, to: [msg.to], reply_to: replyTo, subject: msg.subject, text: msg.body, headers }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.id) throw new Error(`mail-API ${r.status}: ${String(d.message || d.error || d.name || '').slice(0, 120)}`);
+    return { id: String(d.id) };
+  };
 }
