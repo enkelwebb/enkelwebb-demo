@@ -5,7 +5,7 @@ import ADMIN_HTML from './admin.html';
 import LOGIN_HTML from './login.html';
 import * as L from './leads.js';
 import { scbPage, ScbError } from './scb.js';
-import { renderDemo, demoSlug, DEMO_DAYS } from './demo.js';
+import { renderDemo, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -430,8 +430,10 @@ async function exportCsv(env) {
 // i webbläsaren, men sparas aldrig i databasen. Det som sparas är plats-ID, vår egen kontroll och dina anteckningar.
 // idsearch = Text Search som bara ger plats-ID (fältet places.id). Google listar den som gratis utan gräns; taket här är
 // bara ett skyddsnät om något är fel konfigurerat.
-const G_LIMITS = { search: { day: 32, month: 900 }, details: { day: 32, month: 900 }, idsearch: { day: 200, month: 5000 } };
-const G_LABEL = { search: 'sökningar', details: 'salongsuppslag', idsearch: 'ID-sökningar' };
+// demo: öppettider och betyg på salongernas demosidor (2026-12-17). Samma Google-typ som details (Enterprise, 1 000 gratis
+// per månad), så details + demo håller sig under 900 tillsammans.
+const G_LIMITS = { search: { day: 32, month: 900 }, details: { day: 32, month: 780 }, demo: { day: 8, month: 120 }, idsearch: { day: 200, month: 5000 } };
+const G_LABEL = { search: 'sökningar', details: 'salongsuppslag', demo: 'demosidor', idsearch: 'ID-sökningar' };
 const ID_ONLY_MASK = 'places.id';
 function pacificDay(d = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -708,7 +710,25 @@ async function notFound(req, env) {
   const r = await env.ASSETS.fetch(new Request(new URL('/404', req.url)));
   return new Response(r.ok ? r.body : 'Sidan finns inte.', { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
 }
+// Öppettider och betyg för en demosida, hämtade från Google när sidan visas och aldrig sparade (Googles villkor
+// tillåter bara att plats-ID sparas). 204 = inget att visa (ingen plats, ingen nyckel, gränsen nådd, Google svarar inte).
+async function demoFacts(req, env, slug) {
+  const none = new Response(null, { status: 204, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+  if (!env.DB || !env.GOOGLE_MAPS_KEY || !/^[a-z0-9-]{1,72}$/.test(slug) || req.method !== 'GET') return none;
+  await ensureSchema(env);
+  const row = await env.DB.prepare(`SELECT l.place_id FROM demos d JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  if (!row || !L.PLACE_ID.test(String(row.place_id || ''))) return none;
+  let d;
+  try {
+    d = await google(env, 'demo', '/v1/places/' + encodeURIComponent(row.place_id) + '?languageCode=sv&regionCode=SE',
+      { mask: 'regularOpeningHours.weekdayDescriptions,rating,userRatingCount' });
+  } catch (e) { if (!(e instanceof HttpError)) console.error(e); return none; }
+  const hours = hoursLines(d.regularOpeningHours?.weekdayDescriptions);
+  if (!hours) return none;
+  return json({ hours, rating: ratingLine(d.rating, d.userRatingCount) }, 200, { 'x-robots-tag': 'noindex, nofollow' });
+}
 async function demoPage(req, env, p) {
+  if (/^\/demo\/[a-z0-9-]{1,72}\/fakta$/.test(p)) return demoFacts(req, env, p.slice('/demo/'.length, -'/fakta'.length));
   const slug = p.slice('/demo/'.length).replace(/\/$/, '');
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
   await ensureSchema(env);

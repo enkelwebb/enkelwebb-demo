@@ -1867,7 +1867,8 @@ function renderMeter() {
   if (!u || !S.g.configured) return;
   el.replaceChildren(
     h('div', {}, h('b', {}, `${fmt(u.search.day)} av ${u.limits.search.day}`), `sökningar idag · ${fmt(u.search.month)} av ${fmt(u.limits.search.month)} denna månad`),
-    h('div', {}, h('b', {}, `${fmt(u.details.day)} av ${u.limits.details.day}`), `salongsuppslag idag · ${fmt(u.details.month)} av ${fmt(u.limits.details.month)} denna månad`));
+    h('div', {}, h('b', {}, `${fmt(u.details.day)} av ${u.limits.details.day}`), `salongsuppslag idag · ${fmt(u.details.month)} av ${fmt(u.limits.details.month)} denna månad`),
+    u.demo ? h('div', {}, h('b', {}, `${fmt(u.demo.day)} av ${u.limits.demo.day}`), `öppettider på demosidor idag · ${fmt(u.demo.month)} av ${fmt(u.limits.demo.month)} denna månad`) : '');
   const sel = $('#g-max'), left = gLeft('search'), cur = sel.value;
   const opts = [...new Set([5, 10, 20, left].filter(n => n > 0 && n <= left))].sort((a, b) => a - b);
   sel.replaceChildren(...(opts.length ? opts.map(n => h('option', { value: n }, n === left ? `Högst ${n} sökningar (alla som är kvar idag)` : `Högst ${n} sökningar`))

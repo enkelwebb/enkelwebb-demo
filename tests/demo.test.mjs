@@ -80,3 +80,41 @@ test('demo v2: banner links the pre-filled order form (one-click order)', () => 
   assert.equal(u.searchParams.get('paket'), 'grund');
   assert.equal(new URL(orderLink({ name: 'X', phone: 'bad' }), 'https://e.se').searchParams.has('telefon'), false);
 });
+
+// ── Opening hours and rating from Google, fetched live (2026-12-17) ──
+import { hoursLines, ratingLine } from '../src/demo.js';
+const G = ['måndag: 09:00 – 18:00', 'tisdag: 09:00 – 18:00', 'onsdag: 09:00 – 18:00', 'torsdag: 09:00 – 19:00',
+  'fredag: 09:00 – 18:00', 'lördag: 10:00 – 14:00', 'söndag: Stängt'];
+
+test('demo facts: Google opening hours grouped into short Swedish lines', () => {
+  assert.deepEqual(hoursLines(G), ['Mån–Ons 09:00–18:00', 'Tor 09:00–19:00', 'Fre 09:00–18:00', 'Lör 10:00–14:00', 'Sön Stängt']);
+  assert.deepEqual(hoursLines(G.map((s, i) => i < 5 ? s.split(':')[0] + ': 10:00–12:00, 13:00–18:00' : s)).slice(0, 1), ['Mån–Fre 10:00–12:00, 13:00–18:00']);
+  const all = G.map(s => s.split(':')[0] + ': Öppet dygnet runt');
+  assert.deepEqual(hoursLines(all), ['Mån–Sön Öppet dygnet runt']);
+});
+
+test('demo facts: odd hours data shows nothing (never guessed)', () => {
+  assert.equal(hoursLines(null), null);
+  assert.equal(hoursLines(G.slice(0, 6)), null, 'six days');
+  assert.equal(hoursLines([...G.slice(1), G[0]]), null, 'wrong day order');
+  assert.equal(hoursLines(G.map((s, i) => i ? s : 'måndag: <b>x</b>')), null, 'markup');
+  assert.equal(hoursLines(G.map((s, i) => i ? s : 'Monday: 9:00 AM – 6:00 PM')), null, 'English');
+});
+
+test('demo facts: rating only when it helps the salon', () => {
+  assert.equal(ratingLine(4.75, 123), '4,8 av 5 på Google (123 omdömen)');
+  assert.equal(ratingLine(3.9, 200), null, 'under 4');
+  assert.equal(ratingLine(5, 4), null, 'too few reviews');
+  assert.equal(ratingLine(undefined, undefined), null);
+});
+
+test('demo facts: page asks /fakta after load and builds text only', () => {
+  const h = renderDemo(mall1, { name: 'X', city: 'Y' });
+  assert.ok(h.includes('id="demo-hours"'), 'hours block marked');
+  assert.ok(h.includes('id="demo-note"'), 'footer note marked');
+  assert.ok(h.includes("+'/fakta'"), 'script asks /fakta');
+  assert.ok(h.includes('Källa: Google Maps'), 'Google attribution');
+  assert.ok(!/innerHTML/.test(h.slice(h.indexOf('demo-hours'))), 'no innerHTML from the answer');
+  assert.ok(h.includes('Mån – Fre &nbsp; 09:00 – 18:00'), 'example hours stay until Google answers');
+  assert.equal((h.match(/<\/body>/g) || []).length, 1);
+});

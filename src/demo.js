@@ -33,6 +33,47 @@ export function orderLink({ name, city, street, postcode, phone }) {
   return `/enkel-webb-formular?${q}`;
 }
 
+// ── Opening hours and rating from Google, fetched when the demo is viewed (2026-12-17) ──
+// Google's terms (Maps Service Specific Terms, last modified 2026-12-16) allow storing only place IDs (and lat/lng
+// for 30 days), so hours and rating are never saved: the demo's own script asks /demo/<slug>/fakta after the page
+// has loaded, the worker asks Google live and answers with these two plain values. Missing or odd data = nothing shown.
+const DAY_SV = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
+const DAY_SHORT = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
+export function hoursLines(weekdayDescriptions) {
+  if (!Array.isArray(weekdayDescriptions) || weekdayDescriptions.length !== 7) return null;
+  const times = [];
+  for (let i = 0; i < 7; i++) {
+    const m = String(weekdayDescriptions[i] || '').match(/^\s*([a-zåäö]+)\s*:\s*(.{1,60})$/i);
+    if (!m || m[1].toLowerCase() !== DAY_SV[i]) return null;
+    const t = m[2].replace(/[\u2009\u202f\u00a0]/g, ' ').replace(/\s*[–-]\s*/g, '–').replace(/\s+/g, ' ').trim();
+    if (!/^(Stängt|Öppet dygnet runt|(\d{1,2}[:.]\d{2}–\d{1,2}[:.]\d{2})(, \d{1,2}[:.]\d{2}–\d{1,2}[:.]\d{2})*)$/i.test(t)) return null;
+    times.push(t.charAt(0).toUpperCase() + t.slice(1));
+  }
+  const out = [];
+  for (let i = 0; i < 7;) {
+    let j = i;
+    while (j + 1 < 7 && times[j + 1] === times[i]) j++;
+    out.push(`${j > i ? DAY_SHORT[i] + '–' + DAY_SHORT[j] : DAY_SHORT[i]} ${times[i]}`);
+    i = j + 1;
+  }
+  return out;
+}
+// Shown only when it helps the salon: 4.0 or better from at least 5 reviews.
+export function ratingLine(rating, count) {
+  const r = Number(rating), n = Number(count);
+  if (!Number.isFinite(r) || !Number.isInteger(n) || r < 4 || r > 5 || n < 5) return null;
+  return `${r.toFixed(1).replace('.', ',')} av 5 på Google (${n} omdömen)`;
+}
+// Runs in the visitor's browser. Builds text nodes only (never HTML from the answer).
+const FACTS_SCRIPT = `<script>(function(){var b=document.getElementById('demo-hours');if(!b||!window.fetch)return;
+fetch(location.pathname.replace(/\\/$/,'')+'/fakta',{credentials:'omit'}).then(function(r){return r.status===200?r.json():null}).then(function(d){
+if(!d||!d.hours||!d.hours.length)return;b.textContent='';d.hours.forEach(function(l,i){if(i)b.appendChild(document.createElement('br'));b.appendChild(document.createTextNode(String(l)))});
+if(d.rating){b.appendChild(document.createElement('br'));b.appendChild(document.createElement('br'));b.appendChild(document.createTextNode(String(d.rating)))}
+var s=document.createElement('small');s.style.cssText='display:block;margin-top:8px;opacity:.7;font-size:12px';
+s.appendChild(document.createTextNode('Källa: Google Maps ('));var a=document.createElement('a');a.href='https://maps.google.com/help/terms_maps/';a.textContent='villkor';s.appendChild(a);
+s.appendChild(document.createTextNode(', '));var q=document.createElement('a');q.href='https://policies.google.com/privacy';q.textContent='integritet';s.appendChild(q);s.appendChild(document.createTextNode(')'));b.appendChild(s);
+var f=document.getElementById('demo-note');if(f)f.textContent='Priser och bilder på den här sidan är exempel.'}).catch(function(){})})();</script>`;
+
 // Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
 export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website }) {
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
@@ -64,7 +105,9 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');
   sub(/<p class="section-body">Drop-in välkomnas\.[^<]*<\/p>/, '', 'drop-in claim');
-  sub(/<footer>/, '<p style="text-align:center;padding:16px;font:14px sans-serif">Priser, öppettider och bilder på den här sidan är exempel.</p>\n  <footer>', 'footer');
+  sub(/<footer>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Priser, öppettider och bilder på den här sidan är exempel.</p>\n  <footer>', 'footer');
+  sub(/<p class="info-block-label">Öppettider<\/p>\s*<p class="info-block-value">/, '<p class="info-block-label">Öppettider</p>\n        <p class="info-block-value" id="demo-hours">', 'hours block');
+  sub(/<\/body>/, FACTS_SCRIPT + '\n</body>', 'body end');
   // The page lives at /demo/<slug>, so the template's relative asset paths must start at the site root.
   // Covers href="fonts/…", src="img/…", srcset and CSS url('img/…').
   const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;
