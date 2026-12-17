@@ -857,6 +857,26 @@ function optoutCard(after) {
     h('p', { class: 'sub', style: 'margin:8px 0' }, 'Klistra in optout.csv. Salonger med samma org.nr, e-post eller domän markeras som kontakta inte och försvinner från mejllistorna.'),
     ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: run }, 'Markera matchande')), out);
 }
+// Automatiska mejl i Trial (plan C3 steg 3): vad nattjobbet skulle ha skickat i natt. Inget skickas härifrån.
+function trialCard() {
+  const box = h('div', { class: 'sub', style: 'margin:8px 0' }, 'Hämtar …');
+  const el = h('details', { class: 'card', style: 'margin-bottom:16px' },
+    h('summary', {}, h('strong', {}, 'Automatiska mejl (provläge)')), box);
+  el.addEventListener('toggle', async () => {
+    if (!el.open || el.dataset.loaded) return;
+    el.dataset.loaded = '1';
+    try {
+      const d = await api('outreach/trial');
+      if (d.mode !== 'trial') { box.textContent = 'Av. Nattjobbet väljer inga mejl förrän OUTREACH_MODE = trial är satt i Cloudflare.'; return; }
+      if (!d.rows.length) { box.textContent = 'Inga mejl i natt: inga nya salonger att mejla och inga påminnelser.'; return; }
+      box.replaceChildren(h('p', {}, `${fmt(d.rows.length)} mejl skulle ha gått ut ${d.rows[0].day}. Inget har skickats.`),
+        ...d.rows.map(r => h('details', { style: 'margin:6px 0' },
+          h('summary', {}, `${r.kind === 'followup' ? 'Påminnelse' : 'Första mejl'} · ${r.to_addr} · ${r.subject}`),
+          h('pre', { style: 'white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.45;margin:6px 0 0' }, String(r.body || '').replace(/\r\n/g, '\n')))));
+    } catch (e) { box.textContent = 'Kunde inte hämta: ' + e.message; delete el.dataset.loaded; }
+  });
+  return el;
+}
 const PACKAGES = { grund: 'Grundpaket – 3 000 kr', 'grund+pub': 'Grund + publicering – 3 500 kr', premium: 'Premiumpaket – 5 000 kr', 'premium+pub': 'Premium + publicering – 5 500 kr' };
 const PAGE_NAMES = { '/': 'Startsidan', '/mall1': 'Demo: Grundmall', '/mall2': 'Demo: Premiummall', '/mall3': 'Demo: Hantverkarmall', '/enkel-webb-formular-public': 'Beställningsformulär', '/enkel-webb-formular': 'Formulär (förifyllt)', '/leveransguide': 'Leveransguide', '/404': '404-sidan' };
 const nf = new Intl.NumberFormat('sv-SE');
@@ -1567,7 +1587,7 @@ function renderList() {
   if (CALLS_ON) $('#list-mail').replaceChildren();
   else {
     const first = firstMailCard(() => renderList(), { style: 'margin-bottom:16px' });
-    $('#list-mail').replaceChildren(...[mailQueueCard(() => renderList(), { empty: !first, style: 'margin-bottom:16px' }), first, S.optoutEl || (S.optoutEl = optoutCard(() => renderList()))].filter(Boolean));
+    $('#list-mail').replaceChildren(...[mailQueueCard(() => renderList(), { empty: !first, style: 'margin-bottom:16px' }), first, S.trialEl || (S.trialEl = trialCard()), S.optoutEl || (S.optoutEl = optoutCard(() => renderList()))].filter(Boolean));
   }
   const shown = rows.slice(0, S.listLimit);
   const mobile = matchMedia('(max-width:720px)').matches;
