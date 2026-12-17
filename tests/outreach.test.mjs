@@ -1,0 +1,100 @@
+// Outreach step 3 (Trial) through the real Worker: SQLite as D1, nothing goes to the net and nothing is sent.
+// Run: node tests/outreach.test.mjs
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+registerHooks({
+  load(url, ctx, next) {
+    if (url.endsWith('.html')) return { format: 'module', shortCircuit: true, source: 'export default ' + JSON.stringify(readFileSync(fileURLToPath(url), 'utf8')) };
+    return next(url, ctx);
+  },
+});
+const worker = (await import('../src/worker.js')).default;
+const O = await import('../src/outreach.js');
+const { demoSlug } = await import('../src/demo.js');
+const logged = []; console.error = (...a) => logged.push(a);
+const db = new DatabaseSync(':memory:');
+function stmt(sql, args = []) {
+  return {
+    bind: (...a) => stmt(sql, a),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
+  };
+}
+const D1 = { prepare: sql => stmt(sql), batch: async list => { db.exec('BEGIN'); try { const o = list.map(s => s.exec()); db.exec('COMMIT'); return o; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+const PW = 'test-losenord-123';
+const env = { DB: D1, ADMIN_PASSWORD: PW, OUTREACH_MODE: 'trial', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
+const SITE = 'https://enkelwebben.se';
+let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
+
+// 1. The text is word for word the admin's firstMailFor (approved template).
+const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
+const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
+const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
+for (const [lead, demo] of [[{ name: 'Hårstudio Åsa AB', city: 'Gävle', email: 'info@asa.se', kind: 'salon' }, 'https://enkelwebben.se/demo/harstudio-asa-ab'],
+  [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null]]) {
+  const a = adminFirstMailFor(lead, demo), w = O.firstMailText(lead, demo);
+  eq(a.text, `Till: ${w.to}\nÄmne: ${w.subject}\n\n${w.body.replace(/\r\n/g, '\n')}`, 'same text as the admin for ' + (lead.name || 'no name'));
+}
+ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('enkelwebben.se/integritet'), 'privacy line');
+ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('nej tack'), 'opt-out line');
+ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('SCB:s företagsregister'), 'SCB source line');
+
+// 2. Worker: schema via one request, then leads.
+await worker.scheduled({}, { ...env, OUTREACH_MODE: undefined });   // creates the schema
+const ins = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, emailed, email_ok, interested, ordered, do_not_call, chain, wrong_reason, outcome)
+  VALUES (?, ?, ?, ?, ?, 'Gävle', 'salon', ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)`);
+const add = (i, o = {}) => ins.run(o.source || 'scb', 's' + i, o.name || `Salong ${i} AB`, o.norm || `salong ${i}`, 'email' in o ? o.email : `info@salong${i}.se`,
+  o.web || 'none', o.score ?? 50, o.emailed || null, o.dnc || 0, o.chain || 0, o.wrong || null, o.outcome || null);
+for (let i = 1; i <= 20; i++) add(i, { score: 100 - i });
+add(21, { score: 999, emailed: '2026-12-01' });                 // already e-mailed
+add(22, { score: 999, dnc: 1 });                                  // said no thanks
+add(23, { score: 999, web: 'ok' });                               // has a website
+add(24, { score: 999, source: 'google' });                        // not SCB
+add(25, { score: 999, email: null });                             // no e-mail
+add(26, { score: 999, chain: 1 });                                // chain
+add(27, { score: 999, outcome: 'has_site' });                     // outcome set
+add(28, { score: 998, email: 'info@kedjan.se' });                 // blocked domain
+add(29, { score: 997, norm: 'spärrad salong' });                  // blocked name
+add(30, { score: 996, email: 'bad "x"@y.se' });                   // odd address
+db.prepare(`INSERT INTO blocklist (pattern, kind) VALUES ('kedjan.se', 'domain'), ('spärrad salong', 'name')`).run();
+
+// 3. Off by default: no mode, nothing logged.
+await worker.scheduled({}, { ...env, OUTREACH_MODE: undefined });
+eq(db.prepare('SELECT count(*) c FROM mail_log').get().c, 0, 'off: nothing logged');
+
+// 4. Trial: 15 best eligible, in score order, nothing else changes.
+const before = JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all());
+await worker.scheduled({}, env);
+const log = db.prepare('SELECT * FROM mail_log ORDER BY id').all();
+eq(log.length, 15, 'cap 15');
+eq(log.map(r => r.lead_id), Array.from({ length: 15 }, (_, i) => i + 1), 'best score first, only eligible');
+ok(log.every(r => r.mode === 'trial' && r.kind === 'first'), 'trial rows');
+eq(log[0].to_addr, 'info@salong1.se');
+eq(log[0].subject, 'Gjorde ett förslag på hemsida åt Salong 1 AB');
+ok(log[0].body.includes('https://enkelwebben.se/demo/' + demoSlug('Salong 1 AB')), 'demo link in body');
+eq(JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all()), before, 'no lead changed (not marked e-mailed)');
+eq(db.prepare('SELECT count(*) c FROM demos').get().c, 0, 'no demo created in trial');
+
+// 5. Next night replaces the trial rows (no pile-up); OUTREACH_CAP is honoured.
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '3' });
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'trial'").get().c, 3, 'replaced, cap 3');
+
+// 6. Admin can read it; anonymous cannot.
+const login = await worker.fetch(new Request(SITE + '/admin/login', { method: 'POST', body: new URLSearchParams({ password: PW }) }), env, {});
+const cookie = login.headers.get('set-cookie').split(';')[0];
+let r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial', { headers: { cookie } }), env, {});
+eq(r.status, 200); const d = await r.json(); eq(d.mode, 'trial'); eq(d.rows.length, 3);
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial'), env, {});
+eq(r.status, 401, 'not logged in');
+
+// 7. Pure pick rule: blocked reasons.
+eq(O.blocked({ email: 'a@sub.kedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), 'spärrad domän');
+eq(O.blocked({ email: 'a@notkedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), null, 'look-alike domain not blocked');
+eq(logged.length, 0, 'no errors logged: ' + JSON.stringify(logged).slice(0, 200));
+console.log(`outreach: ${n} checks passed`);

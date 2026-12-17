@@ -1,0 +1,63 @@
+// Fully automatic outreach, step 3 (plan C3, Oliver 2026-12-17): the nightly sender, starting in Trial.
+// Trial = the worker picks tonight's first e-mails exactly as it would send them and logs them in `mail_log`
+// (mode 'trial'); nothing is sent, no lead is marked e-mailed, no demo is created. Oliver's "Trust is earned" rule:
+// 2 weeks of Trial with no wrong pick before the real sender (step 5: mail account + his OK on the text) is switched on.
+// The pick rule and the text are the same as the admin's 'Nya att mejla' list (admin.html firstMail / firstMailFor).
+
+export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
+export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
+// Stricter than the admin's EMAIL_RE on purpose: no quotes, commas or brackets in an address a machine sends to.
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
+
+// Same rule as admin.html `firstMail`, in SQL: SCB, has e-mail, never e-mailed, not asked/ordered/refused/chain/wrong,
+// no outcome, no own website. Highest score first, oldest first on a tie.
+export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, kind, org_nr FROM leads
+  WHERE source = 'scb' AND email IS NOT NULL AND email <> '' AND coalesce(emailed, '') = '' AND coalesce(email_ok, 0) = 0
+    AND coalesce(interested, 0) = 0 AND coalesce(ordered, 0) = 0 AND coalesce(do_not_call, 0) = 0 AND coalesce(chain, 0) = 0
+    AND coalesce(wrong_reason, '') = '' AND coalesce(outcome, '') = '' AND web_status IN (${FIRST_WEB.map(w => `'${w}'`).join(', ')})
+  ORDER BY coalesce(score, 0) DESC, id ASC LIMIT ?`;
+
+// Blocklist (chains, opt-outs): e-mail domain or normalized name. Bad-looking addresses are skipped too.
+export function blocked(lead, blocklist) {
+  const email = String(lead.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return 'ogiltig e-post';
+  const dom = email.split('@')[1];
+  for (const b of blocklist || []) {
+    if (b.kind === 'domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'spärrad domän';
+    if (b.kind === 'name' && lead.norm_name && lead.norm_name === b.pattern) return 'spärrat namn';
+  }
+  return null;
+}
+
+const NICHE_LINE = {
+  salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
+  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.' };
+
+// Word for word the admin's firstMailFor (approved template, outbox/enkelwebben-outreach-template.md).
+export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
+  const name = lead.name || 'er salong';
+  const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
+  const body = ['Hej!', '',
+    `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${lead.city || lead.area || 'er kommun'}. Jag hittade ingen hemsida`,
+    demoUrl ? `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:` : `för ${name}, så här skulle en kunna se ut:`, '',
+    demoUrl || `${site}/mall1.html`, '',
+    NICHE_LINE[lead.kind] || NICHE_LINE.salon, '',
+    'Den kostar 3 000 kr, en gång – ingen månadsavgift. Vill ni ha den kan jag anpassa texter och',
+    'bilder efter er, och hjälpa till att lägga upp den om ni vill.', '',
+    'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
+    'Vänliga hälsningar', 'Oliver Norr Wass', 'EnkelWebben – enkelwebben.se', '',
+    '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
+    'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
+  return { to: String(lead.email).trim(), subject, body };
+}
+
+// Tonight's picks: up to `cap` leads in SQL order, skipping blocked ones (with the reason, for the trial log).
+export function pickFirstMails(rows, blocklist, cap = DAILY_CAP) {
+  const picks = [], skipped = [];
+  for (const l of rows) {
+    const why = blocked(l, blocklist);
+    if (why) { skipped.push({ id: l.id, why }); continue; }
+    if (picks.length < cap) picks.push(l);
+  }
+  return { picks, skipped };
+}

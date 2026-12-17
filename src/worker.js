@@ -6,6 +6,7 @@ import LOGIN_HTML from './login.html';
 import * as L from './leads.js';
 import { scbPage, ScbError } from './scb.js';
 import { renderDemo, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
+import * as O from './outreach.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -41,6 +42,8 @@ const SCHEMA = [
   // Egna demosidor per salong (/demo/<slug>), raderas efter DEMO_DAYS dagar.
   `CREATE TABLE IF NOT EXISTS demos (slug TEXT PRIMARY KEY, lead_id INTEGER, name TEXT NOT NULL, city TEXT, created TEXT DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER)`,
+  // Automatiska mejl (plan C3 steg 3). mode 'trial' = vad som skulle ha skickats i natt; inget skickas.
+  `CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, mode TEXT NOT NULL, to_addr TEXT, subject TEXT, body TEXT, demo_slug TEXT, day TEXT, created TEXT DEFAULT (datetime('now')))`,
   // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
   `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
   `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
@@ -759,6 +762,28 @@ async function createDemo(req, env, id) {
   return { url: `${site}/demo/${slug}`, slug, created: row.created };
 }
 
+// Nattens utskick i Trial (OUTREACH_MODE = 'trial'): samma urval och text som adminens 'Nya att mejla', loggas i
+// mail_log som 'trial'. Inget skickas, ingen salong markeras som mejlad och ingen demosida skapas (då skulle
+// 30-dagarsklockan börja innan mejlet går); länken i loggen är den adress demon skulle få. Förra nattens trial-rader
+// ersätts, så loggen visar alltid "vad som skulle gå ut i natt".
+async function outreachTrial(env, site = env.SITE_URL || 'https://enkelwebben.se') {
+  if (env.OUTREACH_MODE !== 'trial') return { mode: env.OUTREACH_MODE || 'off', picks: 0 };
+  const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
+  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
+  const { picks, skipped } = O.pickFirstMails(rows, await getBlocklist(env), cap);
+  const day = stockholmDay();
+  const stmts = [env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'")];
+  for (const l of picks) {
+    const slug = demoSlug(l.name);
+    const demoUrl = slug ? `${site}/demo/${slug}` : null;
+    const m = O.firstMailText(l, demoUrl, site);
+    stmts.push(env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'first', 'trial', ?, ?, ?, ?, ?)")
+      .bind(l.id, m.to, m.subject, m.body, slug || null, day));
+  }
+  await env.DB.batch(stmts);
+  return { mode: 'trial', picks: picks.length, skipped: skipped.length, day };
+}
+
 async function api(req, env, path) {
   if (req.method !== 'GET') {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
@@ -808,6 +833,10 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
   if (path === 'blocklist' && req.method === 'GET') return json({ blocklist: await getBlocklist(env) });
+  if (path === 'outreach/trial' && req.method === 'GET') {
+    const rows = (await env.DB.prepare("SELECT lead_id, kind, to_addr, subject, body, demo_slug, day, created FROM mail_log WHERE mode = 'trial' ORDER BY id").all()).results;
+    return json({ mode: env.OUTREACH_MODE || 'off', rows });
+  }
   if (path === 'blocklist/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM blocklist WHERE pattern = ? AND kind = ?').bind(String(body.pattern || ''), String(body.kind || '')).run();
     return json({ ok: true });
@@ -881,6 +910,7 @@ export default {
       ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
     ]);
+    try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } // Trial: loggar bara, skickar inget
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
       await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
