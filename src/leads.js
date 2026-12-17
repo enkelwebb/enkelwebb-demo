@@ -418,9 +418,9 @@ export function scbKeep(row, ctx) {
   if (!isLegalEntityNr(row.orgNr) || !okJur.includes(String(row.jurform))) return { keep: false, reason: 'form' };
   if (row.slutDat) return { keep: false, reason: 'closed' };
   if (ctx.kommun && String(row.kommunSate || '') !== String(ctx.kommun)) return { keep: false, reason: 'kommun' };
-  // [assumption] 0 = ingen spärr (kontrolleras i första testfrågan). Saknat värde räknas som 0.
-  // Telefonspärr räknas också: Oliver ringer salongerna, så en spärr mot telefonförsäljning respekteras.
-  if (['reklamSparrTyp', 'epostSparrTyp', 'telefonSparrTyp'].some(k => Number(row[k] || 0) !== 0)) return { keep: false, reason: 'block' };
+  // SCB:s kodlistor: 1 = ingen spärr, 2 (och 3 för telefon) = spärr. Kontrollerat på 18 347 frisörer 2026-12-17
+  // (1 hos 99,8 %). Saknat värde räknas som ingen spärr. Telefonspärr respekteras också.
+  if (['reklamSparrTyp', 'epostSparrTyp', 'telefonSparrTyp'].some(k => row[k] != null && row[k] !== '' && Number(row[k]) !== 1)) return { keep: false, reason: 'block' };
   if (ctx.okSize && !ctx.okSize.map(String).includes(String(row.anstKl))) return { keep: false, reason: 'size' };
   if (ctx.sni && mainSni(row) && mainSni(row) !== digitsOnly(ctx.sni)) return { keep: false, reason: 'sni' };
   if (Number(row.aeAnt || 0) > 2) return { keep: false, reason: 'chain' };

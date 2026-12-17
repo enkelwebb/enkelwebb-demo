@@ -54,7 +54,7 @@ const pnr = i => `${String(60 + (i % 40)).padStart(2, '0')}${String(1 + (i % 12)
 const orgnr = (pre, i) => `${pre}${String(i % 100).padStart(2, '0')}-${String(i).padStart(4, '0')}`; // 10 siffror, unik per i
 const base = (i, over = {}) => ({
   orgNr: orgnr('5591', i), namn: `Salong Nummer ${i} AB`, jurform: '49', kommunSate: '2181', anstKl: '1',
-  reklamSparrTyp: 0, epostSparrTyp: 0, telefonSparrTyp: 0, slutDat: null, aeAnt: 1,
+  reklamSparrTyp: 1, epostSparrTyp: 1, telefonSparrTyp: 1, slutDat: null, aeAnt: 1,
   tel: `026-${String(100000 + i)}`, epost: i % 2 ? `info@salong${i}.se` : null,
   postAdress: { gatuAdress: `Storgatan ${i}`, coAdress: null, postNr: '81130', postOrt: 'SANDVIKEN' },
   naringsgrenar: [{ rangordning: 1, naringsgren: '96210', andelProcent: 100 }],
@@ -66,7 +66,7 @@ function page1Row(i, mut = {}) {
   const over = {
     0: {}, 1: { orgNr: orgnr('9696', i), jurform: '31', namn: `Salong Nummer ${i} HB` },
     2: { orgNr: pnr(i), jurform: '10', namn: `Firma Person ${i}` },
-    3: { reklamSparrTyp: 21 }, 4: { epostSparrTyp: 1 }, 5: { telefonSparrTyp: 1 }, 6: { slutDat: '2026-05-01' },
+    3: { reklamSparrTyp: 2 }, 4: { epostSparrTyp: 2 }, 5: { telefonSparrTyp: 2 }, 6: { slutDat: '2026-05-01' },
     7: { anstKl: '3' }, 8: { aeAnt: 4 }, 9: { naringsgrenar: [{ rangordning: 1, naringsgren: '47750' }, { rangordning: 2, naringsgren: '96210' }] },
   }[g] || (i % 3 ? { kommunSate: '2180' } : { kommunSate: '0180', orgNr: pnr(i), jurform: '10', namn: `Firma Person ${i}` });
   return base(i, { ...over, ...(mut[i] || {}) });
@@ -231,7 +231,7 @@ eq(one("SELECT COUNT(*) AS n FROM leads").n, 104);
 // ── Spärr eller nedläggning efter importen ──────────────────
 db.prepare("UPDATE leads SET notes = 'ring efter lunch' WHERE source_id = ?").run(L.scbToLead(page1Row(0), 'x').org_nr);
 db.prepare("UPDATE leads SET ordered = 1 WHERE source_id = ?").run(L.scbToLead(page1Row(40), 'x').org_nr);
-stub.mut = { 0: { reklamSparrTyp: 21 }, 20: { slutDat: '2026-12-01' }, 40: { telefonSparrTyp: 1 } };
+stub.mut = { 0: { reklamSparrTyp: 2 }, 20: { slutDat: '2026-12-01' }, 40: { telefonSparrTyp: 3 } };
 r = await call('scb/page', { sni: '96.210', kommun: '2181', area: 'Sandviken' });
 eq([r.data.stopped, r.data.existing], [2, 97], 'spärrad och nedlagd tas ur ringlistan, beställd rörs inte');
 eq(one('SELECT do_not_call, notes FROM leads WHERE source_id = ?', L.scbToLead(page1Row(0), 'x').org_nr), { do_not_call: 1, notes: 'ring efter lunch' });

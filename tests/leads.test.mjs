@@ -204,7 +204,7 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   const ctx = { kommun: '2180', sni: '96.210', okJur: ['49', '31', '21'], okSize: ['1', '2'], blocklist: [{ kind: 'name', pattern: 'klippkedjan' }] };
   const good = {
     orgNr: '559123-4567', namn: 'Lindqvist & Berg Frisör AB', jurform: '49', kommunSate: '2180', anstKl: '1',
-    reklamSparrTyp: 0, epostSparrTyp: 0, slutDat: null, aeAnt: 1, tel: '026-12 34 56', epost: 'Info@Klippverket.se',
+    reklamSparrTyp: 1, epostSparrTyp: 1, slutDat: null, aeAnt: 1, tel: '026-12 34 56', epost: 'Info@Klippverket.se',
     postAdress: { gatuAdress: 'Storgatan 1', postNr: '80320', postOrt: 'GÄVLE' },
     naringsgrenar: [{ rangordning: 2, naringsgren: '47750' }, { rangordning: 1, naringsgren: '96210' }],
   };
@@ -216,9 +216,10 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   ok(L.isLegalEntityNr('16559123-4567') && L.isLegalEntityNr('969612-3456'), 'AB och HB med och utan 16-prefix');
   eq(why({ slutDat: '2026-03-01' }), 'closed');
   eq(why({ kommunSate: '2181' }), 'kommun');
-  eq(why({ reklamSparrTyp: 21 }), 'block', 'reklamspärr');
-  eq(why({ epostSparrTyp: 1 }), 'block', 'e-postspärr');
-  eq(why({ telefonSparrTyp: 1 }), 'block', 'telefonspärr (Oliver ringer)');
+  eq(why({ reklamSparrTyp: 2 }), 'block', 'reklamspärr');
+  eq(why({ epostSparrTyp: 2 }), 'block', 'e-postspärr');
+  eq(why({ telefonSparrTyp: 3 }), 'block', 'telefonspärr');
+  eq(why({ reklamSparrTyp: 0 }), 'block', 'okänd kod räknas som spärr');
   eq(why({ anstKl: '5' }), 'size');
   eq(why({ naringsgrenar: [{ rangordning: 1, naringsgren: '47750' }, { rangordning: 2, naringsgren: '96210' }] }), 'sni', 'frisör bara som bisyssla');
   eq(why({ aeAnt: 3 }), 'chain', 'tre arbetsställen = kedja');
