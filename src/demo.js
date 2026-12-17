@@ -25,8 +25,9 @@ export function bookingUrl(website) {
 }
 
 // One-click order (2026-12-17): the existing order form, pre-filled through its URL parameters (namn, telefon, adress, paket).
-export function orderLink({ name, city, street, postcode, phone }) {
+export function orderLink({ name, city, street, postcode, phone, slug }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
+  if (/^[a-z0-9-]{1,72}$/.test(String(slug || ''))) q.set('demo', String(slug));   // the order mail names the demo it came from
   if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', String(phone));
   const adr = [String(street || '').trim(), [String(postcode || '').trim(), String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   if (adr) q.set('adress', adr);
@@ -75,7 +76,7 @@ s.appendChild(document.createTextNode(', '));var q=document.createElement('a');q
 var f=document.getElementById('demo-note');if(f)f.textContent='Priser och bilder på den här sidan är exempel.'}).catch(function(){})})();</script>`;
 
 // Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
-export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website }) {
+export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website, slug }) {
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
   const sub = (re, to, what) => {
@@ -90,7 +91,7 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
   sub(/Salongen Strand/g, name, 'name');

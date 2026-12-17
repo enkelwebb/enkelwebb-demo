@@ -78,6 +78,10 @@ test('demo v2: banner links the pre-filled order form (one-click order)', () => 
   assert.equal(u.searchParams.get('telefon'), '+4626123456');
   assert.equal(u.searchParams.get('adress'), 'Gatan 1, 80320 Gävle');
   assert.equal(u.searchParams.get('paket'), 'grund');
+  assert.equal(u.searchParams.has('demo'), false, 'no slug given -> no demo param');
+  const withSlug = renderDemo(mall1, { name: 'X', city: 'Y', slug: 'har-co-ab' }).match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&');
+  assert.equal(new URL(withSlug, 'https://e.se').searchParams.get('demo'), 'har-co-ab', 'order link names the demo');
+  assert.equal(new URL(orderLink({ name: 'X', slug: 'Bad Slug!' }), 'https://e.se').searchParams.has('demo'), false, 'odd slug dropped');
   assert.equal(new URL(orderLink({ name: 'X', phone: 'bad' }), 'https://e.se').searchParams.has('telefon'), false);
 });
 

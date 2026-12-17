@@ -537,6 +537,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="cb-row"><input type="checkbox" id="cb3" name="gdpr_godkand" value="ja" required/><label for="cb3">Jag har läst hur Enkel Webb behandlar mina personuppgifter (GDPR-texten ovan).</label></div>
       <div class="cb-row"><input type="checkbox" id="cb4" name="kontakt_godkand" value="ja"/><label for="cb4">Jag godkänner att Enkel Webb kontaktar mig via e-post och telefon angående min beställning.</label></div>
       <input type="hidden" name="datum" id="hidden-datum"/>
+      <!-- Beställd från en salongs demosida (/demo/<namn>): så kan beställningen kopplas till salongen. 2026-12-17 -->
+      <input type="hidden" name="demo" id="hidden-demo" disabled/>
       <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
       <input type="hidden" name="villkorsversion" value="v1.2 — 2026-12-16"/>
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
@@ -1162,6 +1164,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = getParam(p);
     if (v) document.getElementById(id).value = v;
   });
+  const demo = getParam('demo');
+  if (/^[a-z0-9-]{1,72}$/.test(demo)) { const d = document.getElementById('hidden-demo'); d.value = demo; d.disabled = false; }
 
   document.getElementById('hidden-datum').value = new Date().toLocaleDateString('sv-SE');
 
