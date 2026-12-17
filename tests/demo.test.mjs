@@ -183,3 +183,46 @@ test('template per kind: trades -> mall3, everything else -> mall1; salons still
   assert.match(renderDemoFor(mall1, { kind: 'salon', name: 'Hår AB', city: 'Gävle' }), /Välkommen till Hår AB i Gävle/);
   assert.throws(() => renderDemoFor(mall1, { kind: 'trades', name: 'X', city: 'Y' }), /mall3/);
 });
+
+// Plan C5 (2026-12-17): trades leads land on the front page in their own trade's words.
+test("demo banner 'Enkel Webb' link: trades demos open the front page in trade mode, salon demos the plain front page", () => {
+  const home = h => h.match(/Förslag från <a href="([^"]*)">Enkel Webb<\/a>/)[1].replace(/&amp;/g, '&');
+  const mall3vvsFile = fs.readFileSync(new URL('../mall3-vvs.html', import.meta.url), 'utf8');
+  const mall3maleri = fs.readFileSync(new URL('../mall3-maleri.html', import.meta.url), 'utf8');
+  assert.equal(home(renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=el');
+  assert.equal(home(renderDemoFor(mall3vvsFile, { kind: 'plumbing', name: 'X Rör AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=vvs');
+  assert.equal(home(renderDemoFor(mall3maleri, { kind: 'painting', name: 'X Måleri AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=maleri');
+  assert.equal(home(renderDemoFor(mall1, { name: 'Hår AB', city: 'Falun', slug: 'har-ab' })), 'https://enkelwebben.se');
+});
+
+test('front page trade mode and the order forms know the same trades, services and templates', () => {
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const tradesIn = (src, what) => {
+    const m = src.match(/(?:var|const) TRADES = \{([\s\S]*?)\n\s*\};/);
+    assert.ok(m, `TRADES table in ${what}`);
+    const out = {};
+    for (const [, key, body] of m[1].matchAll(/^\s*(\w+):\s*\{([\s\S]*?)\}(?=,?\s*(?:\n\s*\w+:\s*\{|$))/gm)) {
+      out[key] = { svcs: JSON.stringify(body.match(/svcs: \[([^\]]*)\]/)[1].replace(/'/g, '"').split(',').map(s => s.trim())), firma: body.match(/firma: '([^']*)'/)[1] };
+    }
+    return out;
+  };
+  const front = tradesIn(index, 'index.html');
+  assert.deepEqual(Object.keys(front).sort(), ['el', 'maleri', 'vvs']);
+  for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html']) {
+    const src = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.deepEqual(tradesIn(src, f), front, `${f} TRADES matches the front page`);
+    assert.match(src, /id="hidden-bransch" disabled/, `${f} has the bransch field`);
+    assert.match(src, /if \(TRADE\) applyTrade\(\);/, `${f} applies the trade mode`);
+  }
+  // each trade's template exists and is deployed
+  const allow = fs.readFileSync(new URL('../.assetsignore', import.meta.url), 'utf8');
+  for (const mall of index.match(/mall: '([^']*)'/g).map(s => s.slice(7, -1))) {
+    assert.ok(fs.existsSync(new URL('..' + mall, import.meta.url)), mall);
+    assert.match(allow, new RegExp('^!' + mall.replace(/[.]/g, '\\.') + '$', 'm'), `${mall} on the deploy allowlist`);
+  }
+  for (const img of index.match(/img: '([^']*)'/g).map(s => s.slice(6, -1))) {
+    assert.ok(fs.existsSync(new URL('../' + img, import.meta.url)), img);   // img/ is on the allowlist as a whole folder
+  }
+  // without a known bransch value the script returns before touching anything
+  assert.match(index, /if \(!Object\.prototype\.hasOwnProperty\.call\(TRADES, b\)\) return;/);
+});

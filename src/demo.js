@@ -26,6 +26,10 @@ export function bookingUrl(website) {
 
 // One-click order (2026-12-17): the existing order form, pre-filled through its URL parameters (namn, telefon, adress, paket).
 const BRANSCH_FOR_KIND = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
+// The demo banner's 'Enkel Webb' link: trades leads land on the front page in their own trade's words (plan C5, 2026-12-17)
+export function homeLink(kind) {
+  return BRANSCH_FOR_KIND[kind] ? `https://enkelwebben.se/?bransch=${BRANSCH_FOR_KIND[kind]}` : 'https://enkelwebben.se';
+}
 export function orderLink({ name, city, street, postcode, phone, slug, kind }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
@@ -144,7 +148,7 @@ export function renderTradesDemo(template, { name: company, city, street, postco
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
   sub(/Norrbergs (?:El|Rör|Måleri) AB/g, name, 'name');
