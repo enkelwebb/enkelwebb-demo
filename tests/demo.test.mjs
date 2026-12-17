@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { renderDemo, demoSlug, DEMO_DAYS } from '../src/demo.js';
+import { renderDemo, demoSlug, bookingUrl, DEMO_DAYS } from '../src/demo.js';
 
 const mall1 = fs.readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
 
@@ -43,4 +43,27 @@ test('demo slug: Swedish letters, punctuation, 60-character cap at a word', () =
   const long = demoSlug('Salong ' + 'Mycket Lång Namn '.repeat(6));
   assert.ok(long.length <= 60 && !long.endsWith('-'), long);
   assert.equal(DEMO_DAYS, 30);
+});
+
+test('demo v2: real address, phone and Bokadirekt page when the lead has them (2026-12-17)', () => {
+  const h = renderDemo(mall1, { name: 'Hårstudio Åsa', city: 'Gävle', street: 'Drottninggatan 5', postcode: '803 20',
+    phone: '+4626123456', phone_display: '026-12 34 56', website: 'https://www.bokadirekt.se/places/harstudio-asa-12345' });
+  assert.ok(h.includes('Drottninggatan 5<br>'), 'street');
+  assert.ok(h.includes('803 20 Gävle'), 'postcode + town');
+  assert.ok(h.includes('<a href="tel:+4626123456">026-12 34 56</a>'), 'phone link');
+  assert.ok(!h.includes('href="https://www.bokadirekt.se"'), 'generic Bokadirekt links replaced');
+  assert.ok(h.includes('href="https://www.bokadirekt.se/places/harstudio-asa-12345"'), 'own booking page');
+  assert.ok(!h.includes('Ert telefonnummer'), 'no placeholder');
+  assert.ok(renderDemo(mall1, { name: 'X', city: 'Gävle', street: 'G 1', postcode: '80320' }).includes('803 20 Gävle'), 'postcode spaced');
+});
+
+test('demo v2: doubtful facts fall back to the placeholders, never invented', () => {
+  const h = renderDemo(mall1, { name: 'X', city: 'Y', phone: '12345', website: 'https://evil.example/bokadirekt.se' });
+  assert.ok(h.includes('Ert telefonnummer'), 'bad phone -> placeholder');
+  assert.ok(h.includes('href="https://www.bokadirekt.se"'), 'non-Bokadirekt site not linked as booking');
+  assert.equal(bookingUrl('http://www.bokadirekt.se/places/a'), null, 'http refused');
+  assert.equal(bookingUrl('https://www.bokadirekt.se/'), null, 'bare home page is not their page');
+  assert.equal(bookingUrl('https://notbokadirekt.se/places/a'), null, 'look-alike host refused');
+  const x = renderDemo(mall1, { name: 'X', city: 'Y', street: '<b>Gata</b> 1', phone_display: '<i>', phone: '+46701234567' });
+  assert.ok(x.includes('&lt;b&gt;Gata&lt;/b&gt; 1') && x.includes('>&lt;i&gt;</a>'), 'escaped');
 });

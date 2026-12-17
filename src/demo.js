@@ -15,7 +15,17 @@ export function demoSlug(company) {
   return slug;
 }
 
-export function renderDemo(template, { name: company, city }) {
+// Booking pages we link as the salon's own (the Places "website" of a salon without a site is often this). 2026-12-17
+const BOOKING_HOSTS = /(^|\.)bokadirekt\.se$/;
+export function bookingUrl(website) {
+  try {
+    const u = new URL(String(website || ''));
+    return u.protocol === 'https:' && BOOKING_HOSTS.test(u.hostname) && u.pathname.length > 1 ? u.href : null;
+  } catch { return null; }
+}
+
+// Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
+export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website }) {
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
   const sub = (re, to, what) => {
@@ -36,8 +46,12 @@ export function renderDemo(template, { name: company, city }) {
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
   sub(/Vi har tagit hand om Karlstads hår sedan 2012\./, `Välkommen till ${name} i ${town}.`, 'about text');
-  sub(/Storgatan 22<br>\s*652 24 Karlstad<br>\s*Sverige/, town, 'address');
-  sub(/<a href="tel:\+46544567890">[^<]*<\/a>/, 'Ert telefonnummer', 'phone');
+  const st = esc(String(street || '').trim()), pc = esc(String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2'));
+  sub(/Storgatan 22<br>\s*652 24 Karlstad<br>\s*Sverige/, st ? `${st}<br>\n          ${pc ? pc + ' ' : ''}${town}` : town, 'address');
+  const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
+  sub(/<a href="tel:\+46544567890">[^<]*<\/a>/, tel ? `<a href="tel:${tel}">${esc(phone_display || tel)}</a>` : 'Ert telefonnummer', 'phone');
+  const book = bookingUrl(website);
+  if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${esc(book)}"`, 'booking links');
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');
   sub(/<p class="section-body">Drop-in välkomnas\.[^<]*<\/p>/, '', 'drop-in claim');

@@ -712,7 +712,8 @@ async function demoPage(req, env, p) {
   const slug = p.slice('/demo/'.length).replace(/\/$/, '');
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
   await ensureSchema(env);
-  const row = await env.DB.prepare(`SELECT name, city FROM demos WHERE slug = ? AND ${DEMO_FRESH} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
+  const row = await env.DB.prepare(`SELECT d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
   if (!row) return notFound(req, env);
   const html = renderDemo(await demoTemplate(req, env), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
