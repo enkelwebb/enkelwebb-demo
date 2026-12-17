@@ -25,8 +25,9 @@ export function bookingUrl(website) {
 }
 
 // One-click order (2026-12-17): the existing order form, pre-filled through its URL parameters (namn, telefon, adress, paket).
-export function orderLink({ name, city, street, postcode, phone, slug }) {
+export function orderLink({ name, city, street, postcode, phone, slug, kind }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
+  if (kind === 'trades') q.set('bransch', 'el');   // the form swaps the salon words for trade ones (2026-12-17)
   if (/^[a-z0-9-]{1,72}$/.test(String(slug || ''))) q.set('demo', String(slug));   // the order mail names the demo it came from
   if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', String(phone));
   const adr = [String(street || '').trim(), [String(postcode || '').trim(), String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -142,7 +143,7 @@ export function renderTradesDemo(template, { name: company, city, street, postco
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind: 'trades' }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/<!-- STATISTIK[\s\S]*?<\/script>/, '', 'statistics script');
   sub(/Norrbergs El AB/g, name, 'name');

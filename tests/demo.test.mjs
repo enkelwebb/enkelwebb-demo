@@ -146,6 +146,15 @@ test('trades demo without phone or street: demo number stays marked, town only',
   assert.match(h, /\(demonummer\)/);
   assert.ok(!h.includes('Björkvik') && !h.includes('norrbergsel'));
 });
+
+test('trades demo order link opens the form in trade mode (bransch=el); salon demos do not', () => {
+  const link = h => new URL(h.match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&'), 'https://e.se');
+  const t = link(renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' }));
+  assert.equal(t.searchParams.get('bransch'), 'el');
+  assert.equal(t.searchParams.get('demo'), 'x-el-ab');
+  assert.equal(link(renderDemoFor(mall1, { name: 'Hår AB', city: 'Falun', slug: 'har-ab' })).searchParams.has('bransch'), false);
+  assert.equal(new URL(orderLink({ name: 'X', kind: 'salon' }), 'https://e.se').searchParams.has('bransch'), false);
+});
 test('template per kind: trades -> mall3, everything else -> mall1; salons still render mall1', () => {
   assert.equal(templatePath('trades'), '/mall3');
   for (const k of ['salon', 'beauty', 'barber', undefined, null]) assert.equal(templatePath(k), '/mall1');
