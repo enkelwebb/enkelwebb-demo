@@ -351,8 +351,16 @@
 
     .templates {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 3px;
+    }
+
+    /* Template 3 preview: a real screenshot of mall3 (trades demo), 2026-12-17 */
+    .preview-3 {
+      background: #142B3B url('img/mall3-preview-800.webp') top left/cover no-repeat;
+    }
+    @media (max-width: 1100px) and (min-width: 861px) {
+      .templates { grid-template-columns: 1fr 1fr; }
     }
 
     .template-card {
@@ -1012,6 +1020,24 @@
           <div>
             <p class="template-name">Premiummall</p>
             <p class="template-sub">Utökad & exklusiv · 5 000 kr</p>
+          </div>
+          <span class="template-action">
+            Se demo
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </span>
+        </div>
+      </a>
+
+      <!-- MALL 3 (trades demo, 2026-12-17) -->
+      <a href="/mall3.html" target="_blank" rel="noopener" class="template-card reveal reveal-delay-3">
+        <div class="template-tag">Hantverkare</div>
+        <div class="template-preview">
+          <div class="preview-inner preview-3" role="img" aria-label="Förhandsvisning av hantverkarmallen: en elfirma med fast pris och offert"></div>
+        </div>
+        <div class="template-info">
+          <div>
+            <p class="template-name">Hantverkarmall</p>
+            <p class="template-sub">För el, VVS &amp; bygg · från 3 000 kr</p>
           </div>
           <span class="template-action">
             Se demo
