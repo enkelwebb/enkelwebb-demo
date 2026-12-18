@@ -246,6 +246,11 @@ textarea{resize:vertical;min-height:80px;line-height:1.45}
 .toolbar .search{flex:1 1 240px}
 .toolbar select{width:auto;min-width:150px}
 .table-wrap{overflow:auto}
+.ut-table{overflow-x:auto;margin-top:4px;-webkit-overflow-scrolling:touch}
+.ut-table table{width:100%;border-collapse:collapse;font-size:.86rem}
+.ut-table th{text-align:left;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500;padding:6px 10px 8px 0;border-bottom:1px solid var(--line)}
+.ut-table td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.ut-table td.num,.ut-table th.num{text-align:right}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th{text-align:left;font-weight:500;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:12px 10px;border-bottom:1px solid var(--line);background:rgba(10,14,12,.96);white-space:nowrap;position:sticky;top:0;z-index:1}
 td{padding:10px;border-bottom:1px solid var(--line2);vertical-align:middle}
@@ -423,6 +428,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
     <button class="tab" data-view="ring" data-calls><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg><span class="tl">Ring</span><span class="count hidden" id="ring-count"></span></button>
     <button class="tab" data-view="lista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="tl">Lista</span></button>
     <button class="tab" data-view="hamta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tl">Hitta företag</span></button>
+    <button class="tab" data-view="utskick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg><span class="tl">Utskick</span></button>
     <button class="tab" data-view="besok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span class="tl">Besökare</span></button>
   </nav>
   <div class="top-right">
@@ -630,6 +636,14 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   </section>
 
   <!-- BESÖKARE -->
+  <!-- UTSKICK (S3) -->
+  <section id="v-utskick" class="view hidden" aria-labelledby="h-utskick">
+    <div class="view-head">
+      <div><h1 id="h-utskick">Utskick</h1><p>De automatiska mejlen: dagens gräns, kön, kalendern och hur det går.</p></div>
+    </div>
+    <div id="ut-body"><div class="loading">Laddar …</div></div>
+  </section>
+
   <section id="v-besok" class="view hidden" aria-labelledby="h-besok">
     <div class="view-head">
       <div><h1 id="h-besok">Besökare</h1><p>enkelwebben.se, räknat utan cookies. Dina egna besök när du är inloggad räknas inte.</p></div>
@@ -1074,7 +1088,7 @@ function wrongMenu(l, after) {
 const CALLS_ON = false;
 const START = CALLS_ON ? 'oversikt' : 'lista';
 if (!CALLS_ON) for (const el of $$('[data-calls]')) { if (el.tagName === 'OPTION') el.remove(); else el.classList.add('hidden'); }
-const VIEWS = ['oversikt', 'ring', 'lista', 'hamta', 'besok'];
+const VIEWS = ['oversikt', 'ring', 'lista', 'hamta', 'utskick', 'besok'];
 function show(view) {
   if (!VIEWS.includes(view) || (!CALLS_ON && view === 'ring')) view = START;
   S.view = view;
@@ -1090,6 +1104,7 @@ function render() {
   else if (S.view === 'lista') renderList();
   else if (S.view === 'hamta') renderHamta();
   else if (S.view === 'besok') renderVisitors();
+  else if (S.view === 'utskick') renderOutreach();
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-view],[data-goto]');
@@ -2149,10 +2164,72 @@ async function renderVisitors() {
   countUp(body);
 }
 
+// ── Utskick (S3): läsning från /api/admin/outreach/overview, paus/start/nödstopp ──
+const STEP_NAME = ['Första mejlet', 'Påminnelse 1', 'Påminnelse 2'];
+const Q_STATUS = { planned: 'Planerad', sent: 'Skickad', trial: 'Provläge, skickades inte', skipped: 'Hoppades över', failed: 'Misslyckades', missed: 'Missad', pending: 'Skickas' };
+const Q_BADGE = { planned: 'info', sent: 'good', trial: 'plain', skipped: 'warn', failed: 'bad', missed: 'warn', pending: 'info' };
+const IND_NAME = { salon: 'Frisörer', barber: 'Barberare', beauty: 'Skönhetsvård', trades: 'Elfirmor', plumbing: 'VVS-firmor', painting: 'Målerifirmor', 'okänt': 'Okänt' };
+const hm = iso => new Date(iso).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' });
+const winText = w => (w && w.length ? w.map(x => (Array.isArray(x) ? x.join('–') : x.from + '–' + x.to)).join(', ') : 'inga');
+async function outreachControl(action, btn) {
+  const text = { pause: 'Pausa utskicken? Inget skickas förrän du startar igen.', stop: 'Nödstopp? Allt stoppas tills du startar igen.', resume: 'Starta utskicken igen?' }[action];
+  if (!confirm(text)) return;
+  btn.disabled = true;
+  try { await api('outreach/' + action, {}); toast({ pause: 'Pausat.', stop: 'Nödstopp på.', resume: 'Igång igen.' }[action]); }
+  catch (e) { toast(e.message, true); }
+  renderOutreach();
+}
+async function renderOutreach() {
+  const body = $('#ut-body');
+  let o;
+  try { o = await api('outreach/overview'); } catch (e) { body.replaceChildren(h('div', { class: 'notice bad' }, e.message)); return; }
+  const kpi = (label, value, note) => h('div', { class: 'kpi' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null);
+  const st = o.settings, stopped = st.emergencyStop ? 'Nödstopp är på' : st.paused ? 'Pausat' + (st.pauseReason ? ': ' + st.pauseReason : '') : null;
+  const mode = o.mode === 'live' ? 'Skarpt läge: mejlen skickas.' : o.mode === 'trial' ? 'Provläge: allt planeras och kontrolleras, men inget mejl skickas.' : 'Utskicken är avstängda.';
+  const ctrl = h('div', { class: 'row', style: 'margin-top:12px' },
+    stopped ? h('button', { class: 'btn primary', type: 'button', onclick: e => outreachControl('resume', e.currentTarget) }, 'Starta igen')
+      : h('button', { class: 'btn', type: 'button', onclick: e => outreachControl('pause', e.currentTarget) }, 'Pausa'),
+    st.emergencyStop ? null : h('button', { class: 'btn danger', type: 'button', onclick: e => outreachControl('stop', e.currentTarget) }, 'Nödstopp'));
+  const nx = o.next ? `${hm(o.next.at)} · ${o.next.name || 'Företag'} (${STEP_NAME[o.next.step] || ''})` : o.nextSendDay.date ? `Nästa sändag: ${fmtDate(o.nextSendDay.date)}, högst ${fmt(o.nextSendDay.limit)} mejl` + (stopped ? ' (när utskicken är igång igen)' : '') : 'Ingen sändag de närmaste två åren. Kolla inställningarna.';
+  const r = o.refill;
+  const refillText = !r ? 'Har inte körts än. Körs varje natt 00–05.'
+    : `Natten ${fmtDate(r.night)}: ${fmt(r.pages)} SCB-sidor, ${fmt(r.added)} nya företag, ${fmt(r.verified)} hemsidor kontrollerade, ${fmt(r.google)} via Google.` + (r.why ? ' Läge: ' + r.why + '.' : '') + (r.stop ? ' Stoppad: ' + r.stop : '');
+  const cal = o.calendar.map(d => h('tr', {},
+    h('td', {}, fmtDate(d.date)), h('td', {}, d.limit ? fmt(d.limit) : '–'),
+    h('td', {}, d.limit ? winText(d.windows) : ''), h('td', { class: 'muted' }, [...new Set([d.why, ...(d.names || [])].filter(Boolean))].filter((x, i, all) => !all.some(y => y !== x && y.includes(x))).join(', '))));
+  const qrows = o.queue.map(x => h('tr', {},
+    h('td', {}, hm(x.planned_at)), h('td', {}, x.name || 'Borttaget företag', x.area ? h('span', { class: 'muted' }, ' · ' + x.area) : null),
+    h('td', {}, STEP_NAME[x.step] || ''), h('td', {}, h('span', { class: 'badge ' + (Q_BADGE[x.status] || 'plain') }, Q_STATUS[x.status] || x.status), x.reason ? h('span', { class: 'muted' }, ' ' + x.reason) : null)));
+  const inds = Object.entries(o.industries).map(([k, v]) => h('tr', {}, h('td', {}, IND_NAME[k] || k),
+    ...['sent', 'reply', 'decline', 'bounce_hard', 'customer'].map(c => h('td', {}, fmt(v[c] || 0)))));
+  const table = (head, rows, empty) => rows.length ? h('div', { class: 'ut-table' }, h('table', {}, h('thead', {}, h('tr', {}, ...head.map(x => h('th', {}, x)))), h('tbody', {}, ...rows))) : h('p', { class: 'muted' }, empty);
+  body.replaceChildren(
+    h('div', { class: 'notice ' + (stopped ? 'bad' : 'info') }, h('span', {}, (stopped ? stopped + '. ' : '') + mode)),
+    ctrl,
+    h('div', { class: 'kpis', style: 'margin-top:16px' },
+      kpi('I dag', o.day.limit ? `${fmt(o.day.done)} av ${fmt(o.day.limit)}` : 'Vilodag', o.day.limit ? `${fmt(o.day.left)} kvar · fönster ${winText(o.day.windows)}` : 'inga mejl i dag'),
+      kpi('Väntar på första mejlet', fmt(o.waiting), `${fmt(o.followUps)} påminnelser planerade`),
+      kpi('Svar', fmt(o.replies.positive), `${fmt(o.replies.declined)} nej tack · ${fmt(o.replies.ooo)} frånvaro (30 dagar)`),
+      kpi('Kunder', fmt(o.customers), o.revenue ? fmt(o.revenue) + ' kr intäkt' : 'ingen intäkt än'),
+      kpi('Pipeline', o.pipeline == null ? '–' : fmt(o.pipeline) + ' kr', o.pipeline == null ? 'visas efter 30 skickade mejl' : `väntande × ${(o.conversion * 100).toFixed(1).replace('.', ',')} % × ${fmt(o.settings.price)} kr`)),
+    h('div', { class: 'grid g2' },
+      h('div', { class: 'card span2' }, h('h2', {}, 'Nästa mejl'), h('p', { class: 'sub' }, nx)),
+      h('div', { class: 'card span2' }, h('h2', {}, 'Dagens kö'), h('p', { class: 'sub' }, 'Varje rad kontrolleras igen precis innan den skickas (svar, spärr, SCB).'),
+        table(['Tid', 'Företag', 'Steg', 'Läge'], qrows, 'Inget planerat i dag.')),
+      h('div', { class: 'card span2' }, h('h2', {}, 'Senaste 30 dagarna'), h('p', { class: 'sub' }, 'Skickade mejl per dag (i provläge: planerade som inte skickades).'),
+        barChart(o.history, { value: x => (x.sent || 0) + (x.trial || 0), label: x => fmtDate(x.day), tip: x => [h('b', {}, fmtDate(x.day)), h('br'), `${x.sent || 0} skickade · ${x.trial || 0} provläge · ${x.reply || 0} svar · ${x.skip || 0} hoppades över`], height: 160 })),
+      h('div', { class: 'card span2' }, h('h2', {}, 'Per bransch'), h('p', { class: 'sub' }, '30 dagar. Inga slutsatser från färre än 30 mejl per bransch.'),
+        table(['Bransch', 'Skickade', 'Svar', 'Nej tack', 'Studsar', 'Kunder'], inds, 'Inga utskick än.')),
+      h('div', { class: 'card span2' }, h('h2', {}, 'Kalender, 30 dagar'), h('p', { class: 'sub' }, 'Högsta antal mejl per dag och tiderna. Helgdagar, pauser och lov ger 0.'),
+        table(['Dag', 'Högst', 'Tider', 'Varför'], cal, '')),
+      h('div', { class: 'card span2' }, h('h2', {}, 'Nya företag varje natt'), h('p', { class: 'sub' }, refillText))));
+  countUp(body);
+}
+
 // ── Snabbsök (Ctrl K) och kortkommandon ──────────────────
 const PAL_ACTIONS = [
   { t: 'Översikt', run: () => show('oversikt') }, ...(CALLS_ON ? [{ t: 'Ring', run: () => show('ring') }] : []), { t: 'Lista', run: () => show('lista') },
-  { t: 'Hitta företag', run: () => show('hamta') }, { t: 'Besökare', run: () => show('besok') },
+  { t: 'Hitta företag', run: () => show('hamta') }, { t: 'Utskick', run: () => show('utskick') }, { t: 'Besökare', run: () => show('besok') },
   { t: 'Exportera listan till Excel', run: () => { location.href = '/api/admin/export.csv'; } },
   { t: 'Uppdatera data', run: () => $('#refresh').click() },
 ];

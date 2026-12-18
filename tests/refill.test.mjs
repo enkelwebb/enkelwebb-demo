@@ -183,5 +183,12 @@ const tok = 'x'.repeat(30);
 const sres = await worker.fetch(new Request('https://enkelwebben.se/api/stats/outreach', { headers: { authorization: 'Bearer ' + tok } }), { ...env, STATS_TOKEN: tok }, {});
 eq(sres.status, 200); ok((await sres.json()).refill.night, 'stats API carries the refill state');
 
+// Paused outreach (every day 0, so no 'next send day'): the refill still runs against the unpaused calendar (regression 2026-12-18).
+db.prepare("UPDATE outreach_settings SET json = ? WHERE id = 1").run(JSON.stringify({ paused: true, refill: { niches: ['96210'], groups: [{ '2181': 'Sandviken' }] } }));
+db.prepare("DELETE FROM meta WHERE k = 'refill_state'").run();
+const b6 = net.scb.length;
+await night('2026-12-27T23:00:00Z', 8);
+ok(net.scb.length > b6, 'paused: the pool is still refilled');
+eq(state().night, '2026-12-28');
 ok(!logged.some(a => /lead refill/.test(String(a[0]))), 'no crash in the refill job: ' + JSON.stringify(logged.filter(a => /lead refill/.test(String(a[0])))).slice(0, 300));
 console.log(`refill: ${n} checks passed`);

@@ -1059,6 +1059,9 @@ async function outreachTick(env, now = new Date(), deps = {}) {
 // gräns väntar på första mejlet. Läget sparas i meta 'refill_state' (visas i admin och i statistik-API:t).
 const REFILL_WAITING_SQL = `SELECT count(*) AS n FROM (${O.FIRST_MAIL_SQL}) f WHERE NOT EXISTS (SELECT 1 FROM outreach_queue q
   WHERE q.lead_id = f.id AND q.step = 0 AND q.status IN ('sent', 'pending', 'failed', 'planned'))`;
+// Nästa sändag som om utskicken inte var pausade (pausat = alla dagar 0, då finns ingen 'nästa'); null om ingen finns.
+const unpaused = st => ({ ...st, paused: false, emergencyStop: false });
+const nextSendDayUnpaused = (date, st) => SC.nextSendDay(date, unpaused(st));
 async function refillState(env) {
   const raw = await env.DB.prepare("SELECT v FROM meta WHERE k = 'refill_state'").first('v').catch(() => null);
   try { return raw ? JSON.parse(raw) : null; } catch { return null; }
@@ -1072,7 +1075,7 @@ async function refillTick(env, now = new Date()) {
   const googleTodo = env.GOOGLE_MAPS_KEY ? (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
     AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 3`).all()).results.map(r => r.id) : [];
   const waiting = await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).first('n');
-  const next = SC.nextSendDay(date, os), goal = R.target(SC.dayLimit(next, os), s);
+  const next = nextSendDayUnpaused(date, os), goal = R.target(next ? SC.dayLimit(next, unpaused(os)) : 0, s);
   const act = R.nextAction(st, { time, date, waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
   const out = { action: act.action, why: act.why || null, waiting, target: goal };
   if (act.action === 'verify') { await verifyLeads(env, unverified, 4); st.verified += unverified.length; }
@@ -1096,6 +1099,52 @@ async function refillTick(env, now = new Date()) {
     await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('refill_state', ?)").bind(JSON.stringify(st)).run();
   }
   return out;
+}
+
+// Utskick-fliken (S3): dagens gräns och kö, nästa mejl, 30 dagars kalender, väntande företag, påminnelser,
+// svar, kunder och intäkt, 30 dagars historik per dag och per bransch, nattens påfyllning. Bara läsning.
+const OUTREACH_PRICE = 3000;   // [assumption] paketet "3 000 kr" på enkelwebben.se; ändras i inställningen price
+async function outreachOverview(env, now = new Date()) {
+  const st = await loadOutreachSettings(env);
+  const { date: today } = SC.stockholmParts(now);
+  const limit = SC.dayLimit(today, st);
+  const queue = (await env.DB.prepare(`SELECT q.id, q.lead_id, l.name, l.kind, l.area, q.step, q.planned_at, q.status, q.reason, q.sent_at
+    FROM outreach_queue q LEFT JOIN leads l ON l.id = q.lead_id WHERE q.day = ? ORDER BY q.planned_at, q.id`).bind(today).all()).results;
+  const status = {}; for (const r of queue) status[r.status] = (status[r.status] || 0) + 1;
+  const done = (status.sent || 0) + (status.trial || 0);
+  const nextRow = queue.find(r => r.status === 'planned' && r.planned_at >= now.toISOString()) || null;
+  const nextDay = limit > 0 && nextRow ? today : nextSendDayUnpaused(today, st);
+  const waiting = await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).first('n');
+  const followUps = await env.DB.prepare("SELECT count(*) AS n FROM outreach_queue WHERE step > 0 AND status = 'planned' AND day >= ?").bind(today).first('n');
+  const hist = (await env.DB.prepare(`SELECT e.kind, e.step, e.detail, e.at, l.kind AS industry FROM outreach_events e LEFT JOIN leads l ON l.id = e.lead_id
+    WHERE e.at >= datetime('now', '-30 days')`).all()).results;
+  const days = {}, industry = {}, total = {};
+  let revenue = 0;
+  for (const e of hist) {
+    const d = SC.stockholmParts(new Date(String(e.at).replace(' ', 'T') + 'Z')).date;
+    ((days[d] ??= {})[e.kind] = (days[d][e.kind] || 0) + 1);
+    const ind = e.industry || 'okänt'; ((industry[ind] ??= {})[e.kind] = (industry[ind][e.kind] || 0) + 1);
+    total[e.kind] = (total[e.kind] || 0) + 1;
+    if (e.kind === 'revenue') revenue += Math.max(0, Number(e.detail) || 0);
+  }
+  const trialDays = (await env.DB.prepare("SELECT day, count(*) AS n FROM outreach_queue WHERE status = 'trial' AND day >= ? GROUP BY day").bind(SC.addDays(today, -30)).all()).results;
+  for (const r of trialDays) ((days[r.day] ??= {}).trial = r.n);
+  const sent = total.sent || 0, customers = total.customer || 0, price = Number(st.price) || OUTREACH_PRICE;
+  const conversion = sent >= 30 ? customers / sent : null;   // brief: ingen slutsats från färre än 30 utskick
+  return {
+    mode: env.OUTREACH_MODE || 'off', today, now: now.toISOString(),
+    settings: { paused: !!st.paused, pauseReason: st.pauseReason || null, emergencyStop: !!st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax,
+      skipDays: st.skipDays, dayLimits: st.dayLimits, price },
+    day: { limit, done, left: Math.max(0, limit - done - (status.skipped || 0) - (status.failed || 0) - (status.missed || 0)), status, windows: SC.windowsFor(today, null, st) },
+    next: nextRow ? { at: nextRow.planned_at, name: nextRow.name, step: nextRow.step, kind: nextRow.kind } : null,
+    nextSendDay: nextDay ? { date: nextDay, limit: SC.dayLimit(nextDay, unpaused(st)), windows: SC.windowsFor(nextDay, null, st) } : { date: null, limit: 0, windows: [] },
+    queue: queue.slice(0, 60), waiting, followUps,
+    replies: { positive: total.reply || 0, declined: total.decline || 0, ooo: total.ooo || 0 },
+    customers, revenue, conversion, pipeline: conversion == null ? null : Math.round(waiting * conversion * price),
+    calendar: SC.calendar(today, 30, st),
+    history: Array.from({ length: 30 }, (_, i) => SC.addDays(today, i - 29)).map(d => ({ day: d, ...(days[d] || {}) })),
+    industries: industry, total, refill: await refillState(env),
+  };
 }
 
 async function api(req, env, path) {
@@ -1170,6 +1219,8 @@ async function api(req, env, path) {
     await logEvent(env, null, 'admin_' + m[1], null, null).run();
     return json({ ok: true, settings: await loadOutreachSettings(env) });
   }
+  // Utskick-fliken (S3): allt fliken visar i ett anrop. Bara läsning.
+  if (path === 'outreach/overview' && req.method === 'GET') return json(await outreachOverview(env));
   // Nattens påfyllning (E7): läget och inställningarna. Bara läsning.
   if (path === 'outreach/refill' && req.method === 'GET') {
     return json({ state: await refillState(env), settings: R.refillSettings((await loadOutreachSettings(env)).refill), scb: !!env.SCB_API_KEY, google: !!env.GOOGLE_MAPS_KEY });

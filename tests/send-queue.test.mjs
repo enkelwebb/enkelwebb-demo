@@ -140,6 +140,25 @@ const cookie = login.headers.get('set-cookie').split(';')[0];
 let r = await worker.fetch(new Request(SITE + '/api/admin/outreach/queue?day=2026-12-28', { headers: { cookie } }), env, {});
 eq(r.status, 200); const d = await r.json(); eq(d.rows.length, q('2026-12-28').length); eq(d.limit, 15); ok(d.events.length > 0);
 eq((await worker.fetch(new Request(SITE + '/api/admin/outreach/queue'), env, {})).status, 401);
+// 8b. The Utskick tab's overview (S3): one read-only call with everything the tab shows.
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/overview', { headers: { cookie } }), env, {});
+eq(r.status, 200, 'overview for the admin');
+const ov = await r.json();
+eq(ov.calendar.length, 30); eq(ov.history.length, 30); eq(ov.history.at(-1).day, ov.today, 'history ends today');
+const sentEv = db.prepare("SELECT count(*) c FROM outreach_events WHERE kind = 'sent' AND at >= datetime('now', '-30 days')").get().c;
+ok(sentEv > 0); eq(ov.total.sent, sentEv, 'sent count = events');
+eq(Object.values(ov.industries).reduce((s, v) => s + (v.sent || 0), 0), sentEv, 'per-industry sent adds up');
+ok(ov.industries.salon && ov.industries.trades, 'salons and trades both listed');
+eq(ov.conversion, null, 'fewer than 30 sent: no conversion'); eq(ov.pipeline, null);
+ok(typeof ov.waiting === 'number' && typeof ov.followUps === 'number' && ov.nextSendDay.date >= ov.today);
+ok(['paused', 'emergencyStop', 'price'].every(k => k in ov.settings) && ov.settings.price === 3000);
+eq((await worker.fetch(new Request(SITE + '/api/admin/outreach/overview'), env, {})).status, 401, 'overview needs login');
+const post = p => worker.fetch(new Request(SITE + '/api/admin/' + p, { method: 'POST', headers: { cookie, 'x-ew': '1', origin: SITE, 'content-type': 'application/json' }, body: '{}' }), env, {});
+eq((await post('outreach/pause')).status, 200);
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/overview', { headers: { cookie } }), env, {});
+eq(r.status, 200, 'overview while paused (regression: no next send day)');
+const ovp = await r.json(); ok(ovp.settings.paused && ovp.nextSendDay.date && ovp.nextSendDay.limit > 0, 'paused: next send day as if running');
+eq((await post('outreach/resume')).status, 200);
 // 9. The 03:17 night job no longer sends (only with OUTREACH_ENGINE=nightly).
 const mn = mails.length; await worker.scheduled({ cron: '17 3 * * *' }, live); eq(mails.length, mn, 'night job sends nothing');
 
