@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
     ['2027-01-15', '2027-01-17', 25, 25],
     ['2027-01-18', '2027-01-31', 40, 50],
   ],
+  followUps: 0,         // reminders after the first mail (0-2). Oliver 2026-12-18: mail each company ONCE, no reminders
   launchLevel: 0,       // 0 = low end of each launch range, 1 = high end (S4 steps it up only when bounces and replies justify it)
   dailyMax: 40,         // after the launch ("February: by performance"): ceiling before season % and weekday priority
   priorityPct: { highest: 100, high: 90, medium: 80, low: 60 },

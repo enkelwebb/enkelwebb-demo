@@ -101,8 +101,10 @@ eq(db.prepare("SELECT count(*) c FROM leads WHERE emailed = '2026-12-28'").get()
 eq(db.prepare('SELECT count(*) c FROM demos').get().c, 12, 'own demo per company');
 ok(sent28.every(r => r.planned_at.slice(11, 16) >= '06:00' && r.planned_at.slice(11, 16) < '08:00'), 'industry windows (07-09 Stockholm)');
 
-// 5. A reply stops company 1; FU1 is due 5 send days later (29 Dec, 4, 5, 7, 8 Jan = Fri 8 Jan).
+// 5. Reminders are off by default (Oliver 2026-12-18: one mail per company); this part switches them on to test the
+// code that a later yes would use. A reply stops company 1; FU1 is due 5 send days later (29 Dec, 4, 5, 7, 8 Jan = Fri 8 Jan).
 db.prepare("INSERT INTO outreach_events (lead_id, kind, detail) VALUES (1, 'reply', 'test')").run();
+db.prepare("INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, '{\"followUps\":2}')").run();
 await tick('2027-01-07T05:00:00Z', live);
 eq(q('2027-01-07').filter(r => r.step === 1).length, 0, 'FU1 not before its day');
 const before = mails.length;
@@ -172,6 +174,9 @@ ok(db.prepare("SELECT 1 FROM outreach_events WHERE kind = 'admin_settings'").get
 const ovs = await (await worker.fetch(new Request(SITE + '/api/admin/outreach/overview', { headers: { cookie } }), env, {})).json();
 eq([ovs.settings.refill.factor, ovs.settings.dailyMax], [4, 35], 'overview shows the stored settings');
 await postJ('outreach/settings', { dailyMax: 40, dayLimits: { '2027-01-07': null }, skipDays: [], refill: { factor: 3 } });
+// 10. Default again (one mail per company): no FU2 is ever planned, though it would be due by 25 Jan.
+for (let t = Date.parse('2027-01-25T05:00:00Z'); t <= Date.parse('2027-01-25T13:00:00Z'); t += 900000) await tick(new Date(t).toISOString(), live);
+eq(q('2027-01-25').filter(r => r.step > 0).length, 0, 'no reminders with the default settings');
 // 9. The 03:17 night job no longer sends (only with OUTREACH_ENGINE=nightly).
 const mn = mails.length; await worker.scheduled({ cron: '17 3 * * *' }, live); eq(mails.length, mn, 'night job sends nothing');
 

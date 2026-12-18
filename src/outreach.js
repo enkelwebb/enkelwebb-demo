@@ -72,6 +72,8 @@ export function pickFirstMails(rows, blocklist, cap = DAILY_CAP) {
 // Draft text (outbox/enkelwebben-outreach-template.md "Follow-up e-mail", 2026-12-17, NOT approved yet: Trial only
 // until Oliver's yes). Once, 7-21 days after the first e-mail, only to salons that never answered (no reply of any
 // kind, no "nej tack", no order), only while their demo is still up, never twice.
+// Old nightly engine (OUTREACH_ENGINE=nightly): reminders only with OUTREACH_FOLLOW_UPS = 'on' (unset = one mail per
+// company, Oliver 2026-12-18). The 5-minute queue uses settings.followUps instead.
 export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, d.slug FROM leads l
   JOIN demos d ON d.lead_id = l.id AND d.created >= datetime('now', '-30 days')
   WHERE l.source = 'scb' AND l.email IS NOT NULL AND l.email <> ''

@@ -129,6 +129,8 @@ fins(47, { ago: 8, demo: false });                  // no demo to remind about
 const fSent = fins(48, { ago: 9 });
 db.prepare(`INSERT INTO mail_log (lead_id, kind, mode, day) VALUES (?, 'followup', 'sent', ?)`).run(fSent, dayAgo(1));   // already reminded
 await worker.scheduled({}, { ...env, OUTREACH_CAP: '5' });
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'trial' AND kind = 'followup'").get().c, 0, 'default: no reminders, one mail per company (Oliver 2026-12-18)');
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '5', OUTREACH_FOLLOW_UPS: 'on' });
 const tl = db.prepare("SELECT lead_id, kind, subject, body FROM mail_log WHERE mode = 'trial' ORDER BY id").all();
 eq(tl.filter(r => r.kind === 'followup').map(r => r.lead_id), [fDue2, fDue], 'only the 2 due follow-ups, oldest first');
 eq(tl.length, 5, 'follow-ups count in the cap (2 + 3 first mails)');
@@ -153,7 +155,7 @@ eq(JSON.stringify(db.prepare('SELECT * FROM mail_log ORDER BY id').all()), logBe
 eq(JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all()), leadsBefore, 'live without account: no lead changed');
 ok(logged.length === 1 && String(logged[0][0]).includes('inget mejlkonto'), 'live without account: one error line');
 logged.length = 0;
-const acct = { ...live, MAIL_API_KEY: 're_test', MAIL_FROM: 'Oliver på EnkelWebben <hej@enkelwebben.se>', MAIL_REPLY_TO: 'hej@enkelwebben.se' };
+const acct = { ...live, OUTREACH_FOLLOW_UPS: 'on', MAIL_API_KEY: 're_test', MAIL_FROM: 'Oliver på EnkelWebben <hej@enkelwebben.se>', MAIL_REPLY_TO: 'hej@enkelwebben.se' };
 eq(O.mailSender({ ...acct, MAIL_REPLY_TO: 'nope' }), null, 'bad reply-to = no sender');
 
 // With the account: follow-ups first (threaded onto the first mail), then first mails with a real demo each.

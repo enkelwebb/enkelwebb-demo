@@ -7,6 +7,8 @@ import { blocked } from './outreach.js';
 import * as SC from './sendcal.js';
 
 // Follow-ups (part 6): step 1 = 5 eligible send days after the first mail, step 2 = 10 after step 1, then closed.
+// Off by default: Oliver 2026-12-18 (card ew-texts-in-your-name): "Mail them once" -> settings.followUps = 0.
+// The code stays so a later yes only changes the setting (0, 1 or 2).
 export const FOLLOW_UP_DAYS = [null, 5, 10];
 export const MAX_STEP = 2;
 
@@ -44,7 +46,8 @@ export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
   const sent = history.filter(h => h.day).sort((a, b) => a.step - b.step);
   if (!sent.length) return { step: 0, due: null };
   const last = sent[sent.length - 1];
-  if (last.step >= MAX_STEP) return null;
+  const max = Math.max(0, Math.min(MAX_STEP, Number(settings && settings.followUps) || 0));
+  if (last.step >= max) return null;
   const step = last.step + 1;
   const due = SC.addSendDays(last.day, FOLLOW_UP_DAYS[step], settings);
   return due ? { step, due } : null;

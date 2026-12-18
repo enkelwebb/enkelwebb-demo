@@ -2,6 +2,7 @@
 // the compliance gate and the fresh SCB check (fake SCB, nothing goes to the net). Run: node tests/sequence.test.mjs
 import assert from 'node:assert/strict';
 import * as Q from '../src/sequence.js';
+import * as SC from '../src/sendcal.js';
 import { firstMailText, followUpText } from '../src/outreach.js';
 
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
@@ -26,10 +27,14 @@ eq(Q.pausedUntil([{ kind: 'ooo', detail: '2027-01-07' }, { kind: 'ooo', detail: 
 
 // ---- follow-up timing in eligible send days ----
 eq(Q.nextStep([]), { step: 0, due: null });
-eq(Q.nextStep([{ step: 0, day: '2026-12-21' }]), { step: 1, due: '2027-01-05' }, 'FU1 5 send days (Christmas pause skipped)');
-eq(Q.nextStep([{ step: 0, day: '2026-12-21' }, { step: 1, day: '2027-01-05' }]), { step: 2, due: '2027-01-20' }, 'FU2 10 after FU1');
-eq(Q.nextStep([{ step: 0, day: '2026-12-21' }, { step: 1, day: '2027-01-05' }, { step: 2, day: '2027-01-20' }]), null, 'closed after FU2');
-eq(Q.nextStep([{ step: 1, day: '2027-01-07' }, { step: 0, day: '2026-12-22' }]), { step: 2, due: '2027-01-21' }, 'order of history does not matter');
+eq(Q.nextStep([{ step: 0, day: '2026-12-21' }]), null, 'one mail per company by default (Oliver 2026-12-18)');
+eq(Q.nextStep([{ step: 0, day: '2026-12-21' }], SC.settingsWith({ followUps: 1 })), { step: 1, due: '2027-01-05' }, 'followUps 1: FU1 only');
+eq(Q.nextStep([{ step: 0, day: '2026-12-21' }, { step: 1, day: '2027-01-05' }], SC.settingsWith({ followUps: 1 })), null, 'followUps 1: closed after FU1');
+const FU = SC.settingsWith({ followUps: 2 });
+eq(Q.nextStep([{ step: 0, day: '2026-12-21' }], FU), { step: 1, due: '2027-01-05' }, 'FU1 5 send days (Christmas pause skipped)');
+eq(Q.nextStep([{ step: 0, day: '2026-12-21' }, { step: 1, day: '2027-01-05' }], FU), { step: 2, due: '2027-01-20' }, 'FU2 10 after FU1');
+eq(Q.nextStep([{ step: 0, day: '2026-12-21' }, { step: 1, day: '2027-01-05' }, { step: 2, day: '2027-01-20' }], FU), null, 'closed after FU2');
+eq(Q.nextStep([{ step: 1, day: '2027-01-07' }, { step: 0, day: '2026-12-22' }], FU), { step: 2, due: '2027-01-21' }, 'order of history does not matter');
 
 // ---- part 7: static gate ----
 eq(Q.staticGate(lead()), null);
@@ -64,13 +69,14 @@ eq(Q.decide(lead(), 0, ctx()), { send: true });
 eq(Q.decide(lead(), 0, ctx({ events: [{ kind: 'decline' }] })), { send: false, reason: 'tackade nej', final: true });
 eq(Q.decide(lead(), 1, ctx()), { send: false, reason: 'fel steg (nästa är 0)', final: false });
 const h0 = [{ step: 0, day: '2026-12-21' }];
-eq(Q.decide(lead(), 1, ctx({ history: h0, today: '2027-01-04' })), { send: false, reason: 'påminnelsen är inte dags förrän 2027-01-05' });
-eq(Q.decide(lead(), 1, ctx({ history: h0, today: '2027-01-05' })), { send: true }, 'FU1 on its day');
-eq(Q.decide(lead(), 1, ctx({ history: h0, today: '2027-01-05', events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: false, reason: 'frånvaro till 2027-01-11' });
-eq(Q.decide(lead(), 1, ctx({ history: h0, today: '2027-01-11', events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: true }, 'sent once back');
+eq(Q.decide(lead(), 1, ctx({ history: h0, today: '2027-01-05' })), { send: false, reason: 'sekvensen är avslutad', final: true }, 'no reminder by default: one mail per company');
+eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-04' })), { send: false, reason: 'påminnelsen är inte dags förrän 2027-01-05' });
+eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-05' })), { send: true }, 'FU1 on its day');
+eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-05', events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: false, reason: 'frånvaro till 2027-01-11' });
+eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-11', events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: true }, 'sent once back');
 eq(Q.decide(lead(), 0, ctx({ events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: true }, 'an old auto-reply does not hold the first mail');
 const h2 = [...h0, { step: 1, day: '2027-01-05' }, { step: 2, day: '2027-01-20' }];
-eq(Q.decide(lead(), 2, ctx({ history: h2, today: '2027-02-10' })), { send: false, reason: 'sekvensen är avslutad', final: true });
+eq(Q.decide(lead(), 2, ctx({ settings: FU, history: h2, today: '2027-02-10' })), { send: false, reason: 'sekvensen är avslutad', final: true });
 eq(Q.decide(lead({ org_nr: '8501011234' }), 0, ctx()).final, true, 'sole trader is final');
 eq(Q.decide(lead(), 0, ctx({ msg: { subject: 'x', body: 'hej' } })).send, false, 'text without sender id is never sent');
 

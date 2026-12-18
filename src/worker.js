@@ -797,7 +797,7 @@ async function outreachTrial(env, site = env.SITE_URL || 'https://enkelwebben.se
   const block = await getBlocklist(env);
   const stmts = [env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'")];
   // Påminnelser först (en gång, 7-21 dagar efter första mejlet, bara utan svar); de räknas in i dagens tak.
-  const due = (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
+  const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
   for (const l of due) {
     const m = O.followUpText(l, `${site}/demo/${l.slug}`);
     stmts.push(env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'followup', 'trial', ?, ?, ?, ?, ?)")
@@ -849,7 +849,7 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
     sent++; inRow = 0;
   };
   // Påminnelser först, i samma tråd som första mejlet.
-  const due = (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
+  const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
   for (const l of due) {
     if (left <= 0 || inRow >= 2) break;
     const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
