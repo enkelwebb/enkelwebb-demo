@@ -157,4 +157,116 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   ok(L.STOP_CALLS_FROM >= '2026-12-19', 'körs tidigast natten mot 19 dec');
 }
 
+// Gallring efter 6 månader (RETENTION_SQL), körd mot en riktig SQLite i minnet
+{
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, city TEXT, email TEXT, website TEXT, facebook TEXT,
+    instagram TEXT, street TEXT, postcode TEXT, lat REAL, lon REAL, web_url TEXT, web_info TEXT, bokadirekt_url TEXT, notes TEXT,
+    ordered INTEGER DEFAULT 0, interested INTEGER DEFAULT 0, do_not_call INTEGER DEFAULT 0, wrong_reason TEXT, outcome TEXT,
+    follow_up TEXT, last_call TEXT, emailed TEXT, created_at TEXT, updated_at TEXT);
+    CREATE TABLE calls (id INTEGER PRIMARY KEY, lead_id INTEGER, ts TEXT, result TEXT);`);
+  const old = "datetime('now', '-7 months')", recent = "datetime('now', '-5 months')";
+  const add = (id, extra = {}, when = old) => {
+    const cols = ['id', 'name', 'phone', 'city', 'email', 'street', 'notes', 'created_at', 'updated_at', ...Object.keys(extra)];
+    const vals = [id, `'Salong ${id}'`, "'+46701234567'", "'Karlstad'", "'a@b.se'", "'Storgatan 1'", "'anteckning'", when, when,
+      ...Object.values(extra)];
+    db.exec(`INSERT INTO leads (${cols.join(',')}) VALUES (${vals.join(',')}); INSERT INTO calls (lead_id, ts, result) VALUES (${id}, ${when}, 'no_answer');`);
+  };
+  add(1);                                              // inaktiv, ingen kontakt: raderas
+  add(2, {}, recent);                                  // nyligen skapad: behålls
+  add(3, { ordered: 1 });                              // beställt: behålls
+  add(4, { interested: 1 });                           // intresserad: behålls
+  add(5, { do_not_call: 1 });                          // ring inte: bantas
+  add(6, { outcome: "'not_interested'" });            // nej tack: bantas
+  add(7, { wrong_reason: "'has_site'" });              // har hemsida: bantas
+  add(8, { follow_up: "date('now', '+10 days')" });    // kommande återkoppling: behålls
+  add(9, { last_call: recent });                       // uppringd nyligen: behålls
+  add(10, { emailed: "date('now', '-1 month')" });     // mejlad nyligen: behålls
+  add(11, { follow_up: "date('now', '-30 days')" });   // gammal återkoppling: raderas
+  const run = () => L.RETENTION_SQL.forEach(sql => db.exec(sql));
+  run();
+  const ids = db.prepare('SELECT id FROM leads ORDER BY id').all().map(r => r.id);
+  eq(ids, [2, 3, 4, 5, 6, 7, 8, 9, 10], 'rätt salonger raderade');
+  eq(db.prepare('SELECT lead_id FROM calls ORDER BY lead_id').all().map(r => r.lead_id), ids, 'samtal till raderade salonger borta');
+  for (const id of [5, 6, 7]) {
+    const r = db.prepare('SELECT name, phone, city, email, street, notes FROM leads WHERE id = ?').get(id);
+    eq([r.email, r.street, r.notes], [null, null, null], `salong ${id}: kontaktuppgifter borttagna`);
+    ok(r.name && r.phone && r.city, `salong ${id}: namn, telefon och ort kvar så att den inte rings igen`);
+  }
+  eq(db.prepare('SELECT email FROM leads WHERE id = 3').get().email, 'a@b.se', 'beställd salong orörd');
+  run();
+  eq(db.prepare('SELECT COUNT(*) AS n FROM leads').get().n, 9, 'en andra körning ändrar inget');
+}
+
+// SCB: filtret körs innan något sparas
+{
+  const ctx = { kommun: '2180', sni: '96.210', okJur: ['49', '31', '21'], okSize: ['1', '2'], blocklist: [{ kind: 'name', pattern: 'klippkedjan' }] };
+  const good = {
+    orgNr: '559123-4567', namn: 'Lindqvist & Berg Frisör AB', jurform: '49', kommunSate: '2180', anstKl: '1',
+    reklamSparrTyp: 1, epostSparrTyp: 1, slutDat: null, aeAnt: 1, tel: '026-12 34 56', epost: 'Info@Klippverket.se',
+    postAdress: { gatuAdress: 'Storgatan 1', postNr: '80320', postOrt: 'GÄVLE' },
+    naringsgrenar: [{ rangordning: 2, naringsgren: '47750' }, { rangordning: 1, naringsgren: '96210' }],
+  };
+  eq(L.scbKeep(good, ctx), { keep: true });
+  const why = patch => L.scbKeep({ ...good, ...patch }, ctx).reason;
+  eq(why({ jurform: '10' }), 'form', 'enskild firma (annan juridisk form) bort');
+  eq(why({ orgNr: '850101-1234', jurform: '49' }), 'form', 'personnummer bort även om formen är fel kodad');
+  eq(why({ orgNr: '19850101-1234' }), 'form', 'personnummer med sekel bort');
+  ok(L.isLegalEntityNr('16559123-4567') && L.isLegalEntityNr('969612-3456'), 'AB och HB med och utan 16-prefix');
+  eq(why({ slutDat: '2026-03-01' }), 'closed');
+  eq(why({ kommunSate: '2181' }), 'kommun');
+  eq(why({ reklamSparrTyp: 2 }), 'block', 'reklamspärr');
+  eq(why({ epostSparrTyp: 2 }), 'block', 'e-postspärr');
+  eq(why({ telefonSparrTyp: 3 }), 'block', 'telefonspärr');
+  eq(why({ reklamSparrTyp: 0 }), 'block', 'okänd kod räknas som spärr');
+  eq(why({ anstKl: '5' }), 'size');
+  eq(why({ naringsgrenar: [{ rangordning: 1, naringsgren: '47750' }, { rangordning: 2, naringsgren: '96210' }] }), 'sni', 'frisör bara som bisyssla');
+  eq(why({ aeAnt: 3 }), 'chain', 'tre arbetsställen = kedja');
+  eq(why({ namn: 'Klippkedjan Gävle AB' }), 'chain', 'blocklistan');
+  eq(why({ namn: 'Nikita Hair AB' }), 'chain', 'känd kedja');
+  eq(L.scbKeep({ ...good, reklamSparrTyp: undefined, epostSparrTyp: undefined }, ctx), { keep: true }, 'saknat spärrvärde räknas som ingen spärr [assumption]');
+  eq(L.scbKeep({ ...good, kommunSate: '2181' }, { ...ctx, kommun: null, okSize: null, sni: null }), { keep: true }, 'utan ort, storlek och SNI i ctx');
+  eq(L.scbKeep(null, ctx).reason, 'form');
+
+  const l = L.scbToLead(good, 'Gävle');
+  eq([l.source, l.source_id, l.org_nr, l.phone, l.email, l.street, l.postcode, l.city, l.area],
+    ['scb', '5591234567', '5591234567', '+4626123456', 'info@klippverket.se', 'Storgatan 1', '80320', 'Gävle', 'Gävle'], 'ort i samma form som andra källor');
+  eq(l.kind, 'salon');
+  eq(L.scbToLead({ ...good, naringsgrenar: [{ rangordning: 1, naringsgren: '96220' }] }, 'Gävle').kind, 'beauty', 'skönhetsvård');
+  eq(L.scbToLead({ ...good, postAdress: { postOrt: 'UPPLANDS VÄSBY' } }, 'X').city, 'Upplands Väsby');
+  eq(L.scbToLead({ ...good, postAdress: { postOrt: 'ÖSTRA KARUP-HÅLAN' } }, 'X').city, 'Östra Karup-Hålan');
+  eq(L.scbToLead({ ...good, orgNr: '850101-1234' }, 'Gävle'), null, 'personnummer blir aldrig en post');
+  eq(L.scbToLead({ ...good, epost: 'inte en adress', tel: null, postAdress: null }, 'Gävle').email, null);
+  eq(L.scbToLead({ ...good, postAdress: null }, 'Gävle').city, 'Gävle');
+
+  // Dubbletter: samma regel för Google- och SCB-importen
+  const cands = [
+    { id: 1, phone: '+4626123456', norm_name: 'annat namn', city: 'Sandviken', area: 'Sandviken' },
+    { id: 2, phone: null, norm_name: 'salong x', city: 'Gävle', area: 'Gävle' },
+    { id: 3, phone: null, norm_name: 'g:abc', city: null, area: 'Gävle' },
+  ];
+  eq(L.findDuplicate({ phone: '+4626123456', names: ['ny'], city: 'Gävle' }, cands, 'Gävle')?.id, 1, 'samma nummer, annan källa');
+  eq(L.findDuplicate({ phone: null, names: ['salong x'], city: 'GÄVLE' }, cands, 'X')?.id, 2, 'samma namn och ort');
+  eq(L.findDuplicate({ phone: null, names: ['salong x'], city: 'Sandviken' }, cands, 'Sandviken'), null, 'samma namn, annan ort');
+  eq(L.findDuplicate({ phone: null, names: ['salong y', 'g:abc'], city: 'Gävle' }, cands, 'Gävle')?.id, 3, 'hashat Google-namn i samma område');
+  eq(L.findDuplicate({ phone: null, names: [], city: 'Gävle' }, cands, 'Gävle'), null);
+
+  // E-postdomän som första hemsidegissning
+  eq(L.emailDomain('Info@SalongX.se'), 'salongx.se');
+  eq(L.emailDomain('kalle@www.salongx.se'), 'salongx.se');
+  eq(L.emailDomain('salong@gmail.com'), null);
+  eq(L.emailDomain('salong@mail.telia.com'), null);
+  eq(L.emailDomain('hej'), null);
+  eq(L.emailDomain('a@b'), null);
+  sites['https://klippverket.se/'] = { status: 200, html: `<html><head><meta name="viewport" content="x"></head><body>${'Klippverket – boka tid hos oss. '.repeat(6)}</body></html>` };
+  r = await L.checkLead(l, fakeFetch, now);
+  eq([r.web_status, r.info.guessedFrom], ['possible', 'klippverket.se'], 'egen e-postdomän hittar sidan även när firmanamnet inte står där');
+  r = await L.checkLead({ ...l, email: 'lb@gmail.com' }, fakeFetch, now);
+  eq(r.web_status, 'none', 'gratis e-post ger ingen gissning');
+  const withMail = L.scoreLead({ ...l, web_status: 'none' }, now), noMail = L.scoreLead({ ...l, email: null, web_status: 'none' }, now);
+  eq(withMail.score - noMail.score, 5); ok(/e-post utan spärr/.test(withMail.why));
+  eq(L.scoreLead({ source: 'osm', email: 'a@b.se', phone: '+4626123456', web_status: 'none' }, now).score, 85, 'bonusen gäller bara SCB-poster');
+}
+
 console.log(`${n} kontroller av säljverktyget gick igenom.`);

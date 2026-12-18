@@ -55,4 +55,18 @@ Med Google kommer salonger, telefonnummer och hemsidor från Google Maps. Det ä
 
 **Hur långt räcker det?** En sökning ger upp till 20 salonger. En kommun som Karlstad kräver ungefär 10–20 sökningar första gången. Blir sökningen inte klar på en dag fortsätter den där den slutade nästa gång du söker på samma område. Inför ett ringpass: tryck "Hämta *område*" i Ring eller Lista. Det hämtar namn och nummer för hela området med några få sökningar. Annars hämtas varje salong för sig när du öppnar den (max 32 per dag).
 
-Tester: `node tests/leads.test.mjs` och `node tests/forms.test.cjs`.
+### SCB (företagsregistret, först i flödet)
+
+SCB:s API för företagsregistret är gratis. Det ger bolagets namn, org.nr, juridisk form, kommun, storlek, telefon, e-post och spärrar. Kortet "Hämta från SCB" under *Hitta salonger* hämtar en bransch (frisörer 96.210 eller skönhetsvård 96.220) och en kommun i taget.
+
+1. Skaffa en nyckel hos SCB (registreringen på scb.se, API för företagsregistret). Nyckeln är personlig och får inte delas.
+2. Cloudflare: *Workers & Pages → enkelwebb → Settings → Variables and Secrets → Add*. Typ **Secret**, namn `SCB_API_KEY`, värde = nyckeln.
+3. Ladda om https://enkelwebben.se/admin → *Hitta salonger* → "Hämta från SCB".
+
+**Vad som sparas.** SCB skickar 1 000 företag per sida för hela landet. Workern filtrerar varje sida i minnet och sparar bara aktiebolag, handelsbolag och kommanditbolag som är öppna, ligger i vald kommun, har 1–9 anställda, inte är kedjor (3 arbetsställen eller fler, kända kedjor, spärrlistan) och inte har reklam-, e-post- eller telefonspärr. Enskilda firmor (personnummer) skrivs aldrig till databasen. För de som sparas: org.nr, namn, telefon, e-post och postadress. Finns salongen redan från OpenStreetMap, Google eller manuellt får den befintliga posten bara org.nr. Hämtas samma kommun igen läggs inget till två gånger, och en salong som sedan fått spärr eller lagts ned tas ur ringlistan.
+
+**Hemsidan.** Först gratis: domänen i salongens egen e-postadress (info@salongx.se → salongx.se), sedan troliga namn. Bara för SCB-salonger där inget hittades visar kortet knappen "Leta hemsida via Google": en ID-sökning (Googles billigaste typ, bara plats-ID, gratis) och sedan ett salongsuppslag som bara hämtar hemsidan (räknas mot samma 32 per dag som övriga salongsuppslag). Bara plats-ID sparas från Google.
+
+Lokalt test med låtsas-SCB: `--var SCB_API_KEY:test --var SCB_API_BASE:http://127.0.0.1:<port>/v1` (bas-URL:en finns bara för tester).
+
+Tester: `node tests/leads.test.mjs`, `node tests/scb.test.mjs` och `node tests/forms.test.cjs`.

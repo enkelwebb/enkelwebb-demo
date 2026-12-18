@@ -537,6 +537,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="cb-row"><input type="checkbox" id="cb3" name="gdpr_godkand" value="ja" required/><label for="cb3">Jag har läst hur Enkel Webb behandlar mina personuppgifter (GDPR-texten ovan).</label></div>
       <div class="cb-row"><input type="checkbox" id="cb4" name="kontakt_godkand" value="ja"/><label for="cb4">Jag godkänner att Enkel Webb kontaktar mig via e-post och telefon angående min beställning.</label></div>
       <input type="hidden" name="datum" id="hidden-datum"/>
+      <!-- Beställd från en salongs demosida (/demo/<namn>): så kan beställningen kopplas till salongen. 2026-12-17 -->
+      <input type="hidden" name="demo" id="hidden-demo" disabled/>
+      <!-- Beställd från en hantverkardemo (?bransch=el eller vvs): formuläret byter salongsord mot hantverksord. 2026-12-17 -->
+      <input type="hidden" name="bransch" id="hidden-bransch" disabled/>
       <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
       <input type="hidden" name="villkorsversion" value="v1.2 — 2026-12-16"/>
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
@@ -984,7 +988,7 @@ function applyPackage() {
 
     const pkg     = isPremium ? 'Premiumpaket'  : 'Grundpaket';
     const price   = isPremium ? '5 000 kr'      : '3 000 kr';
-    const inc     = isPremium ? 'En sida + galleri + team + omdömen + karta' : 'En sida med all info + bokningsknapp';
+    const inc     = isPremium ? 'En sida + galleri + team + omdömen + karta' : (TRADE ? 'En sida med all info + offertknapp' : 'En sida med all info + bokningsknapp');
     const changes = isPremium ? '2 ändringsrundor ingår' : '1 ändringsrunda ingår';
 
     document.getElementById('sp-pkg').textContent        = pkg;
@@ -1001,6 +1005,64 @@ document.querySelectorAll('input[name="paket"]').forEach(r => r.addEventListener
 // URL PREFILL
 // ══════════════════════════════════════════
 function getParam(k) { return new URLSearchParams(window.location.search).get(k) || ''; }
+
+// ══════════════════════════════════════════
+// BRANSCH: elfirma (?bransch=el), VVS-firma (?bransch=vvs) eller målerifirma (?bransch=maleri), från en hantverkardemo — 2026-12-17
+// Samma formulär och samma Formspree; bara salongsorden byts mot hantverksord,
+// och bokningslänken blir "Område ni jobbar i". Texterna följer Hantverkarmallen (mall3).
+// ══════════════════════════════════════════
+const TRADES = {
+  el:  { firma: 'elfirma', h1: 'Din elektriker.', img: 'img/electrician-socket-900.webp', aboutH: 'Trygg el hemma',
+         aboutP: 'Vi hjälper hushåll med allt från felsökning till laddbox.', svcs: ['Felsökning & elservice', 'Uttag & strömbrytare', 'Belysning'] },
+  vvs: { firma: 'VVS-firma', h1: 'Din rörmokare.', img: 'img/plumber-pipe-900.webp', aboutH: 'Tätt och tryggt hemma',
+         aboutP: 'Vi hjälper hushåll med allt från droppande kranar till nytt badrum.', svcs: ['Läckor & akuta fel', 'Kranar & blandare', 'Stopp i avlopp'] },
+  maleri: { firma: 'målerifirma', h1: 'Din målare.', img: 'img/painter-wall-1000.webp', aboutH: 'Nymålat hemma',
+         aboutP: 'Vi hjälper hushåll med allt från en vägg till hela fasaden.', svcs: ['Målning inomhus', 'Fasadmålning', 'Tapetsering'] }
+};
+const BRANSCH = new URLSearchParams(location.search).get('bransch');
+const TRADE = Object.prototype.hasOwnProperty.call(TRADES, BRANSCH) ? TRADES[BRANSCH] : null;
+function applyTrade() {
+  const $ = id => document.getElementById(id);
+  const text = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  const ph = (id, t) => { const el = $(id); if (el) el.placeholder = t; };
+  const b = $('hidden-bransch'); b.value = BRANSCH; b.disabled = false;
+  document.querySelector('input[name="_subject"]').value = `Ny beställning (${TRADE.firma}) — Enkel Webb`;
+  const feat = document.querySelector('label[for="pkg1"] .pkg-features li:nth-child(2)');
+  if (feat) feat.textContent = 'Knapp för offertförfrågan';
+  ph('f-namn', 'Företagets namn');
+  ph('f-epost', 'hej@foretaget.se');
+  ph('f-instagram', '@foretaget');
+  ph('f-facebook', '@foretaget');
+  // Bokningslänken blir serviceområde (fritext, eget fältnamn så att beställningen visar vad det är)
+  const bk = $('f-bokning');
+  bk.type = 'text'; bk.name = 'omrade'; bk.placeholder = 'T.ex. Uppsala med omnejd'; bk.removeAttribute('aria-describedby');
+  document.querySelector('label[for="f-bokning"]').textContent = 'Område ni jobbar i (valfritt)';
+  $('booking-help').hidden = true;
+  document.querySelector('#sec-svcs .fsec-note').textContent = 'Lägg till, ta bort eller justera. Pris och tid är valfria — lämna tomt om ni lämnar offert.';
+  ph('f-beskrivning', 'Berätta kort om företaget — vad ni gör, var ni jobbar och vad som gör er unika.');
+  ph('f-viktig-info', 'T.ex. behörighet, jour, ROT-avdrag...');
+  ph('f-om-oss', 'Företagets historia, värderingar och erfarenhet...');
+  document.querySelector('label[for="f-behandlingar"]').textContent = 'Längre beskrivning av tjänsterna';
+  ph('f-behandlingar', 'Beskriv tjänsterna och hur ni arbetar mer ingående...');
+  const imgNote = document.querySelector('#sec-imgs .fsec-note');
+  imgNote.innerHTML = imgNote.innerHTML.replace('salongens namn', 'företagets namn');
+  ph('f-bildonskemal', 'T.ex. ljust och rent, bilder från riktiga jobb...');
+  document.querySelector('#lock-team > div:not(.locked-badge)').textContent = 'Lägg till era medarbetare. Namn och roll räcker. Bilder på personalen skickar du via e-post eller länk tillsammans med övriga bilder.';
+  document.querySelector('#lock-team .btn-add').textContent = '+ Lägg till medarbetare';
+  ph('f-omdomen', 'Namn: Anna K.\nOmdöme: Snabbt och noggrant jobb...\n\nNamn: Erik S.\nOmdöme: ...');
+  ph('f-godkannare-foretag', 'Företagets officiella namn');
+  // Förhandsvisningen: hantverkarsida i stället för salong
+  text('p-navbtn', 'Begär offert');
+  $('p-h1').innerHTML = `${TRADE.h1}<br><span id="p-accent">Fast pris.</span>`;
+  text('p-sub', 'Skriftlig offert med fast pris innan vi börjar.');
+  text('p-cta', 'Begär offert →');
+  $('p-about-img').style.backgroundImage = `url('${TRADE.img}')`;
+  text('p-about-h', TRADE.aboutH);
+  text('p-about-p', TRADE.aboutP);
+  $('p-booking-h').innerHTML = 'Begär<br><span id="p-booking-accent">offert</span>';
+  text('p-booking-sub', 'Ring eller mejla — vi återkommer med ett fast pris.');
+  text('p-booking-btn', 'Begär offert →');
+}
 
 // ══════════════════════════════════════════
 // TOTAL PRICE (paket + publicering)
@@ -1162,6 +1224,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = getParam(p);
     if (v) document.getElementById(id).value = v;
   });
+  const demo = getParam('demo');
+  if (/^[a-z0-9-]{1,72}$/.test(demo)) { const d = document.getElementById('hidden-demo'); d.value = demo; d.disabled = false; }
 
   document.getElementById('hidden-datum').value = new Date().toLocaleDateString('sv-SE');
 
@@ -1170,10 +1234,15 @@ document.addEventListener('DOMContentLoaded', () => {
     el.addEventListener('focus', () => { el.style.borderColor = ''; });
   });
 
+  if (TRADE) applyTrade();
   buildHours();
-  addService('Klippning','350 kr','30min');
-  addService('Färgning','799 kr','60min');
-  addService('Klippning & Färg','1 099 kr','90min');
+  if (TRADE) {
+    TRADE.svcs.forEach(n => addService(n));
+  } else {
+    addService('Klippning','350 kr','30min');
+    addService('Färgning','799 kr','60min');
+    addService('Klippning & Färg','1 099 kr','90min');
+  }
 
   // förval av paket via länk, t.ex. ?paket=premium
   const paketParam = new URLSearchParams(location.search).get('paket');

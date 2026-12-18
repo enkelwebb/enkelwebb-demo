@@ -27,3 +27,13 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `electrical-cabinet-900.webp` | https://images.unsplash.com/photo-1753272691001-4d68806ac590?auto=format&fit=crop&w=900&q=80 |
 | `electrician-socket-900.webp` | https://images.unsplash.com/photo-1646640381839-02748ae8ddf0?auto=format&fit=crop&w=900&q=80 |
 | `electrician-helmet-900.webp` | https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=80 |
+| `plumber-pipe-1000.webp` | https://images.unsplash.com/photo-1676210133055-eab6ef033ce3?fm=webp&fit=crop&crop=entropy&w=1000&h=1000&q=80 (Timur Shakerzianov, Unsplash License) |
+| `plumber-pipe-900.webp` | https://images.unsplash.com/photo-1676210133055-eab6ef033ce3?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Timur Shakerzianov) |
+| `plumber-heater-900.webp` | https://images.unsplash.com/photo-1676210134190-3f2c0d5cf58d?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Timur Shakerzianov) |
+| `plumber-toilet-900.webp` | https://images.unsplash.com/photo-1676210134050-6f12c6898395?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Timur Shakerzianov) |
+| `plumber-taps-900.webp` | https://images.unsplash.com/photo-1797324564380-39fe39a3e98b?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Emily Irene Photo Co., Unsplash License) |
+| `painter-wall-1000.webp` | https://images.unsplash.com/photo-1652829069834-2c05031199c5?fm=webp&fit=crop&crop=entropy&w=1000&h=1000&q=80 (Callum Hill, Unsplash License) |
+| `painter-roller-900.webp` | https://images.unsplash.com/photo-1599619585752-c3edb42a414c?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Karl Solano, Unsplash License) |
+| `painter-facade-900.webp` | https://images.unsplash.com/photo-1742900280864-bcc27353ceba?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Savannah du Toit, Unsplash License) |
+| `painter-prep-900.webp` | https://images.unsplash.com/photo-1768839725085-829e6ac7ac26?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Sasun Bughdaryan, Unsplash License) |
+| `painter-window-900.webp` | https://images.unsplash.com/photo-1734475318787-b2b737296469?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Patrick, Unsplash License) |

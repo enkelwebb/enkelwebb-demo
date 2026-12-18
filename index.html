@@ -1131,6 +1131,55 @@
     reveals.forEach(el => observer.observe(el));
   </script>
 
+<!-- Hantverkarläge (plan C5, 2026-12-17): ?bransch=el|vvs|maleri, från en hantverkardemo, byter salongsorden mot
+     hantverksord (samma ord som beställningsformulärets TRADES och Hantverkarmallen). Utan eller okänt värde: sidan som vanligt. -->
+<script>
+(function(){
+  var TRADES = {
+    el:     { firma: 'elfirma',     namn: 'Norrbergs El AB',     yrke: 'Din elektriker.', mall: '/mall3.html',        img: 'img/electrician-socket-900.webp', svcs: ['Felsökning & elservice', 'Uttag & strömbrytare', 'Belysning'] },
+    vvs:    { firma: 'VVS-firma',   namn: 'Norrbergs Rör AB',    yrke: 'Din rörmokare.',  mall: '/mall3-vvs.html',    img: 'img/plumber-pipe-900.webp',       svcs: ['Läckor & akuta fel', 'Kranar & blandare', 'Stopp i avlopp'] },
+    maleri: { firma: 'målerifirma', namn: 'Norrbergs Måleri AB', yrke: 'Din målare.',     mall: '/mall3-maleri.html', img: 'img/painter-wall-1000.webp',      svcs: ['Målning inomhus', 'Fasadmålning', 'Tapetsering'] }
+  };
+  var b = new URLSearchParams(location.search).get('bransch');
+  if (!Object.prototype.hasOwnProperty.call(TRADES, b)) return;
+  var t = TRADES[b], q = function(s){ return document.querySelector(s); };
+  q('.hero-title').textContent = 'Färdig hemsida för din ' + t.firma;
+  q('.hero-desc').textContent = 'Från 3 000 kr, betalt en gång. Vi lägger in dina tjänster, bilder och kontaktuppgifter, och kunderna ringer eller begär offert direkt från sidan.';
+  q('.hero-visual').setAttribute('aria-label', 'Hantverkarmallen ' + t.namn + ' i mobilen');
+  q('.hero-caption').textContent = 'Hantverkarmallen i mobilen';
+  q('.ps-logo').textContent = t.namn;
+  q('.ps-tag').textContent = 'Björkvik';
+  var title = q('.ps-title'), accent = document.createElement('span');
+  accent.textContent = 'Fast pris.';
+  title.textContent = t.yrke + ' ';
+  title.appendChild(accent);
+  q('.ps-hero').style.backgroundImage = 'linear-gradient(rgba(10,10,10,0.55), rgba(10,10,10,0.85)), url("' + t.img + '")';
+  q('.ps-sub').textContent = 'Skriftlig offert med fast pris innan vi börjar.';
+  q('.ps-book').firstChild.nodeValue = 'Begär offert ';
+  q('.ps-prices-title').textContent = 'Tjänster';
+  document.querySelectorAll('.ps-prices .price-line').forEach(function(line, i){
+    var price = document.createElement('b');
+    price.textContent = 'Fast pris';
+    line.textContent = t.svcs[i] + ' ';
+    line.appendChild(price);
+  });
+  // Hantverkarmallen först i galleriet, och den länkar till den egna branschens mall
+  var card = q('.template-card[href="/mall3.html"]');
+  card.setAttribute('href', t.mall);
+  card.style.order = '-1';
+  // Grundpaketet: offertknapp i stället för Bokadirekt
+  document.querySelectorAll('.price-feature').forEach(function(f){
+    if (/Bokadirekt/.test(f.textContent)) f.lastChild.nodeValue = 'Knapp för offertförfrågan';
+  });
+  // Beställningsknapparna öppnar formuläret i samma bransch
+  document.querySelectorAll('a[href^="enkel-webb-formular-public.html"]').forEach(function(a){
+    var u = new URL(a.getAttribute('href'), location.href);
+    u.searchParams.set('bransch', b);
+    a.setAttribute('href', u.pathname.replace(/^\//, '') + u.search);
+  });
+})();
+</script>
+
 <!-- Besöksstatistik utan cookies (se /admin). Skickar bara från enkelwebben.se. -->
 <script>
 (function(){

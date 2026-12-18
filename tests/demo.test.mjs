@@ -1,0 +1,232 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { renderDemo, renderDemoFor, templatePath, demoSlug, bookingUrl, orderLink, DEMO_DAYS } from '../src/demo.js';
+
+const mall1 = fs.readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
+
+test('demo page: salon name and town in, sample salon and invented facts out', () => {
+  const h = renderDemo(mall1, { name: 'Hårstudio Åsa', city: 'Gävle' });
+  assert.match(h, /<meta name="robots" content="noindex, nofollow"\/>/);
+  assert.match(h, /<title>Förslag — Hårstudio Åsa<\/title>/);
+  assert.match(h, /Inte företagets officiella sida/);
+  assert.match(h, /Välkommen till Hårstudio Åsa i Gävle\./);
+  assert.match(h, /bilder på den här sidan är exempel/);
+  for (const gone of ['Salongen Strand', 'Karlstad', 'Storgatan 22', 'Drop-in välkomnas', 'hej@salongenstrand', 'instagram.com', 'tel:+46544567890'])
+    assert.ok(!h.includes(gone), `still contains ${gone}`);
+  // The site's cookie-free counter stays (plan C6: was the demo opened?); it only sends from enkelwebben.se.
+  assert.equal((h.match(/sendBeacon\('\/api\/hit'/g) || []).length, 1);
+  assert.match(h, /enkelwebben\\.se\$/);
+});
+
+test('demo page: asset paths start at the site root (page lives at /demo/<slug>)', () => {
+  const h = renderDemo(mall1, { name: 'X', city: 'Y' });
+  assert.ok(!/(href|src|srcset)="(fonts|img)\//.test(h), 'relative href/src left');
+  assert.ok(!/url\(['"]?(fonts|img)\//.test(h), 'relative css url left');
+  assert.match(h, /href="\/fonts\//);
+  assert.match(h, /url\(['"]?\/img\//);
+});
+
+test('demo page: company names are escaped, never HTML', () => {
+  const h = renderDemo(mall1, { name: 'Klipp & <b>"Färg"</b>', city: 'Ö<script>' });
+  assert.ok(!h.includes('<b>"Färg"</b>'));
+  assert.ok(!h.includes('Ö<script>'));
+  assert.match(h, /Klipp &amp; &lt;b&gt;&quot;Färg&quot;&lt;\/b&gt;/);
+});
+
+test('demo page: changed template fails loudly; empty name refused', () => {
+  assert.throws(() => renderDemo(mall1.replace(/Salongen Strand/g, 'Annan Salong'), { name: 'X', city: 'Y' }), /Template changed.*name/);
+  assert.throws(() => renderDemo(mall1, { name: '  ', city: 'Y' }), /company name/);
+  assert.equal(renderDemo(mall1, { name: 'X', city: '' }).includes('Välkommen till X i er ort.'), true);
+});
+
+test('demo slug: Swedish letters, punctuation, 60-character cap at a word', () => {
+  assert.equal(demoSlug('Hårstudio Åsa & Co AB'), 'harstudio-asa-co-ab');
+  assert.equal(demoSlug('  !!  '), '');
+  const long = demoSlug('Salong ' + 'Mycket Lång Namn '.repeat(6));
+  assert.ok(long.length <= 60 && !long.endsWith('-'), long);
+  assert.equal(DEMO_DAYS, 30);
+});
+
+test('demo v2: real address, phone and Bokadirekt page when the lead has them (2026-12-17)', () => {
+  const h = renderDemo(mall1, { name: 'Hårstudio Åsa', city: 'Gävle', street: 'Drottninggatan 5', postcode: '803 20',
+    phone: '+4626123456', phone_display: '026-12 34 56', website: 'https://www.bokadirekt.se/places/harstudio-asa-12345' });
+  assert.ok(h.includes('Drottninggatan 5<br>'), 'street');
+  assert.ok(h.includes('803 20 Gävle'), 'postcode + town');
+  assert.ok(h.includes('<a href="tel:+4626123456">026-12 34 56</a>'), 'phone link');
+  assert.ok(!h.includes('href="https://www.bokadirekt.se"'), 'generic Bokadirekt links replaced');
+  assert.ok(h.includes('href="https://www.bokadirekt.se/places/harstudio-asa-12345"'), 'own booking page');
+  assert.ok(!h.includes('Ert telefonnummer'), 'no placeholder');
+  assert.ok(renderDemo(mall1, { name: 'X', city: 'Gävle', street: 'G 1', postcode: '80320' }).includes('803 20 Gävle'), 'postcode spaced');
+});
+
+test('demo v2: doubtful facts fall back to the placeholders, never invented', () => {
+  const h = renderDemo(mall1, { name: 'X', city: 'Y', phone: '12345', website: 'https://evil.example/bokadirekt.se' });
+  assert.ok(h.includes('Ert telefonnummer'), 'bad phone -> placeholder');
+  assert.ok(h.includes('href="https://www.bokadirekt.se"'), 'non-Bokadirekt site not linked as booking');
+  assert.equal(bookingUrl('http://www.bokadirekt.se/places/a'), null, 'http refused');
+  assert.equal(bookingUrl('https://www.bokadirekt.se/'), null, 'bare home page is not their page');
+  assert.equal(bookingUrl('https://notbokadirekt.se/places/a'), null, 'look-alike host refused');
+  const x = renderDemo(mall1, { name: 'X', city: 'Y', street: '<b>Gata</b> 1', phone_display: '<i>', phone: '+46701234567' });
+  assert.ok(x.includes('&lt;b&gt;Gata&lt;/b&gt; 1') && x.includes('>&lt;i&gt;</a>'), 'escaped');
+});
+
+test('demo v2: banner links the pre-filled order form (one-click order)', () => {
+  const h = renderDemo(mall1, { name: 'Hår & Co AB', city: 'Gävle', street: 'Gatan 1', postcode: '80320', phone: '+4626123456' });
+  const m = h.match(/<div class="demo-banner">.*?href="([^"]*enkel-webb-formular[^"]*)"/);
+  assert.ok(m, 'order link in banner');
+  const u = new URL(m[1].replace(/&amp;/g, '&'), 'https://enkelwebben.se');
+  assert.equal(u.pathname, '/enkel-webb-formular');
+  assert.equal(u.searchParams.get('namn'), 'Hår & Co AB');
+  assert.equal(u.searchParams.get('telefon'), '+4626123456');
+  assert.equal(u.searchParams.get('adress'), 'Gatan 1, 80320 Gävle');
+  assert.equal(u.searchParams.get('paket'), 'grund');
+  assert.equal(u.searchParams.has('demo'), false, 'no slug given -> no demo param');
+  const withSlug = renderDemo(mall1, { name: 'X', city: 'Y', slug: 'har-co-ab' }).match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&');
+  assert.equal(new URL(withSlug, 'https://e.se').searchParams.get('demo'), 'har-co-ab', 'order link names the demo');
+  assert.equal(new URL(orderLink({ name: 'X', slug: 'Bad Slug!' }), 'https://e.se').searchParams.has('demo'), false, 'odd slug dropped');
+  assert.equal(new URL(orderLink({ name: 'X', phone: 'bad' }), 'https://e.se').searchParams.has('telefon'), false);
+});
+
+// ── Opening hours and rating from Google, fetched live (2026-12-17) ──
+import { hoursLines, ratingLine } from '../src/demo.js';
+const G = ['måndag: 09:00 – 18:00', 'tisdag: 09:00 – 18:00', 'onsdag: 09:00 – 18:00', 'torsdag: 09:00 – 19:00',
+  'fredag: 09:00 – 18:00', 'lördag: 10:00 – 14:00', 'söndag: Stängt'];
+
+test('demo facts: Google opening hours grouped into short Swedish lines', () => {
+  assert.deepEqual(hoursLines(G), ['Mån–Ons 09:00–18:00', 'Tor 09:00–19:00', 'Fre 09:00–18:00', 'Lör 10:00–14:00', 'Sön Stängt']);
+  assert.deepEqual(hoursLines(G.map((s, i) => i < 5 ? s.split(':')[0] + ': 10:00–12:00, 13:00–18:00' : s)).slice(0, 1), ['Mån–Fre 10:00–12:00, 13:00–18:00']);
+  const all = G.map(s => s.split(':')[0] + ': Öppet dygnet runt');
+  assert.deepEqual(hoursLines(all), ['Mån–Sön Öppet dygnet runt']);
+});
+
+test('demo facts: odd hours data shows nothing (never guessed)', () => {
+  assert.equal(hoursLines(null), null);
+  assert.equal(hoursLines(G.slice(0, 6)), null, 'six days');
+  assert.equal(hoursLines([...G.slice(1), G[0]]), null, 'wrong day order');
+  assert.equal(hoursLines(G.map((s, i) => i ? s : 'måndag: <b>x</b>')), null, 'markup');
+  assert.equal(hoursLines(G.map((s, i) => i ? s : 'Monday: 9:00 AM – 6:00 PM')), null, 'English');
+});
+
+test('demo facts: rating only when it helps the salon', () => {
+  assert.equal(ratingLine(4.75, 123), '4,8 av 5 på Google (123 omdömen)');
+  assert.equal(ratingLine(3.9, 200), null, 'under 4');
+  assert.equal(ratingLine(5, 4), null, 'too few reviews');
+  assert.equal(ratingLine(undefined, undefined), null);
+});
+
+test('demo facts: page asks /fakta after load and builds text only', () => {
+  const h = renderDemo(mall1, { name: 'X', city: 'Y' });
+  assert.ok(h.includes('id="demo-hours"'), 'hours block marked');
+  assert.ok(h.includes('id="demo-note"'), 'footer note marked');
+  assert.ok(h.includes("+'/fakta'"), 'script asks /fakta');
+  assert.ok(h.includes('Källa: Google Maps'), 'Google attribution');
+  assert.ok(!/innerHTML/.test(h.slice(h.indexOf('demo-hours'))), 'no innerHTML from the answer');
+  assert.ok(h.includes('Mån – Fre &nbsp; 09:00 – 18:00'), 'example hours stay until Google answers');
+  assert.equal((h.match(/<\/body>/g) || []).length, 1);
+});
+
+const mall3 = fs.readFileSync(new URL('../mall3.html', import.meta.url), 'utf8');
+test('trades demo (mall3): company, town, address and phone in; Norrbergs El and Björkvik out', () => {
+  const h = renderDemoFor(mall3, { kind: 'trades', name: 'Gävle El & Data AB', city: 'Gävle', street: 'Södra Kungsgatan 12', postcode: '80255', phone: '+46261234567', phone_display: '026-12 34 56', slug: 'gavle-el-data-ab' });
+  assert.match(h, /<meta name="robots" content="noindex, nofollow"\/>/);
+  assert.match(h, /<title>Förslag — Gävle El &amp; Data AB<\/title>/);
+  assert.match(h, /Inte företagets officiella sida/);
+  assert.match(h, /Din elektriker i&nbsp;Gävle/);
+  assert.match(h, /Södra Kungsgatan 12<br>802 55 Gävle/);
+  assert.match(h, /href="tel:\+46261234567"/);
+  assert.match(h, /Ring 026-12 34 56/);
+  assert.match(h, /maps\?q=S%C3%B6dra%20Kungsgatan%2012%2C%20G%C3%A4vle%2C%20Sverige&amp;/);
+  assert.match(h, /enkel-webb-formular\?[^"]*demo=gavle-el-data-ab/);
+  for (const gone of ['Norrberg', 'norrbergsel', 'Björkvik', 'Verkstadsgatan', 'Påhittad adress', '556xxx', 'demonummer', 'tel:+46000000000', 'Exempelkarta', 'Sjöängen'])
+    assert.ok(!h.includes(gone), `still contains ${gone}`);
+  assert.equal((h.match(/sendBeacon\('\/api\/hit'/g) || []).length, 1, 'trades demo keeps the counter');
+  assert.ok(!/(href|src)="(img|fonts)\//.test(h), 'asset paths start at the root');
+  assert.equal((h.match(/<\/body>/g) || []).length, 1);
+});
+test('trades demo without phone or street: demo number stays marked, town only', () => {
+  const h = renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' });
+  assert.match(h, /<address>Falun<\/address>/);
+  assert.match(h, /\(demonummer\)/);
+  assert.ok(!h.includes('Björkvik') && !h.includes('norrbergsel'));
+});
+
+test('trades demo order link opens the form in trade mode (bransch=el); salon demos do not', () => {
+  const link = h => new URL(h.match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&'), 'https://e.se');
+  const t = link(renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' }));
+  assert.equal(t.searchParams.get('bransch'), 'el');
+  assert.equal(t.searchParams.get('demo'), 'x-el-ab');
+  assert.equal(link(renderDemoFor(mall1, { name: 'Hår AB', city: 'Falun', slug: 'har-ab' })).searchParams.has('bransch'), false);
+  assert.equal(new URL(orderLink({ name: 'X', kind: 'salon' }), 'https://e.se').searchParams.has('bransch'), false);
+});
+
+const mall3vvs = fs.readFileSync(new URL('../mall3-vvs.html', import.meta.url), 'utf8');
+test('plumber demo (mall3-vvs): company and town in, sample facts and electrician words out, order form in vvs mode', () => {
+  assert.equal(templatePath('plumbing'), '/mall3-vvs');
+  const h = renderDemoFor(mall3vvs, { kind: 'plumbing', name: 'Gävle Rör & Värme AB', city: 'Gävle', street: 'Norra Kopparslagargatan 3', postcode: '80310', phone: '+46261234567', phone_display: '026-12 34 567', slug: 'gavle-ror-varme-ab' });
+  assert.ok(h.includes('Gävle Rör &amp; Värme AB') && h.includes('Din rörmokare i&nbsp;Gävle'));
+  assert.ok(!/Norrberg|norrbergs|Björkvik|Din elektriker|elinstallat|elcentral|laddbox|electrician-/i.test(h), 'no sample facts or electrician words');
+  assert.match(h, /tel:\+46261234567/);
+  const u = new URL(h.match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&'), 'https://e.se');
+  assert.equal(u.searchParams.get('bransch'), 'vvs');
+  assert.equal(u.searchParams.get('demo'), 'gavle-ror-varme-ab');
+});
+
+const mall3maleri = fs.readFileSync(new URL('../mall3-maleri.html', import.meta.url), 'utf8');
+test('painter demo (mall3-maleri): company and town in, sample facts and electrician words out, order form in maleri mode', () => {
+  assert.equal(templatePath('painting'), '/mall3-maleri');
+  const h = renderDemoFor(mall3maleri, { kind: 'painting', name: 'Gävle Färg & Måleri AB', city: 'Gävle', phone: '+46261234567', phone_display: '026-12 34 567', slug: 'gavle-farg-maleri-ab' });
+  assert.ok(h.includes('Gävle Färg &amp; Måleri AB') && h.includes('Din målare i&nbsp;Gävle'));
+  assert.ok(!/Norrberg|norrbergs|Björkvik|elektriker|elinstallat|elcentral|laddbox|electrician-/i.test(h), 'no sample facts or electrician words');
+  const u = new URL(h.match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&'), 'https://e.se');
+  assert.equal(u.searchParams.get('bransch'), 'maleri');
+});
+test('template per kind: trades -> mall3, everything else -> mall1; salons still render mall1', () => {
+  assert.equal(templatePath('trades'), '/mall3');
+  for (const k of ['salon', 'beauty', 'barber', undefined, null]) assert.equal(templatePath(k), '/mall1');
+  assert.match(renderDemoFor(mall1, { kind: 'salon', name: 'Hår AB', city: 'Gävle' }), /Välkommen till Hår AB i Gävle/);
+  assert.throws(() => renderDemoFor(mall1, { kind: 'trades', name: 'X', city: 'Y' }), /mall3/);
+});
+
+// Plan C5 (2026-12-17): trades leads land on the front page in their own trade's words.
+test("demo banner 'Enkel Webb' link: trades demos open the front page in trade mode, salon demos the plain front page", () => {
+  const home = h => h.match(/Förslag från <a href="([^"]*)">Enkel Webb<\/a>/)[1].replace(/&amp;/g, '&');
+  const mall3vvsFile = fs.readFileSync(new URL('../mall3-vvs.html', import.meta.url), 'utf8');
+  const mall3maleri = fs.readFileSync(new URL('../mall3-maleri.html', import.meta.url), 'utf8');
+  assert.equal(home(renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=el');
+  assert.equal(home(renderDemoFor(mall3vvsFile, { kind: 'plumbing', name: 'X Rör AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=vvs');
+  assert.equal(home(renderDemoFor(mall3maleri, { kind: 'painting', name: 'X Måleri AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=maleri');
+  assert.equal(home(renderDemoFor(mall1, { name: 'Hår AB', city: 'Falun', slug: 'har-ab' })), 'https://enkelwebben.se');
+});
+
+test('front page trade mode and the order forms know the same trades, services and templates', () => {
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const tradesIn = (src, what) => {
+    const m = src.match(/(?:var|const) TRADES = \{([\s\S]*?)\n\s*\};/);
+    assert.ok(m, `TRADES table in ${what}`);
+    const out = {};
+    for (const [, key, body] of m[1].matchAll(/^\s*(\w+):\s*\{([\s\S]*?)\}(?=,?\s*(?:\n\s*\w+:\s*\{|$))/gm)) {
+      out[key] = { svcs: JSON.stringify(body.match(/svcs: \[([^\]]*)\]/)[1].replace(/'/g, '"').split(',').map(s => s.trim())), firma: body.match(/firma: '([^']*)'/)[1] };
+    }
+    return out;
+  };
+  const front = tradesIn(index, 'index.html');
+  assert.deepEqual(Object.keys(front).sort(), ['el', 'maleri', 'vvs']);
+  for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html']) {
+    const src = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    assert.deepEqual(tradesIn(src, f), front, `${f} TRADES matches the front page`);
+    assert.match(src, /id="hidden-bransch" disabled/, `${f} has the bransch field`);
+    assert.match(src, /if \(TRADE\) applyTrade\(\);/, `${f} applies the trade mode`);
+  }
+  // each trade's template exists and is deployed
+  const allow = fs.readFileSync(new URL('../.assetsignore', import.meta.url), 'utf8');
+  for (const mall of index.match(/mall: '([^']*)'/g).map(s => s.slice(7, -1))) {
+    assert.ok(fs.existsSync(new URL('..' + mall, import.meta.url)), mall);
+    assert.match(allow, new RegExp('^!' + mall.replace(/[.]/g, '\\.') + '$', 'm'), `${mall} on the deploy allowlist`);
+  }
+  for (const img of index.match(/img: '([^']*)'/g).map(s => s.slice(6, -1))) {
+    assert.ok(fs.existsSync(new URL('../' + img, import.meta.url)), img);   // img/ is on the allowlist as a whole folder
+  }
+  // without a known bransch value the script returns before touching anything
+  assert.match(index, /if \(!Object\.prototype\.hasOwnProperty\.call\(TRADES, b\)\) return;/);
+});

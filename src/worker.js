@@ -4,6 +4,9 @@
 import ADMIN_HTML from './admin.html';
 import LOGIN_HTML from './login.html';
 import * as L from './leads.js';
+import { scbPage, ScbError } from './scb.js';
+import { renderDemoFor, templatePath, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
+import * as O from './outreach.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -36,13 +39,18 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS hits_day ON hits(day)`,
   `CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+  // Egna demosidor per salong (/demo/<slug>), raderas efter DEMO_DAYS dagar.
+  `CREATE TABLE IF NOT EXISTS demos (slug TEXT PRIMARY KEY, lead_id INTEGER, name TEXT NOT NULL, city TEXT, created TEXT DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER)`,
+  // Automatiska mejl (plan C3 steg 3). mode 'trial' = vad som skulle ha skickats i natt; inget skickas.
+  // Skarpt läge: 'pending' (skrivs innan API-anropet) -> 'sent' eller 'failed'. msg_id = vårt Message-ID.
+  `CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, mode TEXT NOT NULL, to_addr TEXT, subject TEXT, body TEXT, demo_slug TEXT, day TEXT, msg_id TEXT, error TEXT, created TEXT DEFAULT (datetime('now')))`,
   // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
   `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
   `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
 ];
 // Kolumner som tillkommit efter första versionen.
-const MIGRATIONS = [['has_phone', 'INTEGER'], ['outcome', 'TEXT'], ['emailed', 'TEXT']];
+const MIGRATIONS = [['has_phone', 'INTEGER'], ['outcome', 'TEXT'], ['emailed', 'TEXT'], ['org_nr', 'TEXT'], ['place_id', 'TEXT'], ['google_checked_at', 'TEXT']];
 async function migrate(env) {
   const cols = (await env.DB.prepare('PRAGMA table_info(leads)').all()).results.map(c => c.name);
   for (const [c, type] of MIGRATIONS) {
@@ -170,6 +178,7 @@ async function recordHit(req, env, text) {
   if (!/^\/[\w\-./]*$/.test(path)) return;
   if (path === '/index.html' || path === '/index') path = '/';
   path = path.replace(/\.html$/, '');
+  if (path.startsWith('/demo/')) path = path.replace(/\/+$/, ''); // samma demo med eller utan / på slutet
   const ev = ['pv', 'order', 'tel', 'mail'].includes(d.e) ? d.e : 'pv';
   let ref = '';
   try {
@@ -184,22 +193,28 @@ async function recordHit(req, env, text) {
     .bind(Date.now(), day, path, ref, country, device, vid, ev).run();
 }
 
+// Demosidor (/demo/<slug>) räknas för sig: visningar per salong i säljlistan, inte i webbplatsens siffror (plan C6).
+const NOT_DEMO = "path NOT LIKE '/demo/%'";
+const DEMO_VIEWS_SQL = `SELECT d.lead_id AS id, COUNT(*) AS n, MAX(h.day) AS last FROM hits h JOIN demos d ON h.path = '/demo/' || d.slug WHERE h.ev = 'pv' AND h.path LIKE '/demo/%' GROUP BY d.lead_id`;
+// Besök på en demosida raderas när demon raderas (30 dagar, nej tack, salongen borttagen), inte efter 400 dagar.
+const DEMO_HITS_CLEANUP_SQL = "DELETE FROM hits WHERE path LIKE '/demo/%' AND substr(path, 7) NOT IN (SELECT slug FROM demos)";
 async function visitorStats(env, days) {
   const from = daysAgo(days - 1);
   const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then(r => r.results);
-  const [daily, pages, refs, devices, countries, events, totals] = await Promise.all([
-    q(`SELECT day, SUM(ev='pv') AS pv, COUNT(DISTINCT CASE WHEN ev='pv' THEN vid END) AS uv FROM hits WHERE day >= ? GROUP BY day ORDER BY day`, from),
-    q(`SELECT path, COUNT(*) AS n, COUNT(DISTINCT vid) AS uv FROM hits WHERE day >= ? AND ev='pv' GROUP BY path ORDER BY n DESC LIMIT 12`, from),
-    q(`SELECT ref, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ref != '' GROUP BY ref ORDER BY n DESC LIMIT 10`, from),
-    q(`SELECT device, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' GROUP BY device ORDER BY n DESC`, from),
-    q(`SELECT country, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' GROUP BY country ORDER BY n DESC LIMIT 8`, from),
-    q(`SELECT ev, COUNT(*) AS n FROM hits WHERE day >= ? AND ev != 'pv' GROUP BY ev`, from),
-    q(`SELECT SUM(ev='pv') AS pv, COUNT(DISTINCT day || vid) AS uv FROM hits WHERE day >= ? AND ev='pv'`, from),
+  const [daily, pages, refs, devices, countries, events, totals, demos] = await Promise.all([
+    q(`SELECT day, SUM(ev='pv') AS pv, COUNT(DISTINCT CASE WHEN ev='pv' THEN vid END) AS uv FROM hits WHERE day >= ? AND ${NOT_DEMO} GROUP BY day ORDER BY day`, from),
+    q(`SELECT path, COUNT(*) AS n, COUNT(DISTINCT vid) AS uv FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO} GROUP BY path ORDER BY n DESC LIMIT 12`, from),
+    q(`SELECT ref, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ref != '' AND ${NOT_DEMO} GROUP BY ref ORDER BY n DESC LIMIT 10`, from),
+    q(`SELECT device, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO} GROUP BY device ORDER BY n DESC`, from),
+    q(`SELECT country, COUNT(DISTINCT vid) AS n FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO} GROUP BY country ORDER BY n DESC LIMIT 8`, from),
+    q(`SELECT ev, COUNT(*) AS n FROM hits WHERE day >= ? AND ev != 'pv' AND ${NOT_DEMO} GROUP BY ev`, from),
+    q(`SELECT SUM(ev='pv') AS pv, COUNT(DISTINCT day || vid) AS uv FROM hits WHERE day >= ? AND ev='pv' AND ${NOT_DEMO}`, from),
+    q(`SELECT COUNT(DISTINCT path) AS pages, COUNT(*) AS pv FROM hits WHERE day >= ? AND ev='pv' AND path LIKE '/demo/%'`, from),
   ]);
   const byDay = Object.fromEntries(daily.map(r => [r.day, r]));
   const series = [];
   for (let i = days - 1; i >= 0; i--) { const day = daysAgo(i); series.push({ day, pv: byDay[day]?.pv || 0, uv: byDay[day]?.uv || 0 }); }
-  return { days, series, pages, refs, devices, countries, events: Object.fromEntries(events.map(e => [e.ev, e.n])), totals: totals[0] || { pv: 0, uv: 0 } };
+  return { days, series, pages, refs, devices, countries, events: Object.fromEntries(events.map(e => [e.ev, e.n])), totals: totals[0] || { pv: 0, uv: 0 }, demos: demos[0] || { pages: 0, pv: 0 } };
 }
 
 // ── Säljlistan ──────────────────────────────────────────────
@@ -209,7 +224,7 @@ async function getBlocklist(env) {
 
 const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
-  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, created_at, updated_at`;
+  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, org_nr, place_id, google_checked_at, created_at, updated_at`;
 
 async function rescore(env, id) {
   const l = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
@@ -406,9 +421,12 @@ async function exportCsv(env) {
   const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY area, name`).all()).results;
   const cols = ['id', 'name', 'phone_display', 'email', 'street', 'postcode', 'city', 'area', 'kind', 'web_status', 'web_url', 'has_bokadirekt',
     'bokadirekt_url', 'chain', 'chain_reason', 'unsure', 'score', 'why', 'reviewed', 'attempts', 'last_call', 'answered', 'interested',
-    'email_ok', 'outcome', 'emailed', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'follow_up', 'notes', 'source', 'google_maps', 'created_at'];
+    'email_ok', 'outcome', 'emailed', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'follow_up', 'notes', 'source', 'org_nr', 'google_maps', 'created_at'];
   // Google-poster: bara egna uppgifter och en länk till platsen (Googles villkor tillåter att plats-ID sparas, inte namn/nummer).
-  for (const r of rows) if (r.source === 'google') r.google_maps = 'https://www.google.com/maps/place/?q=place_id:' + r.source_id;
+  for (const r of rows) {
+    const pid = r.source === 'google' ? r.source_id : r.place_id;
+    if (pid) r.google_maps = 'https://www.google.com/maps/place/?q=place_id:' + pid;
+  }
   const lines = [cols.join(';'), ...rows.map(r => cols.map(c => csvCell(r[c])).join(';'))];
   return new Response('﻿' + lines.join('\r\n'), {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="salonger-${stockholmDay()}.csv"`, 'cache-control': 'no-store' },
@@ -421,8 +439,13 @@ async function exportCsv(env) {
 // dagsgräns i Google Cloud (README.md, avsnittet "Google") så stoppar även Google vid gränsen.
 // Googles villkor: bara plats-ID får sparas. Namn, nummer, adress och hemsida hämtas på nytt och visas
 // i webbläsaren, men sparas aldrig i databasen. Det som sparas är plats-ID, vår egen kontroll och dina anteckningar.
-const G_LIMITS = { search: { day: 32, month: 900 }, details: { day: 32, month: 900 } };
-const G_LABEL = { search: 'sökningar', details: 'salongsuppslag' };
+// idsearch = Text Search som bara ger plats-ID (fältet places.id). Google listar den som gratis utan gräns; taket här är
+// bara ett skyddsnät om något är fel konfigurerat.
+// demo: öppettider och betyg på salongernas demosidor (2026-12-17). Samma Google-typ som details (Enterprise, 1 000 gratis
+// per månad), så details + demo håller sig under 900 tillsammans.
+const G_LIMITS = { search: { day: 32, month: 900 }, details: { day: 32, month: 780 }, demo: { day: 8, month: 120 }, idsearch: { day: 200, month: 5000 } };
+const G_LABEL = { search: 'sökningar', details: 'salongsuppslag', demo: 'demosidor', idsearch: 'ID-sökningar' };
+const ID_ONLY_MASK = 'places.id';
 function pacificDay(d = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
@@ -508,8 +531,7 @@ async function googleImport(env, body) {
   const block = await getBlocklist(env);
   const stmts = [], gone = new Set();
   for (const p of fresh) {
-    const dup = dups.find(d => !gone.has(d.id) && ((p.phone && d.phone === p.phone) ||
-      (d.norm_name === p.norm && [d.city, d.area].some(x => x && (L.fold(x) === L.fold(p.city) || L.fold(x) === L.fold(area))))));
+    const dup = L.findDuplicate({ phone: p.phone, names: [p.norm], city: p.city }, dups.filter(d => !gone.has(d.id)), area);
     if (dup) {
       const untouched = !dup.attempts && !dup.reviewed && !dup.notes && !dup.wrong_reason && !dup.ordered && !dup.interested && !dup.email_ok && !dup.follow_up && !dup.do_not_call;
       if (!untouched) { out.skipped++; continue; } // du har redan jobbat med den: behåll den gamla posten
@@ -570,6 +592,69 @@ async function googleVerify(env, body) {
   return { leads: ids.length ? (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results : [] };
 }
 
+// Steg 5 i SCB-flödet: Google bara för SCB-salonger där den gratis kontrollen inte hittade någon hemsida.
+// 1) Text Search med enbart plats-ID (namn, gata, ort) 2) Place Details med enbart websiteUri, bara om ett ID hittades.
+// Bara plats-ID sparas från Google. Googles hemsidelänk sparas inte; webbadresser vår egen kontroll hittar sparas som vanligt.
+async function googleFindSite(env, body) {
+  const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 3);
+  const out = { checked: 0, noPlace: 0, noSite: 0, found: 0, leads: [], stopped: null };
+  if (!ids.length) return out;
+  const rows = (await env.DB.prepare(`SELECT * FROM leads WHERE id IN (${ids.map(() => '?').join(',')}) AND source = 'scb' AND chain = 0
+    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL`).bind(...ids).all()).results;
+  const block = await getBlocklist(env);
+  const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
+  for (const row of rows) {
+    try {
+      let pid = row.place_id;
+      if (!pid) {
+        const q = { textQuery: [row.name, row.street, row.city || row.area].filter(Boolean).join(', '), languageCode: 'sv', regionCode: 'SE', pageSize: 1 };
+        const d = await google(env, 'idsearch', '/v1/places:searchText', { body: q, mask: ID_ONLY_MASK });
+        const id = String(d.places?.[0]?.id || '');
+        pid = L.PLACE_ID.test(id) ? id : null;
+        if (!pid) {
+          await env.DB.prepare("UPDATE leads SET google_checked_at = datetime('now') WHERE id = ?").bind(row.id).run();
+          out.noPlace++; out.checked++; continue;
+        }
+        await env.DB.prepare('UPDATE leads SET place_id = ? WHERE id = ?').bind(pid, row.id).run();
+      }
+      const d = await google(env, 'details', '/v1/places/' + encodeURIComponent(pid) + '?languageCode=sv&regionCode=SE', { mask: 'websiteUri' });
+      const website = L.fixUrl(d.websiteUri);
+      if (!website) {
+        await env.DB.prepare("UPDATE leads SET place_id = ?, google_checked_at = datetime('now') WHERE id = ?").bind(pid, row.id).run();
+        out.noSite++; out.checked++; continue;
+      }
+      let r;
+      try { r = await L.checkLead({ ...row, website }, fetch); } catch (e) { r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } }; }
+      const googleHost = L.hostOf(website);
+      const own = u => (u && L.hostOf(u) !== googleHost ? u : null); // Googles egen länk sparas inte
+      // Värden från Google sparas som hash (samma som Google-poster), så kedjekollen fungerar utan att adressen sparas.
+      const host = r.web_host || null;
+      const hostKey = host && !L.isSharedHost(host) ? (host === googleHost ? await gkey(host) : host) : null;
+      let chain = row.chain, chainReason = row.chain_reason;
+      if (host && blockHosts.has(host)) { chain = 1; chainReason = 'Hemsidan tillhör en kedja (' + (host === googleHost ? 'spärrad domän' : host) + ')'; }
+      if (!chain && hostKey) {
+        const other = await env.DB.prepare(`SELECT COALESCE(city, area) AS place FROM leads WHERE web_host IN (?, ?) AND id != ? AND COALESCE(city, area, '') != ? LIMIT 1`)
+          .bind(host, await gkey(host), row.id, row.city || row.area || '').first();
+        if (other) { chain = 1; chainReason = 'Samma hemsida som en salong i ' + (other.place || 'annan ort'); }
+      }
+      const hasBd = row.has_bokadirekt != null ? row.has_bokadirekt : (r.bokadirekt_url || r.web_status === 'bokadirekt' ? 1 : null);
+      const info = JSON.stringify({ ...(r.info || {}), viaGoogle: true });
+      const { score, why } = L.scoreLead({ ...row, ...r, web_info: info, has_bokadirekt: hasBd, chain, chain_reason: chainReason });
+      await env.DB.prepare(`UPDATE leads SET place_id = ?, google_checked_at = datetime('now'), web_status = ?, web_url = ?, web_host = ?, web_info = ?,
+          web_checked_at = datetime('now'), has_bokadirekt = ?, bokadirekt_url = COALESCE(bokadirekt_url, ?), chain = ?, chain_reason = ?, score = ?, why = ?,
+          updated_at = datetime('now') WHERE id = ?`)
+        .bind(pid, r.web_status, own(r.web_url), hostKey, info, hasBd, own(r.bokadirekt_url), chain, chainReason, score, why, row.id).run();
+      out.found++; out.checked++;
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 429) { out.stopped = e.message; break; } // gränsen nådd: resten väntar till i morgon
+      throw e;
+    }
+  }
+  const done = rows.map(r => r.id);
+  out.leads = done.length ? (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id IN (${done.map(() => '?').join(',')})`).bind(...done).all()).results : [];
+  return out;
+}
+
 function cleanTiles(list, max) {
   const out = [];
   for (const t of Array.isArray(list) ? list.slice(0, max) : []) {
@@ -609,6 +694,7 @@ async function googleApi(req, env, path, body) {
   }
   if (path === 'import') return json(await googleImport(env, body));
   if (path === 'verify') return json(await googleVerify(env, body));
+  if (path === 'findsite') return json({ ...(await googleFindSite(env, body)), usage: await googleUsage(env) });
   if (path === 'area') {
     const area = String(body.area || '').trim().slice(0, 60);
     if (!area) return json({ error: 'Område saknas.' }, 400);
@@ -620,6 +706,159 @@ async function googleApi(req, env, path, body) {
     return json({ ok: true });
   }
   return json({ error: 'Finns inte.' }, 404);
+}
+
+// ── Demosidor per salong ──
+const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
+// "Nej tack" (do_not_call): demosidan försvinner direkt och raderas samma natt.
+const DEMO_REFUSED = 'lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1)';
+// mall1 for salons, mall3 (Hantverkarmallen) for kind 'trades' (demo.js templatePath).
+async function demoTemplate(req, env, kind) {
+  const r = await env.ASSETS.fetch(new Request(new URL(templatePath(kind), typeof req === 'string' ? req : req.url)));
+  if (!r.ok) throw new HttpError(500, 'Grundmallen kunde inte läsas.');
+  return r.text();
+}
+async function notFound(req, env) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/404', req.url)));
+  return new Response(r.ok ? r.body : 'Sidan finns inte.', { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+}
+// Öppettider och betyg för en demosida, hämtade från Google när sidan visas och aldrig sparade (Googles villkor
+// tillåter bara att plats-ID sparas). 204 = inget att visa (ingen plats, ingen nyckel, gränsen nådd, Google svarar inte).
+async function demoFacts(req, env, slug) {
+  const none = new Response(null, { status: 204, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+  if (!env.DB || !env.GOOGLE_MAPS_KEY || !/^[a-z0-9-]{1,72}$/.test(slug) || req.method !== 'GET') return none;
+  await ensureSchema(env);
+  const row = await env.DB.prepare(`SELECT l.place_id FROM demos d JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  if (!row || !L.PLACE_ID.test(String(row.place_id || ''))) return none;
+  let d;
+  try {
+    d = await google(env, 'demo', '/v1/places/' + encodeURIComponent(row.place_id) + '?languageCode=sv&regionCode=SE',
+      { mask: 'regularOpeningHours.weekdayDescriptions,rating,userRatingCount' });
+  } catch (e) { if (!(e instanceof HttpError)) console.error(e); return none; }
+  const hours = hoursLines(d.regularOpeningHours?.weekdayDescriptions);
+  if (!hours) return none;
+  return json({ hours, rating: ratingLine(d.rating, d.userRatingCount) }, 200, { 'x-robots-tag': 'noindex, nofollow' });
+}
+async function demoPage(req, env, p) {
+  if (/^\/demo\/[a-z0-9-]{1,72}\/fakta$/.test(p)) return demoFacts(req, env, p.slice('/demo/'.length, -'/fakta'.length));
+  const slug = p.slice('/demo/'.length).replace(/\/$/, '');
+  if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
+  await ensureSchema(env);
+  // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
+  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  if (!row) return notFound(req, env);
+  const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
+  return new Response(req.method === 'HEAD' ? null : html, { headers: {
+    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
+    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
+  } });
+}
+// Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
+async function createDemo(req, env, id) {
+  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call FROM leads WHERE id = ?').bind(id).first();
+  if (!lead) throw new HttpError(404, 'Salongen finns inte.');
+  if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
+  return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
+}
+// Gemensam för adminens knapp och nattens skarpa utskick. template() läses bara när en ny demo behövs.
+async function ensureDemo(env, lead, site, template) {
+  const id = lead.id;
+  const own = await env.DB.prepare(`SELECT slug, created FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id).first();
+  if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
+  let slug = demoSlug(lead.name);
+  if (!slug) throw new HttpError(400, 'Namnet räcker inte till en adress.');
+  renderDemoFor(await template(lead.kind), { name: lead.name, city: lead.city || lead.area, kind: lead.kind });   // fel i mallen syns här, inte hos salongen
+  const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
+  if (taken && taken.lead_id !== id) slug = `${slug}-${id}`;
+  await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
+  const row = await env.DB.prepare('SELECT created FROM demos WHERE slug = ?').bind(slug).first();
+  return { url: `${site}/demo/${slug}`, slug, created: row.created };
+}
+
+// Nattens utskick i Trial (OUTREACH_MODE = 'trial'): samma urval och text som adminens 'Nya att mejla', loggas i
+// mail_log som 'trial'. Inget skickas, ingen salong markeras som mejlad och ingen demosida skapas (då skulle
+// 30-dagarsklockan börja innan mejlet går); länken i loggen är den adress demon skulle få. Förra nattens trial-rader
+// ersätts, så loggen visar alltid "vad som skulle gå ut i natt".
+async function outreachTrial(env, site = env.SITE_URL || 'https://enkelwebben.se') {
+  if (env.OUTREACH_MODE !== 'trial') return { mode: env.OUTREACH_MODE || 'off', picks: 0 };
+  const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
+  const day = stockholmDay();
+  const block = await getBlocklist(env);
+  const stmts = [env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'")];
+  // Påminnelser först (en gång, 7-21 dagar efter första mejlet, bara utan svar); de räknas in i dagens tak.
+  const due = (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
+  for (const l of due) {
+    const m = O.followUpText(l, `${site}/demo/${l.slug}`);
+    stmts.push(env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'followup', 'trial', ?, ?, ?, ?, ?)")
+      .bind(l.id, m.to, m.subject, m.body, l.slug, day));
+  }
+  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
+  const { picks, skipped } = O.pickFirstMails(rows, block, cap - due.length);
+  for (const l of picks) {
+    const slug = demoSlug(l.name);
+    const demoUrl = slug ? `${site}/demo/${slug}` : null;
+    const m = O.firstMailText(l, demoUrl, site);
+    stmts.push(env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'first', 'trial', ?, ?, ?, ?, ?)")
+      .bind(l.id, m.to, m.subject, m.body, slug || null, day));
+  }
+  await env.DB.batch(stmts);
+  return { mode: 'trial', picks: picks.length, followups: due.length, skipped: skipped.length, day };
+}
+
+// Nattens skarpa utskick (OUTREACH_MODE = 'live', plan C3 steg 3). Körs bara med ett mejlkonto (steg 5: MAIL_API_KEY,
+// MAIL_FROM, MAIL_REPLY_TO); utan det skickas inget. Samma urval, spärrlista och text som Trial. För varje mejl:
+// rad 'pending' i mail_log -> API-anropet -> 'sent' (och salongen markeras mejlad) eller 'failed' (salongen tas inte
+// igen automatiskt; en 'pending' som blev kvar betyder okänt läge och tas inte heller igen). Taket gäller per dygn,
+// även om jobbet körs två gånger. Två misslyckanden i rad stoppar natten (kontot eller tjänsten är troligen nere).
+async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se') {
+  if (env.OUTREACH_MODE !== 'live') return { mode: env.OUTREACH_MODE || 'off', sent: 0 };
+  const send = O.mailSender(env);
+  if (!send) { console.error('outreach live: inget mejlkonto inställt, inget skickat'); return { mode: 'live', sent: 0, error: 'no sender' }; }
+  const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
+  const day = stockholmDay();
+  const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
+  let left = cap - today, sent = 0, failed = 0, inRow = 0;
+  if (left <= 0) return { mode: 'live', sent, failed, day };
+  const block = await getBlocklist(env);
+  const one = async (lead, kind, slug, m, inReplyTo) => {
+    const messageId = O.messageId(lead.id, kind, day);
+    const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
+      .bind(lead.id, kind, m.to, m.subject, m.body, slug, day, messageId).first();
+    left--;
+    try {
+      await send({ ...m, messageId, inReplyTo });
+    } catch (e) {
+      await env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(String(e && e.message || e).slice(0, 300), row.id).run();
+      failed++; inRow++;
+      return;
+    }
+    const done = [env.DB.prepare("UPDATE mail_log SET mode = 'sent' WHERE id = ?").bind(row.id)];
+    if (kind === 'first') done.push(env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(day, lead.id));
+    await env.DB.batch(done);
+    sent++; inRow = 0;
+  };
+  // Påminnelser först, i samma tråd som första mejlet.
+  const due = (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
+  for (const l of due) {
+    if (left <= 0 || inRow >= 2) break;
+    const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
+    await one(l, 'followup', l.slug, O.followUpText(l, `${site}/demo/${l.slug}`), first || undefined);
+  }
+  if (left > 0 && inRow < 2) {
+    const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
+    const { picks } = O.pickFirstMails(rows, block, left);
+    const templates = {};
+    for (const l of picks) {
+      if (left <= 0 || inRow >= 2) break;
+      let demo;
+      try {
+        demo = await ensureDemo(env, l, site, async kind => (templates[templatePath(kind)] ??= await demoTemplate(site, env, kind)));
+      } catch (e) { console.error('outreach live: demo', l.id, e && e.message); continue; }   // ingen demo = inget mejl
+      await one(l, 'first', demo.slug, O.firstMailText(l, demo.url, site));
+    }
+  }
+  if (inRow >= 2) console.error('outreach live: två misslyckade utskick i rad, stoppade natten');
+  return { mode: 'live', sent, failed, day };
 }
 
 async function api(req, env, path) {
@@ -639,7 +878,8 @@ async function api(req, env, path) {
   }
   if (path === 'leads' && req.method === 'GET') {
     const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
-    return json({ leads: rows, today: stockholmDay() });
+    const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
+    return json({ leads: rows, demoViews: views, today: stockholmDay() });
   }
   if (path === 'leads' && req.method === 'POST') {
     const l = L.cleanIncoming({ ...body, source: 'manual' }, body.city);
@@ -665,17 +905,30 @@ async function api(req, env, path) {
   if ((m = path.match(/^leads\/(\d+)\/delete$/)) && req.method === 'POST') {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(Number(m[1])),
+      env.DB.prepare('DELETE FROM demos WHERE lead_id = ?').bind(Number(m[1])),
       env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(Number(m[1])),
     ]);
     return json({ ok: true });
   }
   if (path === 'blocklist' && req.method === 'GET') return json({ blocklist: await getBlocklist(env) });
+  if (path === 'outreach/trial' && req.method === 'GET') {
+    const rows = (await env.DB.prepare("SELECT lead_id, kind, to_addr, subject, body, demo_slug, day, created FROM mail_log WHERE mode = 'trial' ORDER BY id").all()).results;
+    return json({ mode: env.OUTREACH_MODE || 'off', rows });
+  }
   if (path === 'blocklist/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM blocklist WHERE pattern = ? AND kind = ?').bind(String(body.pattern || ''), String(body.kind || '')).run();
     return json({ ok: true });
   }
   if (path === 'export.csv' && req.method === 'GET') return exportCsv(env);
   if (path.startsWith('google/')) return googleApi(req, env, path.slice(7), body);
+  // SCB: en sida i taget (se src/scb.js). Webbläsaren skickar nextCursor tillbaka tills hasMore är false.
+  if ((m = path.match(/^leads\/(\d+)\/demo$/)) && req.method === 'POST') return json(await createDemo(req, env, Number(m[1])));
+  if (path === 'scb/status' && req.method === 'GET') return json({ configured: !!env.SCB_API_KEY });
+  if (path === 'scb/page' && req.method === 'POST') {
+    const r = await scbPage(env, body, { nameKey: gkey });
+    if (r.added) await flagSharedNames(env);
+    return json(r);
+  }
   return json({ error: 'Finns inte.' }, 404);
 }
 
@@ -685,6 +938,9 @@ export default {
     const p = url.pathname;
     const isAdminPath = p === '/admin' || p.startsWith('/admin/');
     const isApi = p.startsWith('/api/');
+    if (p.startsWith('/demo/')) {
+      try { return await demoPage(req, env, p); } catch (e) { console.error(e); return new Response('Något gick fel på servern.', { status: 500 }); }
+    }
     if (!isAdminPath && !isApi) return env.ASSETS.fetch(req);
 
     if (p === '/api/hit') {
@@ -715,12 +971,13 @@ export default {
       return authed ? htmlPage(ADMIN_HTML, nonce) : htmlPage(LOGIN_HTML.replace('<!--MSG-->', ''), nonce);
     } catch (e) {
       console.error(e);
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError || e instanceof ScbError) return json({ error: e.message }, e.status);
       return isApi ? json({ error: 'Något gick fel på servern.' }, 500) : new Response('Något gick fel på servern.', { status: 500 });
     }
   },
 
-  // Körs en gång per natt: gamla salter raderas så att besökar-ID inte kan kopplas ihop mellan dagar.
+  // Körs en gång per natt: gamla salter raderas så att besökar-ID inte kan kopplas ihop mellan dagar,
+  // och inaktiva salonger i säljlistan gallras efter 6 månader (se RETENTION_SQL i leads.js).
   async scheduled(event, env) {
     if (!env.DB) return;
     await ensureSchema(env);
@@ -728,7 +985,12 @@ export default {
       env.DB.prepare('DELETE FROM salts WHERE day < ?').bind(daysAgo(1)),
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
+      ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
+      env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
+      env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
     ]);
+    if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
+    else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
       await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));

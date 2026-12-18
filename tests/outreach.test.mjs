@@ -1,0 +1,209 @@
+// Outreach step 3 (Trial) through the real Worker: SQLite as D1, nothing goes to the net and nothing is sent.
+// Run: node tests/outreach.test.mjs
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+registerHooks({
+  load(url, ctx, next) {
+    if (url.endsWith('.html')) return { format: 'module', shortCircuit: true, source: 'export default ' + JSON.stringify(readFileSync(fileURLToPath(url), 'utf8')) };
+    return next(url, ctx);
+  },
+});
+const worker = (await import('../src/worker.js')).default;
+const O = await import('../src/outreach.js');
+const { demoSlug } = await import('../src/demo.js');
+const logged = []; console.error = (...a) => logged.push(a);
+const db = new DatabaseSync(':memory:');
+function stmt(sql, args = []) {
+  return {
+    bind: (...a) => stmt(sql, a),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
+  };
+}
+const D1 = { prepare: sql => stmt(sql), batch: async list => { db.exec('BEGIN'); try { const o = list.map(s => s.exec()); db.exec('COMMIT'); return o; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+const PW = 'test-losenord-123';
+const env = { DB: D1, ADMIN_PASSWORD: PW, OUTREACH_MODE: 'trial', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
+const SITE = 'https://enkelwebben.se';
+let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
+
+// 1. The text is word for word the admin's firstMailFor (approved template).
+const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
+const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
+const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
+for (const [lead, demo] of [[{ name: 'Hårstudio Åsa AB', city: 'Gävle', email: 'info@asa.se', kind: 'salon' }, 'https://enkelwebben.se/demo/harstudio-asa-ab'],
+  [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null],
+  [{ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, 'https://enkelwebben.se/demo/gavle-el-ab'],
+  [{ name: 'Falu El AB', area: 'Falun', email: 'a@faluel.se', kind: 'trades' }, null]]) {
+  const a = adminFirstMailFor(lead, demo), w = O.firstMailText(lead, demo);
+  eq(a.text, `Till: ${w.to}\nÄmne: ${w.subject}\n\n${w.body.replace(/\r\n/g, '\n')}`, 'same text as the admin for ' + (lead.name || 'no name'));
+}
+ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('enkelwebben.se/integritet'), 'privacy line');
+ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('nej tack'), 'opt-out line');
+ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('SCB:s företagsregister'), 'SCB source line');
+
+// 2. Worker: schema via one request, then leads.
+await worker.scheduled({}, { ...env, OUTREACH_MODE: undefined });   // creates the schema
+const ins = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, emailed, email_ok, interested, ordered, do_not_call, chain, wrong_reason, outcome)
+  VALUES (?, ?, ?, ?, ?, 'Gävle', 'salon', ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)`);
+const add = (i, o = {}) => ins.run(o.source || 'scb', 's' + i, o.name || `Salong ${i} AB`, o.norm || `salong ${i}`, 'email' in o ? o.email : `info@salong${i}.se`,
+  o.web || 'none', o.score ?? 50, o.emailed || null, o.dnc || 0, o.chain || 0, o.wrong || null, o.outcome || null);
+for (let i = 1; i <= 20; i++) add(i, { score: 100 - i });
+add(21, { score: 999, emailed: '2026-12-01' });                 // already e-mailed
+add(22, { score: 999, dnc: 1 });                                  // said no thanks
+add(23, { score: 999, web: 'ok' });                               // has a website
+add(24, { score: 999, source: 'google' });                        // not SCB
+add(25, { score: 999, email: null });                             // no e-mail
+add(26, { score: 999, chain: 1 });                                // chain
+add(27, { score: 999, outcome: 'has_site' });                     // outcome set
+add(28, { score: 998, email: 'info@kedjan.se' });                 // blocked domain
+add(29, { score: 997, norm: 'spärrad salong' });                  // blocked name
+add(30, { score: 996, email: 'bad "x"@y.se' });                   // odd address
+db.prepare(`INSERT INTO blocklist (pattern, kind) VALUES ('kedjan.se', 'domain'), ('spärrad salong', 'name')`).run();
+
+// 3. Off by default: no mode, nothing logged.
+await worker.scheduled({}, { ...env, OUTREACH_MODE: undefined });
+eq(db.prepare('SELECT count(*) c FROM mail_log').get().c, 0, 'off: nothing logged');
+
+// 4. Trial: 15 best eligible, in score order, nothing else changes.
+const before = JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all());
+await worker.scheduled({}, env);
+const log = db.prepare('SELECT * FROM mail_log ORDER BY id').all();
+eq(log.length, 15, 'cap 15');
+eq(log.map(r => r.lead_id), Array.from({ length: 15 }, (_, i) => i + 1), 'best score first, only eligible');
+ok(log.every(r => r.mode === 'trial' && r.kind === 'first'), 'trial rows');
+eq(log[0].to_addr, 'info@salong1.se');
+eq(log[0].subject, 'Gjorde ett förslag på hemsida åt Salong 1 AB');
+ok(log[0].body.includes('https://enkelwebben.se/demo/' + demoSlug('Salong 1 AB')), 'demo link in body');
+eq(JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all()), before, 'no lead changed (not marked e-mailed)');
+eq(db.prepare('SELECT count(*) c FROM demos').get().c, 0, 'no demo created in trial');
+
+// 5. Next night replaces the trial rows (no pile-up); OUTREACH_CAP is honoured.
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '3' });
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'trial'").get().c, 3, 'replaced, cap 3');
+
+// 6. Admin can read it; anonymous cannot.
+const login = await worker.fetch(new Request(SITE + '/admin/login', { method: 'POST', body: new URLSearchParams({ password: PW }) }), env, {});
+const cookie = login.headers.get('set-cookie').split(';')[0];
+let r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial', { headers: { cookie } }), env, {});
+eq(r.status, 200); const d = await r.json(); eq(d.mode, 'trial'); eq(d.rows.length, 3);
+
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial'), env, {});
+eq(r.status, 401, 'not logged in');
+
+// 6b. Follow-ups: once, 7-21 days after the first e-mail, no answer of any kind, demo still up; counted in the cap.
+const dayAgo = k => db.prepare(`SELECT date('now', '-${k} days') d`).get().d;
+const fins = (i, o) => {
+  add(i, { score: 1, emailed: dayAgo(o.ago), name: `Påminn ${i} AB`, norm: `paminn ${i}` });
+  const id = db.prepare('SELECT max(id) id FROM leads').get().id;
+  if (o.set) db.prepare(`UPDATE leads SET ${o.set} WHERE id = ?`).run(id);
+  if (o.demo !== false) db.prepare(`INSERT INTO demos (slug, lead_id, name, city, created) VALUES (?, ?, ?, 'Gävle', datetime('now', ?))`).run(`paminn-${i}`, id, `Påminn ${i} AB`, `-${o.demoAge ?? o.ago} days`);
+  return id;
+};
+const fDue = fins(40, { ago: 8 });
+const fDue2 = fins(41, { ago: 20 });
+fins(42, { ago: 3 });                               // too early
+fins(43, { ago: 25, demoAge: 25 });                 // too late
+fins(44, { ago: 8, set: 'answered = 1' });          // answered
+fins(45, { ago: 8, set: "outcome = 'not_interested'" });
+fins(46, { ago: 8, set: 'do_not_call = 1' });
+fins(47, { ago: 8, demo: false });                  // no demo to remind about
+const fSent = fins(48, { ago: 9 });
+db.prepare(`INSERT INTO mail_log (lead_id, kind, mode, day) VALUES (?, 'followup', 'sent', ?)`).run(fSent, dayAgo(1));   // already reminded
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '5' });
+const tl = db.prepare("SELECT lead_id, kind, subject, body FROM mail_log WHERE mode = 'trial' ORDER BY id").all();
+eq(tl.filter(r => r.kind === 'followup').map(r => r.lead_id), [fDue2, fDue], 'only the 2 due follow-ups, oldest first');
+eq(tl.length, 5, 'follow-ups count in the cap (2 + 3 first mails)');
+eq(tl[1].subject, 'Sv: Gjorde ett förslag på hemsida åt Påminn 40 AB');
+ok(tl[1].body.includes('https://enkelwebben.se/demo/paminn-40') && tl[1].body.includes('nej tack') && tl[1].body.includes('SCB'), 'follow-up has demo link, opt-out, source');
+const draft = readFileSync(new URL('../../../vault/outbox/enkelwebben-outreach-template.md', import.meta.url), 'utf8').match(/Hej igen![\s\S]*?integritet/);
+if (draft) eq(tl[1].body.replace(/\r\n/g, '\n'), draft[0].replace('{foretag}', 'Påminn 40 AB').replace('{demo_lank}', 'https://enkelwebben.se/demo/paminn-40').replace('{kalla}', 'SCB:s företagsregister').replace(/\r\n/g, '\n'), 'follow-up = the draft word for word');
+await worker.scheduled({}, env);   // restore 15 for the checks below
+
+// 7. Pure pick rule: blocked reasons.
+eq(O.blocked({ email: 'a@sub.kedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), 'spärrad domän');
+eq(O.blocked({ email: 'a@notkedjan.se' }, [{ kind: 'domain', pattern: 'kedjan.se' }]), null, 'look-alike domain not blocked');
+eq(logged.length, 0, 'no errors logged: ' + JSON.stringify(logged).slice(0, 200));
+
+// 8. Live mode (step 3 real path). Without the mail account: nothing is sent, nothing changes, one error line.
+const MALL1 = readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
+const live = { ...env, OUTREACH_MODE: 'live', OUTREACH_CAP: '5', ASSETS: { fetch: async req => new URL(req.url).pathname === '/mall1' ? new Response(MALL1) : new Response('nf', { status: 404 }) } };
+const leadsBefore = JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all());
+const logBefore = JSON.stringify(db.prepare('SELECT * FROM mail_log ORDER BY id').all());
+await worker.scheduled({}, live);
+eq(JSON.stringify(db.prepare('SELECT * FROM mail_log ORDER BY id').all()), logBefore, 'live without account: mail_log unchanged');
+eq(JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all()), leadsBefore, 'live without account: no lead changed');
+ok(logged.length === 1 && String(logged[0][0]).includes('inget mejlkonto'), 'live without account: one error line');
+logged.length = 0;
+const acct = { ...live, MAIL_API_KEY: 're_test', MAIL_FROM: 'Oliver på EnkelWebben <hej@enkelwebben.se>', MAIL_REPLY_TO: 'hej@enkelwebben.se' };
+eq(O.mailSender({ ...acct, MAIL_REPLY_TO: 'nope' }), null, 'bad reply-to = no sender');
+
+// With the account: follow-ups first (threaded onto the first mail), then first mails with a real demo each.
+db.prepare(`INSERT INTO mail_log (lead_id, kind, mode, day, msg_id) VALUES (?, 'first', 'sent', ?, '<ew-first-x@enkelwebben.se>')`).run(fDue, dayAgo(8));
+const calls = []; let fail = false;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return fail ? new Response('{"message":"down"}', { status: 500 }) : new Response(JSON.stringify({ id: 'id' + calls.length })); };
+await worker.scheduled({}, acct);
+eq(calls.length, 5, 'cap 5: 2 follow-ups + 3 first mails');
+ok(calls.every(c => c.url === 'https://api.resend.com/emails' && c.init.headers.authorization === 'Bearer re_test'), 'API address and key');
+eq(calls.map(c => c.body.to[0]).slice(2), ['info@salong1.se', 'info@salong2.se', 'info@salong3.se'], 'first mails to the best 3');
+ok(calls.every(c => c.body.reply_to === 'hej@enkelwebben.se' && c.body.headers['List-Unsubscribe'] === '<mailto:hej@enkelwebben.se?subject=nej%20tack>'), 'reply-to + unsubscribe header');
+const fu = calls.find(c => c.body.to[0] === 'info@salong40.se');
+eq(fu.body.headers['In-Reply-To'], '<ew-first-x@enkelwebben.se>', 'follow-up threads onto the first mail');
+eq(calls.find(c => c.body.to[0] === 'info@salong41.se').body.headers['In-Reply-To'], undefined, 'no first msg id = no thread header');
+const d1 = db.prepare("SELECT slug FROM demos WHERE lead_id = 1").get();
+ok(d1 && calls[2].body.text.includes(`https://enkelwebben.se/demo/${d1.slug}`), 'first mail links the demo that now exists');
+const today = db.prepare("SELECT day FROM mail_log WHERE mode = 'sent' ORDER BY id DESC LIMIT 1").get().day;
+eq(db.prepare('SELECT id FROM leads WHERE emailed = ? ORDER BY id').all(today).map(r => r.id), [1, 2, 3], 'only the 3 sent salons marked e-mailed today');
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'sent' AND day = ?").get(today).c, 5, '5 sent rows');
+ok(db.prepare("SELECT msg_id FROM mail_log WHERE mode = 'sent' AND lead_id = 1").get().msg_id.endsWith('@enkelwebben.se>'), 'our Message-ID stored');
+
+// Same night again: the cap is per day, nothing more goes out.
+await worker.scheduled({}, acct);
+eq(calls.length, 5, 'second run the same day sends nothing');
+
+// The service fails: two failures in a row stop the night; those salons are not marked and not retried automatically.
+fail = true;
+await worker.scheduled({}, { ...acct, OUTREACH_CAP: '10' });
+eq(calls.length, 7, 'stopped after 2 failures');
+const failedIds = db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'failed' ORDER BY id").all().map(r => r.lead_id);
+eq(failedIds, [4, 5]);
+eq(db.prepare('SELECT count(*) c FROM leads WHERE id IN (4, 5) AND emailed IS NOT NULL').get().c, 0, 'failed = not marked e-mailed');
+ok(db.prepare("SELECT error FROM mail_log WHERE mode = 'failed' LIMIT 1").get().error.includes('500'), 'error kept');
+ok(logged.some(a => String(a[0]).includes('två misslyckade')), 'stop is logged');
+fail = false; logged.length = 0;
+await worker.scheduled({}, { ...acct, OUTREACH_CAP: '9' });
+eq(calls.slice(7).map(c => c.body.to[0]), ['info@salong6.se', 'info@salong7.se'], 'next run skips the failed ones; 5 sent + 2 failed + 2 = cap 9');
+// Trial never sees the sent/failed salons again either.
+await worker.scheduled({}, { ...env, OUTREACH_CAP: '3' });
+eq(db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'trial' ORDER BY id").all().map(r => r.lead_id), [8, 9, 10], 'trial skips sent and failed');
+// The admin's 'Visa demo' button (same ensureDemo): an existing demo keeps its address, a new one is created once.
+const post = id => worker.fetch(new Request(SITE + `/api/admin/leads/${id}/demo`, { method: 'POST', headers: { cookie, origin: SITE, 'x-ew': '1', 'content-type': 'application/json' }, body: '{}' }), live, {});
+r = await post(1); eq(r.status, 200); eq((await r.json()).url, `${SITE}/demo/${d1.slug}`, 'admin button reuses the demo the mail linked');
+r = await post(12); eq(r.status, 200); const d12 = (await r.json()).slug;
+r = await post(12); eq((await r.json()).slug, d12, 'same salon, same address');
+eq(db.prepare('SELECT count(*) c FROM demos WHERE lead_id = 12').get().c, 1, 'one demo row');
+globalThis.fetch = realFetch;
+eq(logged.length, 0, 'no errors in live runs: ' + JSON.stringify(logged).slice(0, 200));
+
+console.log(`outreach: ${n} checks passed`);
+
+// Trades (elfirmor): the approved template's trades line, and mall3 as the example page when no own demo exists.
+{
+  const t = O.firstMailText({ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, null);
+  assert.ok(t.body.includes('kunder kan ringa eller mejla er direkt för en offert'), 'trades line');
+  assert.ok(t.body.includes('https://enkelwebben.se/mall3.html') && !t.body.includes('mall1'), 'trades example page is mall3');
+  const p = O.firstMailText({ name: 'Gävle Rör AB', city: 'Gävle', email: 'info@gavleror.se', kind: 'plumbing' }, null);
+  assert.ok(p.body.includes('direkt för en offert') && p.body.includes('https://enkelwebben.se/mall3-vvs.html'), 'plumbing: trades line + mall3-vvs example');
+  const m = O.firstMailText({ name: 'Gävle Måleri AB', city: 'Gävle', email: 'info@gavlemaleri.se', kind: 'painting' }, null);
+  assert.ok(m.body.includes('direkt för en offert') && m.body.includes('https://enkelwebben.se/mall3-maleri.html'), 'painting: trades line + mall3-maleri example');
+  const s2 = O.firstMailText({ name: 'Hår AB', city: 'Gävle', email: 'a@b.se', kind: 'salon' }, null);
+  assert.ok(s2.body.includes('/mall1.html'), 'salons keep mall1');
+  const tpl = readFileSync(new URL('../../../vault/outbox/enkelwebben-outreach-template.md', import.meta.url), 'utf8');
+  assert.ok(tpl.includes('`Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.`'), 'trades line is word for word the approved template');
+}

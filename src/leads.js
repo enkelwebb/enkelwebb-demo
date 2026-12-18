@@ -231,7 +231,9 @@ export async function checkLead(lead, fetchFn, now = new Date()) {
 }
 
 async function guessSite(lead, fetchFn, now) {
-  const cands = guessDomains(lead.name);
+  // Domänen i salongens egen e-post (info@salongx.se) provas först: den är nästan alltid deras.
+  const mailDomain = emailDomain(lead.email);
+  const cands = [...new Set([mailDomain, ...guessDomains(lead.name)].filter(Boolean))].slice(0, 5);
   if (!cands.length) return null;
   const results = await Promise.all(cands.map(d => fetchSite('https://' + d + '/', fetchFn, 6000).then(r => ({ d, r }))));
   let best = null;
@@ -241,7 +243,7 @@ async function guessSite(lead, fetchFn, now) {
     if (fc.kind !== 'site') continue;
     const info = analyzeHtml(r.html, now);
     if (info.parked || info.textLength < 80) continue;
-    const m = pageMatches(r.html, lead);
+    const m = pageMatches(r.html, lead) || (d === mailDomain ? 'weak' : null);
     if (!m) continue;
     const cand = { web_status: m === 'strong' ? 'ok' : 'possible', web_url: r.finalUrl, web_host: fc.host, info: { ...info, guessedFrom: d }, bokadirekt_url: info.bokadirekt };
     if (!best || (best.web_status === 'possible' && cand.web_status === 'ok')) best = cand;
@@ -274,6 +276,7 @@ export function scoreLead(l, now = new Date()) {
     default: s = 50; why.push('Hemsida ej kontrollerad');
   }
   if (l.has_bokadirekt === 1 && ['none', 'social', 'parked', 'dead'].includes(l.web_status)) { s += 5; why.push('har Bokadirekt'); }
+  if (l.source === 'scb' && l.email) { s += 5; why.push('har e-post utan spärr (SCB)'); }
   if (!l.phone && !l.has_phone) { s -= 40; why.push('telefonnummer saknas'); }
   if (l.unsure) { s -= 15; why.push(l.unsure.toLowerCase()); }
   return { score: Math.max(0, Math.min(100, s)), why: why.join(' · ') };
@@ -342,9 +345,120 @@ export const STOP_CALLS_SQL = [
   `INSERT OR IGNORE INTO meta (k, v) VALUES ('call_list_emptied', datetime('now'))`,
 ];
 
+// ── Gallring (integritetssidan lovar 6 månader) ─────────────
+// Körs varje natt av workern. En salong räknas som inaktiv när inget hänt på 6 månader (skapad, ändrad, uppringd
+// eller mejlad) och det inte finns en kommande återkoppling. Beställda salonger behålls (avtal och bokföring),
+// liksom de som sagt att de är intresserade.
+// - Nej tack, ring inte, fel i listan eller har redan hemsida: bara namn, telefon och ort behålls, så att samma
+//   salong inte hamnar i listan och blir uppringd igen. Kontaktuppgifter, adress, länkar och anteckningar tas bort.
+// - Alla andra inaktiva salonger raderas helt, med sina samtal.
+const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
+  AND (follow_up IS NULL OR follow_up < date('now'))
+  AND max(coalesce(created_at, ''), coalesce(updated_at, ''), coalesce(last_call, ''), coalesce(emailed, '')) < datetime('now', '-6 months')`;
+// coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras.
+const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) = 1 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('not_interested', 'has_site'))`;
+export const RETENTION_SQL = [
+  `UPDATE leads SET email = NULL, website = NULL, facebook = NULL, instagram = NULL, street = NULL, postcode = NULL,
+    lat = NULL, lon = NULL, web_url = NULL, web_info = NULL, bokadirekt_url = NULL, notes = NULL
+    WHERE ${STALE} AND ${KEEP_AS_BLOCK}
+    AND (email IS NOT NULL OR website IS NOT NULL OR facebook IS NOT NULL OR instagram IS NOT NULL OR street IS NOT NULL
+      OR postcode IS NOT NULL OR lat IS NOT NULL OR web_url IS NOT NULL OR web_info IS NOT NULL OR bokadirekt_url IS NOT NULL OR notes IS NOT NULL)`,
+  `DELETE FROM leads WHERE ${STALE} AND NOT ${KEEP_AS_BLOCK}`,
+  `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
+];
+
 // Säger Google att platsen i första hand är något annat än en frisör?
 export function googleTypeNote(p) {
   const prim = p && p.primary;
   if (!prim || HAIR_TYPES.includes(prim)) return null;
   return 'Google anger huvudtypen ' + (TYPE_SV[prim] || prim.replace(/_/g, ' ')) + ', inte frisör';
+}
+
+// ── SCB (Företagsregistret) ─────────────────────────────────
+// Rader från SCB:s API bedöms här, i minnet, innan något sparas: enskild firma, spärrade, nedlagda, fel ort och
+// kedjor når aldrig databasen. Koderna (juridisk form, storleksklass) läses från SCB:s kodtabeller och skickas in i
+// ctx, de hårdkodas inte. Fältnamn enligt SCB:s OpenAPI-fil (apiafr.scb.se/swagger/v1/swagger.json, 2026-12-16).
+
+// E-post hos stora e-posttjänster säger inget om salongens egen domän.
+const FREE_MAIL = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
+  'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'yahoo.se', 'telia.com', 'spray.se', 'bredband.net', 'bahnhof.se',
+  'comhem.se', 'tele2.se', 'glocalnet.net', 'passagen.se', 'home.se', 'protonmail.com', 'proton.me', 'gmx.com', 'aol.com'];
+
+// Domänen i en e-postadress (info@salongx.se -> salongx.se), eller null för gratis e-post och skräp.
+export function emailDomain(email) {
+  const m = String(email || '').trim().toLowerCase().match(/^[^@\s]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/);
+  if (!m) return null;
+  const d = m[1].replace(/^www\./, '');
+  if (!/\.[a-z]{2,}$/.test(d) || FREE_MAIL.some(f => d === f || d.endsWith('.' + f))) return null;
+  return d;
+}
+
+const digitsOnly = v => String(v == null ? '' : v).replace(/\D/g, '');
+
+// Organisationsnummer för juridiska personer har 2 eller mer som tredje siffra (enskild firma = personnummer,
+// där siffrorna 3–4 är en månad 01–12). Ett extra skydd utöver juridisk form: ett personnummer sparas aldrig.
+export function isLegalEntityNr(nr) {
+  const d = digitsOnly(nr);
+  const ten = d.length === 12 && d.startsWith('16') ? d.slice(2) : d;
+  return ten.length === 10 && Number(ten[2]) >= 2;
+}
+
+// Huvudbranschen (rangordning 1) som bara siffror, eller null om SCB inte skickade någon.
+function mainSni(row) {
+  if (!Array.isArray(row.naringsgrenar) || !row.naringsgrenar.length) return null;
+  const main = [...row.naringsgrenar].sort((a, b) => (a.rangordning ?? 99) - (b.rangordning ?? 99))[0];
+  return digitsOnly(main && main.naringsgren) || null;
+}
+
+// Ska raden in i säljlistan? ctx = { kommun, sni, okJur: [koder för AB/HB/KB], okSize: [storleksklasser] eller null,
+// blocklist }. Svar: { keep: true } eller { keep: false, reason } där reason är form/closed/kommun/block/size/sni/chain.
+export function scbKeep(row, ctx) {
+  if (!row || typeof row !== 'object') return { keep: false, reason: 'form' };
+  const okJur = (ctx.okJur || []).map(String);
+  if (!isLegalEntityNr(row.orgNr) || !okJur.includes(String(row.jurform))) return { keep: false, reason: 'form' };
+  if (row.slutDat) return { keep: false, reason: 'closed' };
+  if (ctx.kommun && String(row.kommunSate || '') !== String(ctx.kommun)) return { keep: false, reason: 'kommun' };
+  // SCB:s kodlistor: 1 = ingen spärr, 2 (och 3 för telefon) = spärr. Kontrollerat på 18 347 frisörer 2026-12-17
+  // (1 hos 99,8 %). Saknat värde räknas som ingen spärr. Telefonspärr respekteras också.
+  if (['reklamSparrTyp', 'epostSparrTyp', 'telefonSparrTyp'].some(k => row[k] != null && row[k] !== '' && Number(row[k]) !== 1)) return { keep: false, reason: 'block' };
+  if (ctx.okSize && !ctx.okSize.map(String).includes(String(row.anstKl))) return { keep: false, reason: 'size' };
+  if (ctx.sni && mainSni(row) && mainSni(row) !== digitsOnly(ctx.sni)) return { keep: false, reason: 'sni' };
+  if (Number(row.aeAnt || 0) > 2) return { keep: false, reason: 'chain' };
+  if (judgeLead({ name: row.namn }, ctx.blocklist || []).chain) return { keep: false, reason: 'chain' };
+  return { keep: true };
+}
+
+// Finns salongen redan i listan från en annan källa? Samma telefonnummer, eller samma namn på samma ort/område.
+// row = { phone, names: [normaliserade namn att jämföra med], city }, candidates = rader med phone, norm_name, city, area.
+// Samma regel som Google-importen alltid haft; nu delad så att SCB-importen använder exakt samma.
+export function findDuplicate(row, candidates, area) {
+  const names = (row.names || []).filter(Boolean);
+  const places = [fold(row.city), fold(area)];
+  return candidates.find(d => (row.phone && d.phone === row.phone) ||
+    (names.includes(d.norm_name) && [d.city, d.area].some(x => x && places.includes(fold(x))))) || null;
+}
+
+// SCB skriver orter med versaler (GÄVLE). Samma form som övriga källor (Gävle), annars räknas det som två orter.
+const titleCase = s => (s ? s.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('sv')) : s);
+
+// Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
+// Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', 43.210 (elinstallationer) 'trades', 43.221 (VVS) 'plumbing', 43.341 (måleri) 'painting', annars 'salon'.
+const KIND_FOR_SNI = { '96220': 'beauty', '43210': 'trades', '43221': 'plumbing', '43341': 'painting' };
+export function scbToLead(row, area) {
+  const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
+  const name = str(row.namn, 120);
+  if (!name || !isLegalEntityNr(row.orgNr)) return null;
+  const orgNr = digitsOnly(row.orgNr).slice(-10);
+  const phone = normPhone(row.tel);
+  const email = str(row.epost, 120);
+  const pa = row.postAdress || {};
+  return {
+    source: 'scb', source_id: orgNr, org_nr: orgNr,
+    name, norm_name: normName(name),
+    phone, phone_display: phone ? fmtPhone(phone) : null,
+    email: email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email.toLowerCase() : null,
+    website: null, facebook: null, instagram: null,
+    street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: titleCase(str(pa.postOrt, 60)) || str(area, 60),
+    area: str(area, 60), lat: null, lon: null, kind: KIND_FOR_SNI[mainSni(row)] || 'salon', brand: null,
+  };
 }
