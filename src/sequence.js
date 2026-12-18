@@ -1,0 +1,130 @@
+// Outreach sequence rules (S2, Oliver's scheduling brief 2026-12-18, parts 6, 7 and 9).
+// Pure decisions the 5-minute send job asks before every mail: may this company get this step now?
+// Unknown is always "skip" with a reason that is logged. No sending happens here.
+
+import { isLegalEntityNr } from './leads.js';
+import { blocked } from './outreach.js';
+import * as SC from './sendcal.js';
+
+// Follow-ups (part 6): step 1 = 5 eligible send days after the first mail, step 2 = 10 after step 1, then closed.
+export const FOLLOW_UP_DAYS = [null, 5, 10];
+export const MAX_STEP = 2;
+
+// Events that end the sequence at once (part 6). Kinds written by the inbox watcher (S5), the admin and the gate.
+export const STOP_EVENTS = { reply: 'svarade', decline: 'tackade nej', removal: 'bad att bli borttagen', bounce_hard: 'studsade (hård)',
+  restriction: 'reklamspärr hittad', customer: 'blev kund', complaint: 'klagomål' };
+
+// Why this company must not get any more mail, from its lead row and its events; null = nothing stops it.
+export function stopReason(lead, events = []) {
+  for (const e of events) if (STOP_EVENTS[e.kind]) return STOP_EVENTS[e.kind];
+  if (Number(lead.ordered)) return 'blev kund';
+  if (Number(lead.interested) || Number(lead.email_ok)) return 'intresserad: Oliver tar över';
+  if (Number(lead.answered)) return 'svarade';
+  if (Number(lead.do_not_call)) return 'spärrad';
+  if (lead.wrong_reason) return 'fel post: ' + lead.wrong_reason;
+  if (lead.outcome) return 'avslutad: ' + lead.outcome;
+  return null;
+}
+
+// Out-of-office (part 6): the newest 'ooo' event with a return date in the future pauses follow-ups until then.
+// detail = 'YYYY-MM-DD' (the date the person is back). Without a date: pause 10 days from the event [Atlas's rule].
+export function pausedUntil(events = [], today) {
+  let until = null;
+  for (const e of events) {
+    if (e.kind !== 'ooo') continue;
+    const back = /^\d{4}-\d{2}-\d{2}$/.test(String(e.detail || '')) ? e.detail : SC.addDays(String(e.at || today).slice(0, 10), 10);
+    if (!until || back > until) until = back;
+  }
+  return until && until > today ? until : null;
+}
+
+// Which step is next for a company and from which day: history = its sent mails [{ step, day }] (day = Stockholm date).
+// Returns { step: 0 } for a new company, { step, due } for a follow-up, or null when the sequence is closed.
+export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
+  const sent = history.filter(h => h.day).sort((a, b) => a.step - b.step);
+  if (!sent.length) return { step: 0, due: null };
+  const last = sent[sent.length - 1];
+  if (last.step >= MAX_STEP) return null;
+  const step = last.step + 1;
+  const due = SC.addSendDays(last.day, FOLLOW_UP_DAYS[step], settings);
+  return due ? { step, due } : null;
+}
+
+// Part 7 checks that need no network. lead = the leads row; ctx = { blocklist, contacted (Set of org_nr and e-mail
+// addresses already mailed under ANOTHER lead), step }. Returns null (pass) or the reason to skip.
+export function staticGate(lead, ctx = {}) {
+  if (lead.source !== 'scb') return 'inte från SCB:s register (ingen registrerad företagsadress)';
+  const org = String(lead.org_nr || '').replace(/\D/g, '').slice(-10);
+  if (!isLegalEntityNr(org)) return 'inte en juridisk person (enskild firma)';
+  // AB (5...) and HB/KB (9...): the first digit of the org number shows the group [Bolagsverket's numbering].
+  if (!['5', '9'].includes(org[0])) return 'inte AB, HB eller KB';
+  // Approved corporate address: the e-mail must be the one SCB has registered for the company (stored at import).
+  if (!lead.email) return 'ingen e-post';
+  const b = blocked(lead, ctx.blocklist || []);
+  if (b) return b;
+  const email = String(lead.email).trim().toLowerCase();
+  if ((ctx.step || 0) === 0 && ctx.contacted && (ctx.contacted.has(org) || ctx.contacted.has(email))) return 'företaget har redan fått mejl';
+  if (Number(lead.chain)) return 'kedja';
+  return null;
+}
+
+// Every mail must carry sender identification, an easy opt-out and the SCB source line (part 7).
+export function textGate(msg) {
+  const body = String(msg && msg.body || '');
+  if (!/Oliver Norr Wass/.test(body) || !/enkelwebben\.se/.test(body)) return 'avsändare saknas i texten';
+  if (!/nej tack/i.test(body)) return 'avregistrering saknas i texten';
+  if (!/SCB/.test(body)) return 'SCB-källrad saknas i texten';
+  if (!String(msg.subject || '').trim()) return 'ämnesrad saknas';
+  return null;
+}
+
+// Fresh SCB check before every mail (part 7): marketing, e-mail and phone restrictions on the company AND each
+// workplace, and that the company is still open. { ok: true } | { ok: false, reason } (a restriction or closed:
+// the company must never be mailed again) | { ok: null, reason } (unknown: skip today, try again another day).
+// peOrgNr is the 12-digit form '16' + org number [assumption: SCB's API takes 16-prefixed numbers for legal
+// entities; if it answers 404 the 10-digit form is tried].
+const restricted = r => ['reklamSparrTyp', 'epostSparrTyp', 'telefonSparrTyp'].some(k => r && r[k] != null && r[k] !== '' && Number(r[k]) !== 1);
+export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
+  const ten = String(orgNr || '').replace(/\D/g, '').slice(-10);
+  if (!env.SCB_API_KEY) return { ok: null, reason: 'SCB-nyckel saknas: kan inte kontrollera spärr' };
+  if (ten.length !== 10) return { ok: null, reason: 'org.nr saknas' };
+  const base = env.SCB_API_BASE || 'https://apiafr.scb.se/v1';
+  const get = async path => {
+    let res;
+    try { res = await fetchFn(base + path, { headers: { 'X-API-Key': env.SCB_API_KEY, accept: 'application/json' }, signal: AbortSignal.timeout(20000) }); }
+    catch { return { status: 0 }; }
+    if (!res.ok) return { status: res.status };
+    try { return { status: 200, data: await res.json() }; } catch { return { status: 0 }; }
+  };
+  let id = '16' + ten, je = await get(`/juridiskaenheter/${id}/full`);
+  if (je.status === 404) { id = ten; je = await get(`/juridiskaenheter/${id}/full`); }
+  if (je.status === 404) return { ok: false, reason: 'finns inte i SCB:s register' };
+  if (je.status !== 200 || !je.data || typeof je.data !== 'object') return { ok: null, reason: `SCB svarade inte (${je.status || 'nät'})` };
+  const c = Array.isArray(je.data) ? je.data[0] : je.data;
+  if (!c) return { ok: null, reason: 'SCB gav inget svar' };
+  if (c.slutDat) return { ok: false, reason: 'företaget är avregistrerat' };
+  if (restricted(c)) return { ok: false, reason: 'reklamspärr på företaget' };
+  const ae = await get(`/arbetsstallen/peorgnr/${id}/full`);
+  if (ae.status === 404) return { ok: true };            // no workplace registered: only the company counts
+  if (ae.status !== 200 || !Array.isArray(ae.data)) return { ok: null, reason: `SCB svarade inte om arbetsställen (${ae.status || 'nät'})` };
+  const open = ae.data.filter(w => !w.slutDat);
+  if (open.some(restricted)) return { ok: false, reason: 'reklamspärr på arbetsställe' };
+  return { ok: true };
+}
+
+// The whole decision for one planned mail. ctx = { blocklist, contacted, events, history, today, settings, msg }.
+// Returns { send: true } or { send: false, reason, final } (final = never mail this company again).
+export function decide(lead, step, ctx) {
+  const stop = stopReason(lead, ctx.events);
+  if (stop) return { send: false, reason: stop, final: true };
+  const next = nextStep(ctx.history, ctx.settings);
+  if (!next || next.step !== step) return { send: false, reason: next ? `fel steg (nästa är ${next.step})` : 'sekvensen är avslutad', final: !next };
+  if (next.due && next.due > ctx.today) return { send: false, reason: `påminnelsen är inte dags förrän ${next.due}` };
+  const ooo = step > 0 && pausedUntil(ctx.events, ctx.today);
+  if (ooo) return { send: false, reason: `frånvaro till ${ooo}` };
+  const g = staticGate(lead, { blocklist: ctx.blocklist, contacted: ctx.contacted, step });
+  if (g) return { send: false, reason: g, final: true };
+  const t = textGate(ctx.msg);
+  if (t) return { send: false, reason: t };
+  return { send: true };
+}
