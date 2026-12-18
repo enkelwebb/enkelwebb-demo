@@ -7,6 +7,7 @@ import * as L from './leads.js';
 import { scbPage, ScbError } from './scb.js';
 import { renderDemoFor, templatePath, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
 import * as O from './outreach.js';
+import * as SC from './sendcal.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -914,6 +915,14 @@ async function api(req, env, path) {
   if (path === 'outreach/trial' && req.method === 'GET') {
     const rows = (await env.DB.prepare("SELECT lead_id, kind, to_addr, subject, body, demo_slug, day, created FROM mail_log WHERE mode = 'trial' ORDER BY id").all()).results;
     return json({ mode: env.OUTREACH_MODE || 'off', rows });
+  }
+  // Sändkalendern (src/sendcal.js): dagens gräns, fönster och de kommande dagarna. Bara läsning.
+  if (path === 'outreach/calendar' && req.method === 'GET') {
+    const q = new URL(req.url).searchParams, today = SC.stockholmParts().date;
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '') ? q.get('from') : today;
+    const days = Math.min(120, Math.max(1, Number(q.get('days')) || 30));
+    const plan = SC.planSlots(from, SC.dayLimit(from));
+    return json({ today, from, settings: SC.DEFAULT_SETTINGS, days: SC.calendar(from, days), slots: plan, nextSendDay: SC.dayLimit(from) ? from : SC.nextSendDay(from) });
   }
   if (path === 'blocklist/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM blocklist WHERE pattern = ? AND kind = ?').bind(String(body.pattern || ''), String(body.kind || '')).run();

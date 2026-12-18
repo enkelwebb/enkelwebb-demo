@@ -1,0 +1,3925 @@
+{
+"source": "python holidays 0.107, holidays.SE, categories ['bank', 'de_facto', 'optional', 'public'], include_sundays=False, generated 2026-12-18",
+"days": {
+"2026-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2026-04-02": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2026-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2026-05-13": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2026-05-22": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2026-06-18": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2026-06-19": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2026-10-30": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2026-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2026-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2026-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2026-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2027-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2027-03-25": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2027-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2027-05-05": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2027-05-14": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2027-06-24": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2027-06-25": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2027-11-05": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2027-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2027-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2027-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2027-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2028-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2028-04-13": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2028-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2028-05-24": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2028-06-02": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2028-06-22": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2028-06-23": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2028-11-03": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2028-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2028-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2028-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2028-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2029-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2029-03-29": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2029-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2029-05-09": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2029-05-18": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2029-06-21": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2029-06-22": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2029-11-02": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2029-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2029-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2029-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2029-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2030-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2030-04-18": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2030-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2030-05-29": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2030-06-07": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2030-06-20": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2030-06-21": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2030-11-01": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2030-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2030-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2030-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2030-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2031-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2031-04-10": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2031-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2031-05-21": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2031-05-30": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2031-06-19": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2031-06-20": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2031-10-31": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2031-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2031-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2031-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2031-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2032-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2032-03-25": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2032-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2032-05-05": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2032-05-14": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2032-06-24": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2032-06-25": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2032-11-05": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2032-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2032-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2032-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2032-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2033-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2033-04-14": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2033-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2033-05-25": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2033-06-03": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2033-06-23": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2033-06-24": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2033-11-04": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2033-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2033-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2033-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2033-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2034-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2034-04-06": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2034-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2034-05-17": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2034-05-26": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2034-06-22": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2034-06-23": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2034-11-03": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2034-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2034-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2034-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2034-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2035-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2035-03-22": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2035-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2035-05-02": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2035-05-11": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2035-06-21": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2035-06-22": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2035-11-02": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2035-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2035-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2035-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2035-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2036-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2036-04-10": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2036-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2036-05-21": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2036-05-30": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2036-06-19": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2036-06-20": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2036-10-31": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2036-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2036-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2036-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2036-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2037-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2037-04-02": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2037-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2037-05-13": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2037-05-22": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2037-06-18": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2037-06-19": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2037-10-30": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2037-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2037-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2037-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2037-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2038-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2038-04-22": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2038-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2038-06-02": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2038-06-11": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2038-06-24": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2038-06-25": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2038-11-05": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2038-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2038-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2038-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2038-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2039-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2039-04-07": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2039-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2039-05-18": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2039-05-27": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2039-06-23": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2039-06-24": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2039-11-04": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2039-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2039-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2039-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2039-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2040-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2040-03-29": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2040-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2040-05-09": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2040-05-18": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2040-06-21": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2040-06-22": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2040-11-02": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2040-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2040-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2040-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2040-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2041-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2041-04-18": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2041-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2041-05-29": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2041-06-07": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2041-06-20": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2041-06-21": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2041-11-01": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2041-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2041-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2041-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2041-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2042-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2042-04-03": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2042-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2042-05-14": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2042-05-23": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2042-06-19": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2042-06-20": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2042-10-31": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2042-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2042-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2042-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2042-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2043-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2043-03-26": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2043-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2043-05-06": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2043-05-15": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2043-06-18": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2043-06-19": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2043-10-30": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2043-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2043-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2043-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2043-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2044-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2044-04-14": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2044-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2044-05-25": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2044-06-03": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2044-06-23": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2044-06-24": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2044-11-04": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2044-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2044-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2044-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2044-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2045-01-05": [
+{
+"cat": "bank",
+"name": "Trettondagsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Trettondagsafton (från kl. 14.00)"
+}
+],
+"2045-04-06": [
+{
+"cat": "bank",
+"name": "Skärtorsdagen (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Skärtorsdagen (från kl. 14.00)"
+}
+],
+"2045-04-30": [
+{
+"cat": "bank",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Valborgsmässoafton (från kl. 14.00)"
+}
+],
+"2045-05-17": [
+{
+"cat": "bank",
+"name": "Dag före Kristi himmelsfärdsdag (från kl. 14.00)"
+}
+],
+"2045-05-26": [
+{
+"cat": "bank",
+"name": "Dag före Pingstafton (från kl. 14.00)"
+}
+],
+"2045-06-22": [
+{
+"cat": "bank",
+"name": "Dag före Midsommarafton (från kl. 14.00)"
+}
+],
+"2045-06-23": [
+{
+"cat": "bank",
+"name": "Midsommarafton"
+},
+{
+"cat": "de_facto",
+"name": "Midsommarafton"
+}
+],
+"2045-11-03": [
+{
+"cat": "bank",
+"name": "Allahelgonsafton (från kl. 14.00)"
+},
+{
+"cat": "optional",
+"name": "Allahelgonsafton (från kl. 14.00)"
+}
+],
+"2045-12-23": [
+{
+"cat": "bank",
+"name": "Dag före Julafton (från kl. 14.00)"
+}
+],
+"2045-12-24": [
+{
+"cat": "bank",
+"name": "Julafton"
+},
+{
+"cat": "de_facto",
+"name": "Julafton"
+}
+],
+"2045-12-30": [
+{
+"cat": "bank",
+"name": "Dag före Nyårsafton (från kl. 14.00)"
+}
+],
+"2045-12-31": [
+{
+"cat": "bank",
+"name": "Nyårsafton"
+},
+{
+"cat": "de_facto",
+"name": "Nyårsafton"
+}
+],
+"2026-04-04": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2026-05-15": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2026-05-23": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2027-03-27": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2027-05-07": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2027-05-15": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2028-04-15": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2028-05-26": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2028-06-03": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2029-03-31": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2029-05-11": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2029-05-19": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2030-04-20": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2030-05-31": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2030-06-08": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2031-04-12": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2031-05-23": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2031-05-31": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2032-03-27": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2032-05-07": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2032-05-15": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2033-04-16": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2033-05-27": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2033-06-04": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2034-04-08": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2034-05-19": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2034-05-27": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2035-03-24": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2035-05-04": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2035-05-12": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2036-04-12": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2036-05-23": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2036-05-31": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2037-04-04": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2037-05-15": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2037-05-23": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2038-04-24": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2038-06-04": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2038-06-12": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2039-04-09": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2039-05-20": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2039-05-28": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2040-03-31": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2040-05-11": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2040-05-19": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2041-04-20": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2041-05-31": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2041-06-08": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2042-04-05": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2042-05-16": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2042-05-24": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2043-03-28": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2043-05-08": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2043-05-16": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2044-04-16": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2044-05-27": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2044-06-04": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2045-04-08": [
+{
+"cat": "optional",
+"name": "Påskafton"
+}
+],
+"2045-05-19": [
+{
+"cat": "optional",
+"name": "Klämdag"
+}
+],
+"2045-05-27": [
+{
+"cat": "optional",
+"name": "Pingstafton"
+}
+],
+"2026-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2026-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2026-04-03": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2026-04-05": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2026-04-06": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2026-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2026-05-14": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2026-05-24": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2026-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2026-06-20": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2026-10-31": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2026-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2026-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2027-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2027-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2027-03-26": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2027-03-28": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2027-03-29": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2027-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2027-05-06": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2027-05-16": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2027-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2027-06-26": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2027-11-06": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2027-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2027-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2028-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2028-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2028-04-14": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2028-04-16": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2028-04-17": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2028-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2028-05-25": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2028-06-04": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2028-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2028-06-24": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2028-11-04": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2028-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2028-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2029-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2029-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2029-03-30": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2029-04-01": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2029-04-02": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2029-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2029-05-10": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2029-05-20": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2029-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2029-06-23": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2029-11-03": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2029-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2029-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2030-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2030-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2030-04-19": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2030-04-21": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2030-04-22": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2030-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2030-05-30": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2030-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2030-06-09": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2030-06-22": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2030-11-02": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2030-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2030-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2031-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2031-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2031-04-11": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2031-04-13": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2031-04-14": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2031-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2031-05-22": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2031-06-01": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2031-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2031-06-21": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2031-11-01": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2031-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2031-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2032-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2032-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2032-03-26": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2032-03-28": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2032-03-29": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2032-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2032-05-06": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2032-05-16": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2032-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2032-06-26": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2032-11-06": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2032-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2032-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2033-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2033-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2033-04-15": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2033-04-17": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2033-04-18": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2033-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2033-05-26": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2033-06-05": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2033-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2033-06-25": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2033-11-05": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2033-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2033-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2034-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2034-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2034-04-07": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2034-04-09": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2034-04-10": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2034-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2034-05-18": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2034-05-28": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2034-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2034-06-24": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2034-11-04": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2034-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2034-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2035-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2035-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2035-03-23": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2035-03-25": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2035-03-26": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2035-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2035-05-03": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2035-05-13": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2035-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2035-06-23": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2035-11-03": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2035-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2035-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2036-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2036-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2036-04-11": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2036-04-13": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2036-04-14": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2036-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2036-05-22": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2036-06-01": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2036-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2036-06-21": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2036-11-01": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2036-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2036-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2037-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2037-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2037-04-03": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2037-04-05": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2037-04-06": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2037-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2037-05-14": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2037-05-24": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2037-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2037-06-20": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2037-10-31": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2037-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2037-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2038-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2038-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2038-04-23": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2038-04-25": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2038-04-26": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2038-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2038-06-03": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2038-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2038-06-13": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2038-06-26": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2038-11-06": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2038-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2038-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2039-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2039-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2039-04-08": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2039-04-10": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2039-04-11": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2039-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2039-05-19": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2039-05-29": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2039-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2039-06-25": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2039-11-05": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2039-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2039-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2040-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2040-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2040-03-30": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2040-04-01": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2040-04-02": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2040-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2040-05-10": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2040-05-20": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2040-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2040-06-23": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2040-11-03": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2040-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2040-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2041-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2041-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2041-04-19": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2041-04-21": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2041-04-22": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2041-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2041-05-30": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2041-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2041-06-09": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2041-06-22": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2041-11-02": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2041-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2041-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2042-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2042-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2042-04-04": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2042-04-06": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2042-04-07": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2042-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2042-05-15": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2042-05-25": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2042-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2042-06-21": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2042-11-01": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2042-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2042-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2043-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2043-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2043-03-27": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2043-03-29": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2043-03-30": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2043-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2043-05-07": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2043-05-17": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2043-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2043-06-20": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2043-10-31": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2043-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2043-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2044-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2044-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2044-04-15": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2044-04-17": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2044-04-18": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2044-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2044-05-26": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2044-06-05": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2044-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2044-06-25": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2044-11-05": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2044-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2044-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+],
+"2045-01-01": [
+{
+"cat": "public",
+"name": "Nyårsdagen"
+}
+],
+"2045-01-06": [
+{
+"cat": "public",
+"name": "Trettondedag jul"
+}
+],
+"2045-04-07": [
+{
+"cat": "public",
+"name": "Långfredagen"
+}
+],
+"2045-04-09": [
+{
+"cat": "public",
+"name": "Påskdagen"
+}
+],
+"2045-04-10": [
+{
+"cat": "public",
+"name": "Annandag påsk"
+}
+],
+"2045-05-01": [
+{
+"cat": "public",
+"name": "Första maj"
+}
+],
+"2045-05-18": [
+{
+"cat": "public",
+"name": "Kristi himmelsfärdsdag"
+}
+],
+"2045-05-28": [
+{
+"cat": "public",
+"name": "Pingstdagen"
+}
+],
+"2045-06-06": [
+{
+"cat": "public",
+"name": "Nationaldagen"
+}
+],
+"2045-06-24": [
+{
+"cat": "public",
+"name": "Midsommardagen"
+}
+],
+"2045-11-04": [
+{
+"cat": "public",
+"name": "Alla helgons dag"
+}
+],
+"2045-12-25": [
+{
+"cat": "public",
+"name": "Juldagen"
+}
+],
+"2045-12-26": [
+{
+"cat": "public",
+"name": "Annandag jul"
+}
+]
+}
+}

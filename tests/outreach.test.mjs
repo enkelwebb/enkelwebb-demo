@@ -96,6 +96,19 @@ eq(r.status, 200); const d = await r.json(); eq(d.mode, 'trial'); eq(d.rows.leng
 r = await worker.fetch(new Request(SITE + '/api/admin/outreach/trial'), env, {});
 eq(r.status, 401, 'not logged in');
 
+// 6a. Send calendar API (S1): admin-only, read-only.
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/calendar?from=2026-12-21&days=10', { headers: { cookie } }), env, {});
+eq(r.status, 200); { const c = await r.json();
+  eq(c.from, '2026-12-21'); eq(c.days.length, 10); eq(c.days[0].limit, 10); eq(c.days[3].why, 'Julafton');
+  eq(c.slots.length, 10, 'the day is planned in full'); eq(c.nextSendDay, '2026-12-21');
+  ok(/^\d{4}-\d{2}-\d{2}$/.test(c.today), 'today in Stockholm'); }
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/calendar?from=2026-12-24', { headers: { cookie } }), env, {});
+{ const c = await r.json(); eq(c.slots, [], 'no slots on Christmas Eve'); eq(c.nextSendDay, '2026-12-28'); eq(c.days.length, 30); }
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/calendar?from=junk&days=9999', { headers: { cookie } }), env, {});
+{ const c = await r.json(); eq(c.from, c.today, 'bad date = today'); eq(c.days.length, 120, 'capped at 120 days'); }
+r = await worker.fetch(new Request(SITE + '/api/admin/outreach/calendar'), env, {});
+eq(r.status, 401, 'calendar: not logged in');
+
 // 6b. Follow-ups: once, 7-21 days after the first e-mail, no answer of any kind, demo still up; counted in the cap.
 const dayAgo = k => db.prepare(`SELECT date('now', '-${k} days') d`).get().d;
 const fins = (i, o) => {
