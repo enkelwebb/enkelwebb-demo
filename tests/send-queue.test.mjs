@@ -39,7 +39,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.host === 'scb.test') {
     const org = u.pathname.match(/(\d{10,12})/)[1].slice(-10);
     if (u.pathname.includes('/juridiskaenheter/')) return Response.json({ reklamSparrTyp: 1, epostSparrTyp: 1 });
-    return Response.json(org === RESTRICTED ? [{ reklamSparrTyp: 2 }] : [{ reklamSparrTyp: 1 }]);
+    return Response.json(org === RESTRICTED ? [{ reklamSparrTyp: 2, epostSparrTyp: 1 }] : [{ reklamSparrTyp: 1, epostSparrTyp: 1 }]);
   }
   if (u.host === 'mail.test') { if (mailDown) return new Response('{"message":"down"}', { status: 500 }); const b = JSON.parse(init.body); mails.push(b); return Response.json({ id: 'm' + mails.length }); }
   throw new Error('unexpected fetch ' + url);

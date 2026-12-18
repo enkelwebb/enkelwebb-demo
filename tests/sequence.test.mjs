@@ -46,6 +46,8 @@ eq(Q.staticGate(lead(), { contacted: new Set(['5591234567']) }), 'företaget har
 eq(Q.staticGate(lead(), { contacted: new Set(['info@salongett.se']) }), 'företaget har redan fått mejl', 'one company once (address)');
 eq(Q.staticGate(lead(), { contacted: new Set(['5591234567']), step: 1 }), null, 'follow-ups to the same company are fine');
 eq(Q.staticGate(lead({ chain: 1 })), 'kedja');
+for (const e of ['anna.svensson@salong.se', 'a_b@x.se'.replace('a_b', 'per_olsson'), 'karin-lund@gmail.com']) eq(Q.staticGate(lead({ email: e })), 'personlig e-postadress (bara allmänna företagsadresser)', e);
+for (const e of ['info@salong.se', 'salong.ett@gmail.com', 'hej@x.se', 'bokning.gavle@x.se', 'annasalong@gmail.com', 'kontakt-el@x.se']) eq(Q.staticGate(lead({ email: e })), null, e + ' is a company address');
 
 // ---- every mail carries sender, opt-out and the SCB line ----
 eq(Q.textGate(msg0), null, 'approved first mail passes');
@@ -90,7 +92,9 @@ eq(await Q.scbFreshCheck(env, '5591234567', fakeScb({ ...ok1, epostSparrTyp: 2 }
 eq(await Q.scbFreshCheck(env, '5591234567', fakeScb(ok1, [ok1, { ...ok1, reklamSparrTyp: 2 }]).fetch), { ok: false, reason: 'reklamspärr på arbetsställe' });
 eq(await Q.scbFreshCheck(env, '5591234567', fakeScb(ok1, [ok1, { ...ok1, reklamSparrTyp: 2, slutDat: '2025-01-01' }]).fetch), { ok: true }, 'a closed workplace does not count');
 eq(await Q.scbFreshCheck(env, '5591234567', fakeScb({ ...ok1, slutDat: '2026-11-30' }, []).fetch), { ok: false, reason: 'företaget är avregistrerat' });
-eq(await Q.scbFreshCheck(env, '5591234567', fakeScb({}, 404).fetch), { ok: true }, 'missing codes = no restriction (same as import); no workplaces');
+eq(await Q.scbFreshCheck(env, '5591234567', fakeScb({}, 404).fetch), { ok: null, reason: 'SCB saknar spärruppgift för företaget' }, 'missing block info = unknown = skip');
+eq(await Q.scbFreshCheck(env, '5591234567', fakeScb(ok1, 404).fetch), { ok: true }, 'no workplaces: only the company counts');
+eq(await Q.scbFreshCheck(env, '5591234567', fakeScb(ok1, [ok1, { reklamSparrTyp: 1 }]).fetch), { ok: null, reason: 'SCB saknar spärruppgift för ett arbetsställe' });
 f = fakeScb(ok1, [], { only10: true });
 eq(await Q.scbFreshCheck(env, '5591234567', f.fetch), { ok: true }); eq(f.calls.length, 3, '16-form 404 -> 10-digit form');
 eq(await Q.scbFreshCheck(env, '5591234567', fakeScb(404, []).fetch), { ok: false, reason: 'finns inte i SCB:s register' });

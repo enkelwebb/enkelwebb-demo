@@ -60,12 +60,22 @@ export function staticGate(lead, ctx = {}) {
   if (!['5', '9'].includes(org[0])) return 'inte AB, HB eller KB';
   // Approved corporate address: the e-mail must be the one SCB has registered for the company (stored at import).
   if (!lead.email) return 'ingen e-post';
+  if (personalAddress(lead.email)) return 'personlig e-postadress (bara allmänna företagsadresser)';
   const b = blocked(lead, ctx.blocklist || []);
   if (b) return b;
   const email = String(lead.email).trim().toLowerCase();
   if ((ctx.step || 0) === 0 && ctx.contacted && (ctx.contacted.has(org) || ctx.contacted.has(email))) return 'företaget har redan fått mejl';
   if (Number(lead.chain)) return 'kedja';
   return null;
+}
+
+// General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
+// e.g. anna.svensson@ or a_svensson@, unless one part is a generic word [Atlas's rule, 2026-12-18].
+const GENERIC = /^(info|kontakt|hej|hello|mail|post|order|bokning|boka|salong|salongen|frisor|frisör|studio|office|kansli|admin|kund|kundtjanst|service|ekonomi|faktura|firma|foretag|företag|el|vvs|maleri|måleri|bygg|ab|hb)$/i;
+export function personalAddress(email) {
+  const local = String(email || '').split('@')[0].toLowerCase();
+  const parts = local.split(/[._-]/).filter(Boolean);
+  return parts.length === 2 && parts.every(p => /^[a-zåäöéü]{2,}$/.test(p)) && !parts.some(p => GENERIC.test(p));
 }
 
 // Every mail must carry sender identification, an easy opt-out and the SCB source line (part 7).
@@ -84,6 +94,8 @@ export function textGate(msg) {
 // peOrgNr is the 12-digit form '16' + org number [assumption: SCB's API takes 16-prefixed numbers for legal
 // entities; if it answers 404 the 10-digit form is tried].
 const restricted = r => ['reklamSparrTyp', 'epostSparrTyp', 'telefonSparrTyp'].some(k => r && r[k] != null && r[k] !== '' && Number(r[k]) !== 1);
+// Missing block info counts as unknown (brief part 7: unknown = skip; SCB terms review 2026-12-17 rule 1).
+const unknownBlock = r => !r || ['reklamSparrTyp', 'epostSparrTyp'].some(k => r[k] == null || r[k] === '');
 export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
   const ten = String(orgNr || '').replace(/\D/g, '').slice(-10);
   if (!env.SCB_API_KEY) return { ok: null, reason: 'SCB-nyckel saknas: kan inte kontrollera spärr' };
@@ -104,11 +116,13 @@ export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
   if (!c) return { ok: null, reason: 'SCB gav inget svar' };
   if (c.slutDat) return { ok: false, reason: 'företaget är avregistrerat' };
   if (restricted(c)) return { ok: false, reason: 'reklamspärr på företaget' };
+  if (unknownBlock(c)) return { ok: null, reason: 'SCB saknar spärruppgift för företaget' };
   const ae = await get(`/arbetsstallen/peorgnr/${id}/full`);
   if (ae.status === 404) return { ok: true };            // no workplace registered: only the company counts
   if (ae.status !== 200 || !Array.isArray(ae.data)) return { ok: null, reason: `SCB svarade inte om arbetsställen (${ae.status || 'nät'})` };
   const open = ae.data.filter(w => !w.slutDat);
   if (open.some(restricted)) return { ok: false, reason: 'reklamspärr på arbetsställe' };
+  if (open.some(unknownBlock)) return { ok: null, reason: 'SCB saknar spärruppgift för ett arbetsställe' };
   return { ok: true };
 }
 
