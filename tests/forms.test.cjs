@@ -36,7 +36,7 @@ function makeContext(file) {
   el('package').value='Grundpaket — 3 000 kr';
   el('publishing').value='nej';
   el('pkg2').checked=false;
-  const form={action:'https://formspree.io/f/mkokoolj',dataset:{},reportValidity:()=>true,entries:[['foretagsnamn','Test'],['bokningslank','https://example.com/book'],['om_oss','Premium only'],['team_namn_1','Premium only'],['villkor_godkanda','ja']]};
+  const form={action:'/api/order',dataset:{},reportValidity:()=>true,entries:[['foretagsnamn','Test'],['bokningslank','https://example.com/book'],['om_oss','Premium only'],['team_namn_1','Premium only'],['villkor_godkanda','ja']]};
   return {context,el,form,event:{target:form,preventDefault(){}}};
 }
 (async()=>{
@@ -79,12 +79,13 @@ function makeContext(file) {
     await c.context.submitOrder(c.event);
     ok(c.context.successes===0&&!c.context.busy&&!c.form.dataset.sending,file+': failure permits recovery');
     ok(c.context.status.includes('kunde inte bekräfta')&&!c.context.status.includes('Inget har skickats'),file+': uncertain receipt described honestly');
-    c=makeContext(file); c.context.fetch=async()=>({ok:false,status:429,json:async()=>({errors:[]})});
+    c=makeContext(file); c.context.fetch=async()=>({ok:false,status:429,json:async()=>({error:'Många beställningar från samma uppkoppling i dag.'})});
     await c.context.submitOrder(c.event);
-    ok(c.context.successes===0&&c.context.status.includes('formulärtjänst'),file+': backend errors stay on form');
-    c=makeContext(file); c.context.fetch=async()=>({ok:false,json:async()=>({errors:[{code:'CAPTCHA_REQUIRED'}]})});
+    ok(c.context.successes===0&&c.context.status.includes('hos oss'),file+': backend errors stay on form');
+    c=makeContext(file); let url; c.context.fetch=async(u)=>{url=u; return {ok:true,json:async()=>({ok:true})};};
     await c.context.submitOrder(c.event);
-    ok(c.context.nativeSubmissions===1,file+': CAPTCHA uses provider verification');
+    ok(url==='/api/order',file+': posts to our own server, not Formspree');
+    ok(!/formspree/i.test(fs.readFileSync(path.join(root,file),'utf8')),file+': no Formspree left');
     ok(c.context.esc('<img src=x onerror=alert(1)>').startsWith('&lt;img'),file+': preview HTML escaped');
   }
   for(const file of fs.readdirSync(root).filter(f=>f.endsWith('.html'))){

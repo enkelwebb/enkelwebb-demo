@@ -285,7 +285,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
   <h1 class="form-title">Din beställning</h1>
   <p class="form-subtitle">Fyll i uppgifterna nedan. Förhandsifyllt material — kontrollera och justera vid behov.</p>
 
-  <form id="orderForm" action="https://formspree.io/f/mkokoolj" method="POST">
+  <form id="orderForm" action="/api/order" method="POST">
 
     <!-- ── 1. PAKETVAL ── -->
     <div class="fsec" id="sec-pkg">
@@ -544,7 +544,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <input type="hidden" name="_replyto" id="hidden-replyto" disabled/>
       <input type="hidden" name="villkorsversion" value="v1.2 — 2026-12-16"/>
       <input type="hidden" name="_subject" value="Ny beställning — Enkel Webb"/>
-      <!-- Spamskydd (honeypot): fältet är dolt för människor, Formspree kastar inskick där det är ifyllt -->
+      <!-- Spamskydd (honeypot): fältet är dolt för människor, servern sparar inte inskick där det är ifyllt -->
       <div class="hp-field" aria-hidden="true"><label>Lämna tomt<input type="text" name="_gotcha" tabindex="-1" autocomplete="off"/></label></div>
       <button type="submit" class="btn-submit" >Skicka beställning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
       <div class="form-status" id="form-status" role="alert"></div>
@@ -1008,7 +1008,7 @@ function getParam(k) { return new URLSearchParams(window.location.search).get(k)
 
 // ══════════════════════════════════════════
 // BRANSCH: elfirma (?bransch=el), VVS-firma (?bransch=vvs) eller målerifirma (?bransch=maleri), från en hantverkardemo — 2026-12-17
-// Samma formulär och samma Formspree; bara salongsorden byts mot hantverksord,
+// Samma formulär och samma mottagare (/api/order); bara salongsorden byts mot hantverksord,
 // och bokningslänken blir "Område ni jobbar i". Texterna följer Hantverkarmallen (mall3).
 // ══════════════════════════════════════════
 const TRADES = {
@@ -1133,7 +1133,7 @@ function validateForm() {
 }
 
 // ══════════════════════════════════════════
-// INSKICK (AJAX till Formspree, svensk bekräftelse på sidan)
+// INSKICK (till vår egen server /api/order, sparas i adminpanelen; svensk bekräftelse på sidan)
 // ══════════════════════════════════════════
 function setSending(on) {
   const btn = document.querySelector('.btn-submit');
@@ -1192,19 +1192,13 @@ async function submitOrder(e) {
     try { data = await res.json(); } catch (_) {}
     if (res.ok) { showSuccess(); return; }
 
-    const errs = Array.isArray(data.errors) ? data.errors : [];
-    if (errs.some(x => /captcha/i.test(`${x.code || ''} ${x.message || ''}`))) {
-      // Formspree kräver captcha för formuläret: skicka på vanligt sätt så att beställningen ändå kommer fram
-      HTMLFormElement.prototype.submit.call(form);
-      return;
-    }
-    const err = new Error(errs.map(x => x.message).filter(Boolean).join(' ') || `HTTP ${res.status}`);
+    const err = new Error(data.error || `HTTP ${res.status}`);
     err.fromServer = true;
     throw err;
   } catch (err) {
     console.error('Inskicket misslyckades:', err);
     const why = err.fromServer
-      ? 'Något gick fel hos vår formulärtjänst. Vänta en stund och försök igen.'
+      ? 'Något gick fel hos oss. Vänta en stund och försök igen.'
       : 'Kontrollera din internetanslutning och försök igen.';
     showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Vi kunde inte bekräfta att beställningen kom fram. Dina uppgifter finns kvar. Kontakta oss innan du skickar igen om du är osäker, så undviker vi dubbla beställningar. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
     setSending(false);

@@ -433,6 +433,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
     <button class="tab" data-view="lista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="tl">Lista</span></button>
     <button class="tab" data-view="hamta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tl">Hitta företag</span></button>
     <button class="tab" data-view="utskick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg><span class="tl">Utskick</span></button>
+    <button class="tab" data-view="bestallningar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg><span class="tl">Beställningar</span><span class="count hidden" id="ord-count"></span></button>
     <button class="tab" data-view="besok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span class="tl">Besökare</span></button>
   </nav>
   <div class="top-right">
@@ -646,6 +647,13 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
       <div><h1 id="h-utskick">Utskick</h1><p>De automatiska mejlen: dagens gräns, kön, kalendern och hur det går.</p></div>
     </div>
     <div id="ut-body"><div class="loading">Laddar …</div></div>
+  </section>
+
+  <section id="v-bestallningar" class="view hidden" aria-labelledby="h-bestallningar">
+    <div class="view-head">
+      <div><h1 id="h-bestallningar">Beställningar</h1><p>Allt som skickas via beställningsformulären på enkelwebben.se. Nya står överst.</p></div>
+    </div>
+    <div id="ord-body"><div class="loading">Laddar …</div></div>
   </section>
 
   <section id="v-besok" class="view hidden" aria-labelledby="h-besok">
@@ -1092,7 +1100,7 @@ function wrongMenu(l, after) {
 const CALLS_ON = false;
 const START = CALLS_ON ? 'oversikt' : 'lista';
 if (!CALLS_ON) for (const el of $$('[data-calls]')) { if (el.tagName === 'OPTION') el.remove(); else el.classList.add('hidden'); }
-const VIEWS = ['oversikt', 'ring', 'lista', 'hamta', 'utskick', 'besok'];
+const VIEWS = ['oversikt', 'ring', 'lista', 'hamta', 'utskick', 'bestallningar', 'besok'];
 function show(view) {
   if (!VIEWS.includes(view) || (!CALLS_ON && view === 'ring')) view = START;
   S.view = view;
@@ -1108,6 +1116,7 @@ function render() {
   else if (S.view === 'lista') renderList();
   else if (S.view === 'hamta') renderHamta();
   else if (S.view === 'besok') renderVisitors();
+  else if (S.view === 'bestallningar') renderOrders();
   else if (S.view === 'utskick') renderOutreach();
 }
 document.addEventListener('click', e => {
@@ -2143,6 +2152,35 @@ $('#scb-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar
 
 // ── Besökare ──────────────────────────────────────────────
 for (const b of $$('#vis-range button')) b.addEventListener('click', () => { S.visDays = Number(b.dataset.days); renderVisitors(); });
+// ── Beställningar (formulären skickar hit i stället för till Formspree, 2026-12-18) ──
+const ORD_STATUS = { ny: ['Ny', 'info'], 'läst': ['Läst', 'plain'], klar: ['Klar', 'good'] };
+function setOrderCount(n) { const c = $('#ord-count'); c.textContent = n; c.classList.toggle('hidden', !n); }
+async function refreshOrderCount() { try { setOrderCount((await api('orders')).orders.filter(o => o.status === 'ny').length); } catch { /* fliken visar felet */ } }
+async function renderOrders() {
+  const body = $('#ord-body');
+  let d;
+  try { d = await api('orders'); } catch (e) { body.replaceChildren(h('div', { class: 'notice bad' }, e.message)); return; }
+  setOrderCount(d.orders.filter(o => o.status === 'ny').length);
+  if (!d.orders.length) { body.replaceChildren(h('div', { class: 'card empty' }, 'Inga beställningar än. När någon skickar formuläret syns den här.')); return; }
+  const setStatus = async (o, status) => { try { await api('orders/' + o.id, { status }); toast('Markerad som ' + ORD_STATUS[status][0].toLowerCase()); renderOrders(); } catch (e) { toast(e.message, true); } };
+  body.replaceChildren(...d.orders.map(o => {
+    const [label, cls] = ORD_STATUS[o.status] || [o.status, 'plain'];
+    const filled = o.fields.filter(([, v]) => String(v).trim());
+    const details = h('details', {}, h('summary', {}, 'Alla uppgifter (' + filled.length + ' ifyllda fält)'),
+      h('table', { class: 'tbl' }, h('tbody', {}, ...filled.map(([k, v]) => h('tr', {}, h('th', { style: 'text-align:left;padding-right:12px;vertical-align:top;white-space:nowrap' }, k), h('td', { style: 'white-space:pre-wrap' }, v))))));
+    return h('div', { class: 'card', style: 'margin-bottom:14px' },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:10px;flex-wrap:wrap' },
+        h('h2', {}, o.company || '(utan namn)'), h('span', { class: 'badge ' + cls }, label)),
+      h('p', { class: 'sub' }, [fmtDate(o.created), o.package, o.phone, o.email].filter(Boolean).join(' · ')),
+      h('div', { class: 'row', style: 'gap:8px;margin:10px 0;flex-wrap:wrap' },
+        o.email ? h('a', { class: 'btn', href: 'mailto:' + o.email }, 'Mejla kunden') : null,
+        o.phone ? h('a', { class: 'btn', href: 'tel:' + o.phone.replace(/[^+\d]/g, '') }, 'Ring') : null,
+        o.status !== 'läst' && o.status !== 'klar' ? h('button', { class: 'btn', onclick: () => setStatus(o, 'läst') }, 'Markera som läst') : null,
+        o.status !== 'klar' ? h('button', { class: 'btn primary', onclick: () => setStatus(o, 'klar') }, 'Klar') : h('button', { class: 'btn', onclick: () => setStatus(o, 'ny') }, 'Ångra klar')),
+      details);
+  }));
+}
+
 async function renderVisitors() {
   for (const b of $$('#vis-range button')) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === S.visDays));
   const body = $('#vis-body');
@@ -2272,7 +2310,7 @@ async function renderOutreach() {
 // ── Snabbsök (Ctrl K) och kortkommandon ──────────────────
 const PAL_ACTIONS = [
   { t: 'Översikt', run: () => show('oversikt') }, ...(CALLS_ON ? [{ t: 'Ring', run: () => show('ring') }] : []), { t: 'Lista', run: () => show('lista') },
-  { t: 'Hitta företag', run: () => show('hamta') }, { t: 'Utskick', run: () => show('utskick') }, { t: 'Besökare', run: () => show('besok') },
+  { t: 'Hitta företag', run: () => show('hamta') }, { t: 'Utskick', run: () => show('utskick') }, { t: 'Beställningar', run: () => show('bestallningar') }, { t: 'Besökare', run: () => show('besok') },
   { t: 'Exportera listan till Excel', run: () => { location.href = '/api/admin/export.csv'; } },
   { t: 'Uppdatera data', run: () => $('#refresh').click() },
 ];
@@ -2343,6 +2381,7 @@ $('#ring-min').addEventListener('change', () => { S.ringId = null; updateRingCou
 (async () => {
   try { await Promise.all([loadLeads(), loadGoogle(), loadScb()]); } catch (e) { toast(e.message, true); }
   show(location.hash.slice(1) || START);
+  refreshOrderCount();
 })();
 </script>
 </body>

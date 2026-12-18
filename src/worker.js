@@ -11,6 +11,7 @@ import * as SC from './sendcal.js';
 import * as Q from './sequence.js';
 import * as S from './safety.js';
 import * as R from './refill.js';
+import * as ORD from './orders.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -59,6 +60,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS outreach_events_lead ON outreach_events(lead_id, kind)`,
   `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
   `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
+  // Beställningar från formulären (ersätter Formspree, kort ew-legal A 2026-12-18), se src/orders.js.
+  ...ORD.ORDERS_SCHEMA,
 ];
 // Kolumner som tillkommit efter första versionen.
 const MIGRATIONS = [['has_phone', 'INTEGER'], ['outcome', 'TEXT'], ['emailed', 'TEXT'], ['org_nr', 'TEXT'], ['place_id', 'TEXT'], ['google_checked_at', 'TEXT']];
@@ -1147,6 +1150,22 @@ async function outreachOverview(env, now = new Date()) {
   };
 }
 
+async function receiveOrder(req, env) {
+  if (!sameOrigin(req)) return json({ error: 'Ogiltig förfrågan.' }, 403);
+  if (!/application\/x-www-form-urlencoded/i.test(req.headers.get('content-type') || '')) return json({ error: 'Fel format.' }, 415);
+  if (Number(req.headers.get('content-length') || 0) > ORD.MAX_BYTES) return json({ error: 'Inskicket är för stort.' }, 413);
+  const r = ORD.parseOrder(await req.text());
+  if (r.spam) return json({ ok: true });                       // låtsas att det gick bra, spara inget
+  if (r.error) return json({ error: r.error }, r.status);
+  // Spärr mot massinskick: nyckel = HMAC(dagens salt, IP). Saltet raderas efter ett dygn, sedan går nyckeln inte att koppla till IP.
+  const ipKey = (await hmac(await daySalt(env, stockholmDay()), 'order|' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE ip_key = ? AND created >= datetime('now', '-1 day')").bind(ipKey).first('n');
+  if (n >= ORD.PER_IP_PER_DAY) return json({ error: 'Många beställningar från samma uppkoppling i dag.' }, 429);
+  const o = r.order;
+  const res = await env.DB.prepare('INSERT INTO orders (company, email, phone, package, fields, ip_key) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(o.company, o.email, o.phone, o.package, JSON.stringify(o.fields), ipKey).run();
+  return json({ ok: true, id: res.meta?.last_row_id ?? null });
+}
 async function api(req, env, path) {
   if (req.method !== 'GET') {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
@@ -1161,6 +1180,15 @@ async function api(req, env, path) {
   if (path === 'visitors' && req.method === 'GET') {
     const days = [7, 30, 90, 365].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
     return json(await visitorStats(env, days));
+  }
+  if (path === 'orders' && req.method === 'GET') {
+    const rows = (await env.DB.prepare('SELECT id, created, company, email, phone, package, fields, status FROM orders ORDER BY id DESC LIMIT 300').all()).results;
+    return json({ orders: rows.map(ORD.orderRow) });
+  }
+  if ((m = path.match(/^orders\/(\d+)$/)) && req.method === 'POST') {
+    if (!ORD.STATUSES.includes(body.status)) return json({ error: 'Okänd status.' }, 400);
+    await env.DB.prepare('UPDATE orders SET status = ? WHERE id = ?').bind(body.status, Number(m[1])).run();
+    return json({ ok: true });
   }
   if (path === 'leads' && req.method === 'GET') {
     const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
@@ -1286,6 +1314,19 @@ export default {
       if (p === '/admin/login' && req.method === 'POST') return login(req, env);
       if (p === '/admin/logout' && req.method === 'POST') {
         return new Response(null, { status: 303, headers: { location: '/admin', 'set-cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
+      }
+      // Beställningsformulären (offentligt, bara POST). Ersätter Formspree.
+      if (p === '/api/order') {
+        if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 405, { allow: 'POST' });
+        return await receiveOrder(req, env);
+      }
+      // Läs-API för Atlas timkoll: antal nya beställningar, inga namn eller adresser (samma STATS_TOKEN som nedan).
+      if (p === '/api/stats/orders' && req.method === 'GET') {
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        const r = await env.DB.prepare("SELECT COUNT(*) AS total, SUM(status = 'ny') AS fresh, MAX(created) AS newest FROM orders").first();
+        return json({ total: r.total || 0, new: r.fresh || 0, newest: r.newest || null });
       }
       // Läs-API för Atlas veckorapport (S4/S7): bara med STATS_TOKEN (Cloudflare-hemlighet), bara siffror, inga adresser.
       if (p === '/api/stats/outreach' && req.method === 'GET') {

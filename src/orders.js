@@ -1,0 +1,49 @@
+// Beställningsformulären tas emot av vår egen Worker i stället för Formspree (Oliver, kort ew-legal val A, 2026-12-18):
+// Formspree lagrar i USA utan personuppgiftsbiträdesavtal, Cloudflare har standardavtalsklausuler i sitt DPA.
+// Beställningen sparas i D1 och visas i adminpanelens flik "Beställningar". Inga filer tas emot (som förut).
+// Rena funktioner här (testas i tests/orders.test.mjs); databasanropen ligger i worker.js.
+
+export const ORDERS_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, created TEXT DEFAULT (datetime('now')), company TEXT, email TEXT,
+    phone TEXT, package TEXT, fields TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ny', ip_key TEXT)`,
+  `CREATE INDEX IF NOT EXISTS orders_ip ON orders(ip_key, created)`,
+];
+export const MAX_BYTES = 64 * 1024;     // formuläret är ~5 kB även med premiumtext och tio tjänster
+export const MAX_FIELDS = 200;
+export const MAX_VALUE = 5000;
+export const PER_IP_PER_DAY = 5;        // fler än så från samma uppkoppling på ett dygn = skräp; kunden får mejla i stället
+export const STATUSES = ['ny', 'läst', 'klar'];
+// Samma krav som formuläret ställer i webbläsaren (required + validateForm): namn, godkända villkor och ett sätt att nå kunden.
+export const REQUIRED = ['foretagsnamn', 'villkor_godkanda'];
+
+const FIELD_NAME = /^[a-z0-9_-]{1,60}$/i;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// text = request-kroppen (application/x-www-form-urlencoded). Returnerar { order } | { spam: true } | { error, status }.
+export function parseOrder(text) {
+  if (typeof text !== 'string' || !text.trim()) return { error: 'Tomt inskick.', status: 400 };
+  if (new TextEncoder().encode(text).length > MAX_BYTES) return { error: 'Inskicket är för stort.', status: 413 };
+  const fields = [];
+  let spam = false;
+  for (const [k, v] of new URLSearchParams(text)) {
+    if (k === '_gotcha') { if (v.trim()) spam = true; continue; }   // honungsfälla: dold för människor
+    if (k.startsWith('_') || !FIELD_NAME.test(k)) continue;          // _replyto/_subject var Formspree-fält
+    if (fields.length >= MAX_FIELDS) return { error: 'För många fält.', status: 400 };
+    fields.push([k, String(v).slice(0, MAX_VALUE)]);
+  }
+  if (spam) return { spam: true };
+  const get = k => { const f = fields.find(x => x[0] === k); return f ? f[1].trim() : ''; };
+  const missing = REQUIRED.filter(k => !get(k));
+  if (missing.length) return { error: 'Uppgifter saknas: ' + missing.join(', ') + '.', status: 400 };
+  const email = get('epost'), phone = get('telefon');
+  if (!email && !phone) return { error: 'Fyll i telefon eller e-post.', status: 400 };
+  if (email && !EMAIL.test(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };
+  return { order: { company: get('foretagsnamn').slice(0, 200), email: email.slice(0, 200), phone: phone.slice(0, 60), package: get('paket').slice(0, 80), fields } };
+}
+
+// Raden från D1 -> det adminpanelen visar.
+export function orderRow(r) {
+  let fields = [];
+  try { fields = JSON.parse(r.fields || '[]'); } catch { fields = []; }
+  return { id: r.id, created: r.created, company: r.company, email: r.email, phone: r.phone, package: r.package, status: r.status, fields };
+}
