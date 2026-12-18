@@ -63,7 +63,8 @@ async function selectIn(env, sql, values) {
   return out;
 }
 
-// body = { sni: '96.210', kommun: '2181', area: 'Sandviken', cursor }. deps.nameKey = Workerns gkey (namn i Google-poster
+// body = { sni: '96.210', kommun: '2181', area: 'Sandviken', cursor }, or (nattens påfyllning, E7) body.kommuner =
+// { '2181': 'Sandviken', '2180': 'Gävle', ... }: samma sida läses en gång och sparar företag i alla de kommunerna. deps.nameKey = Workerns gkey (namn i Google-poster
 // är hashade, så en SCB-salong jämförs med dem via samma hash).
 export async function scbPage(env, body, deps = {}) {
   const fetchFn = deps.fetch || fetch;
@@ -71,9 +72,15 @@ export async function scbPage(env, body, deps = {}) {
   if (!env.SCB_API_KEY) throw new ScbError(503, 'SCB är inte kopplat än. Lägg in SCB_API_KEY i Cloudflare (se README.md, avsnittet "SCB").');
   const sni = String(body.sni || '').replace(/\D/g, '');
   if (!SCB_NICHES[sni]) throw new ScbError(400, 'Okänd bransch. Välj frisörer (96.210), skönhetsvård (96.220) elinstallationer (43.210), VVS-arbeten (43.221) eller måleriarbeten (43.341).');
-  const kommun = String(body.kommun || '');
-  if (!/^\d{4}$/.test(kommun)) throw new ScbError(400, 'Kommunkoden ska vara fyra siffror.');
-  const area = String(body.area || '').trim().slice(0, 60) || 'Kommun ' + kommun;
+  const multi = body.kommuner && typeof body.kommuner === 'object' && !Array.isArray(body.kommuner)
+    ? Object.fromEntries(Object.entries(body.kommuner).filter(([k]) => /^\d{4}$/.test(k)).slice(0, 40)
+      .map(([k, v]) => [k, String(v || '').trim().slice(0, 60) || 'Kommun ' + k])) : null;
+  if (multi && !Object.keys(multi).length) throw new ScbError(400, 'Kommunkoderna ska vara fyra siffror.');
+  const kommun = multi ? '' : String(body.kommun || '');
+  if (!multi && !/^\d{4}$/.test(kommun)) throw new ScbError(400, 'Kommunkoden ska vara fyra siffror.');
+  const area = multi ? null : String(body.area || '').trim().slice(0, 60) || 'Kommun ' + kommun;
+  const inKommun = row => (multi ? Object.hasOwn(multi, String(row.kommunSate || '')) : String(row.kommunSate || '') === kommun);
+  const areaOf = row => (multi ? multi[String(row.kommunSate || '')] : area);
   const cursor = body.cursor == null || body.cursor === '' ? null : Number(body.cursor);
   if (cursor !== null && !(Number.isInteger(cursor) && cursor >= 0)) throw new ScbError(400, 'Ogiltig sidmarkör.');
 
@@ -83,20 +90,21 @@ export async function scbPage(env, body, deps = {}) {
   const pg = (page && page.pagination) || {};
 
   const blocklist = (await env.DB.prepare('SELECT pattern, kind FROM blocklist').all()).results;
-  const ctx = { kommun, sni, okJur, okSize, blocklist };
+  const ctx = { kommun: multi ? null : kommun, sni, okJur, okSize, blocklist };
   const dropped = { form: 0, closed: 0, kommun: 0, block: 0, size: 0, sni: 0, chain: 0, duplicate: 0, invalid: 0 };
   const kept = [], nowBlocked = [], nowClosed = [];
   for (const row of rows) {
+    if (multi && !inKommun(row)) { dropped.kommun++; continue; }
     const k = L.scbKeep(row, ctx);
     if (!k.keep) {
       dropped[k.reason] = (dropped[k.reason] || 0) + 1;
       // Fanns företaget redan i listan och har nu spärr eller har lagts ned? Då ska det inte heller ringas.
-      if ((k.reason === 'block' || k.reason === 'closed') && String(row.kommunSate || '') === kommun && L.isLegalEntityNr(row.orgNr)) {
+      if ((k.reason === 'block' || k.reason === 'closed') && inKommun(row) && L.isLegalEntityNr(row.orgNr)) {
         (k.reason === 'block' ? nowBlocked : nowClosed).push(String(row.orgNr).replace(/\D/g, '').slice(-10));
       }
       continue;
     }
-    const lead = L.scbToLead(row, area);
+    const lead = L.scbToLead(row, areaOf(row));
     if (!lead) { dropped.invalid++; continue; }
     kept.push(lead);
   }
@@ -135,7 +143,7 @@ export async function scbPage(env, body, deps = {}) {
 
   const stmts = [];
   for (const l of fresh) {
-    const dup = others.find(d => d.org_nr === l.org_nr) || L.findDuplicate(l, others, area);
+    const dup = others.find(d => d.org_nr === l.org_nr) || L.findDuplicate(l, others, l.area);
     // Redan en SCB-post för samma salong (tidigare körning eller tidigare på den här sidan): hoppa över.
     if (dup && dup.source === 'scb') { dropped.duplicate++; continue; }
     if (dup) {

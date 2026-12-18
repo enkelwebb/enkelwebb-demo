@@ -10,6 +10,7 @@ import * as O from './outreach.js';
 import * as SC from './sendcal.js';
 import * as Q from './sequence.js';
 import * as S from './safety.js';
+import * as R from './refill.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -1052,6 +1053,51 @@ async function outreachTick(env, now = new Date(), deps = {}) {
   return { ...out, sent: ctx.sent, failed: ctx.failed };
 }
 
+// Nattens påfyllning (E7, src/refill.js): mellan 00 och 05 tar varje 5-minuterskörning ETT litet steg, så att
+// utskicken aldrig tar slut utan att någon klickar "Hämta från SCB": (1) gratis hemsidekontroll av nya SCB-företag,
+// (2) Googles hemsidekontroll inom gratisgränserna, (3) en SCB-sida, bara så länge färre än factor x nästa sändags
+// gräns väntar på första mejlet. Läget sparas i meta 'refill_state' (visas i admin och i statistik-API:t).
+const REFILL_WAITING_SQL = `SELECT count(*) AS n FROM (${O.FIRST_MAIL_SQL}) f WHERE NOT EXISTS (SELECT 1 FROM outreach_queue q
+  WHERE q.lead_id = f.id AND q.step = 0 AND q.status IN ('sent', 'pending', 'failed', 'planned'))`;
+async function refillState(env) {
+  const raw = await env.DB.prepare("SELECT v FROM meta WHERE k = 'refill_state'").first('v').catch(() => null);
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+async function refillTick(env, now = new Date()) {
+  const os = await loadOutreachSettings(env), s = R.refillSettings(os.refill);
+  const { date, time } = SC.stockholmParts(now);
+  if (!s.on || !R.inWindow(time, s)) return { action: 'idle' };
+  let st = R.startNight(await refillState(env), date);
+  const unverified = (await env.DB.prepare("SELECT id FROM leads WHERE source = 'scb' AND web_checked_at IS NULL AND chain = 0 ORDER BY id LIMIT 4").all()).results.map(r => r.id);
+  const googleTodo = env.GOOGLE_MAPS_KEY ? (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
+    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 3`).all()).results.map(r => r.id) : [];
+  const waiting = await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).first('n');
+  const next = SC.nextSendDay(date, os), goal = R.target(SC.dayLimit(next, os), s);
+  const act = R.nextAction(st, { time, date, waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
+  const out = { action: act.action, why: act.why || null, waiting, target: goal };
+  if (act.action === 'verify') { await verifyLeads(env, unverified, 4); st.verified += unverified.length; }
+  else if (act.action === 'google') {
+    try {
+      const r = await googleFindSite(env, { ids: googleTodo });
+      st.google += r.checked || 0;
+      if (r.stopped) st.googleStop = r.stopped;   // gränsen nådd: resten väntar till nästa natt
+    } catch (e) { st.googleStop = String(e.message || e).slice(0, 200); }
+  } else if (act.action === 'scb') {
+    const c = R.combo(st.doneAt ? 0 : st.pos, s);
+    try {
+      const page = await scbPage(env, { sni: c.sni, kommuner: c.kommuner, cursor: st.doneAt ? null : st.cursor }, { nameKey: gkey });
+      if (page.added) await flagSharedNames(env);
+      st = R.afterPage(st, page, { date }, s);
+      out.page = { sni: c.sni, group: c.group, received: page.received, added: page.added };
+    } catch (e) { st.stop = 'SCB: ' + String(e.message || e).slice(0, 200); }   // försöker igen nästa natt
+  }
+  if (act.action !== 'idle' || st.why !== act.why) {
+    st.why = act.why || null; st.at = now.toISOString();
+    await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('refill_state', ?)").bind(JSON.stringify(st)).run();
+  }
+  return out;
+}
+
 async function api(req, env, path) {
   if (req.method !== 'GET') {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
@@ -1124,6 +1170,10 @@ async function api(req, env, path) {
     await logEvent(env, null, 'admin_' + m[1], null, null).run();
     return json({ ok: true, settings: await loadOutreachSettings(env) });
   }
+  // Nattens påfyllning (E7): läget och inställningarna. Bara läsning.
+  if (path === 'outreach/refill' && req.method === 'GET') {
+    return json({ state: await refillState(env), settings: R.refillSettings((await loadOutreachSettings(env)).refill), scb: !!env.SCB_API_KEY, google: !!env.GOOGLE_MAPS_KEY });
+  }
   // Kön (S2): en dags rader och de senaste händelserna. Bara läsning.
   if (path === 'outreach/queue' && req.method === 'GET') {
     const q = new URL(req.url).searchParams, day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day') || '') ? q.get('day') : SC.stockholmParts().date;
@@ -1189,7 +1239,7 @@ export default {
           });
         const st = await loadOutreachSettings(env);
         return json({ days, settings: { paused: st.paused, pauseReason: st.pauseReason || null, emergencyStop: st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax },
-          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), ...S.summarize(rows) });
+          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env), ...S.summarize(rows) });
       }
       const authed = await isAdmin(req, env);
       if (isApi) {
@@ -1214,6 +1264,7 @@ export default {
     await ensureSchema(env);
     if (event && event.cron === '*/5 * * * *') {
       if (env.OUTREACH_ENGINE !== 'nightly') { try { await outreachTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('outreach tick', e); } }
+      try { await refillTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('lead refill', e); }
       return;
     }
     await env.DB.batch([
