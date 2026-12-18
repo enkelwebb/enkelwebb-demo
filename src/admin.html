@@ -129,7 +129,7 @@ main{max-width:1340px;margin:0 auto;padding:30px 24px 60px;overflow-x:clip}
 button.link{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:.18em;color:var(--green-ink);font-size:inherit}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field>span{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500}
-input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=search],select,textarea{width:100%;background:var(--field);border:1px solid var(--line-hi);border-radius:10px;padding:9px 12px;min-height:42px;font-size:.95rem;outline:none;transition:border-color .2s,box-shadow .2s}
+input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=search],input[type=number],select,textarea{width:100%;background:var(--field);border:1px solid var(--line-hi);border-radius:10px;padding:9px 12px;min-height:42px;font-size:.95rem;outline:none;transition:border-color .2s,box-shadow .2s}
 input:focus,select:focus,textarea:focus{border-color:rgba(62,226,155,.6);box-shadow:0 0 0 3px rgba(62,226,155,.14)}
 select option{background:#0E1411;color:var(--ink)}
 ::placeholder{color:var(--faint)}
@@ -251,6 +251,10 @@ textarea{resize:vertical;min-height:80px;line-height:1.45}
 .ut-table th{text-align:left;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500;padding:6px 10px 8px 0;border-bottom:1px solid var(--line)}
 .ut-table td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .ut-table td.num,.ut-table th.num{text-align:right}
+.ut-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:6px}
+.ut-form small{font-size:.78rem;line-height:1.35}
+.ut-check{flex-direction:row;align-items:center;gap:10px}
+.ut-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th{text-align:left;font-weight:500;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:12px 10px;border-bottom:1px solid var(--line);background:rgba(10,14,12,.96);white-space:nowrap;position:sticky;top:0;z-index:1}
 td{padding:10px;border-bottom:1px solid var(--line2);vertical-align:middle}
@@ -393,7 +397,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
   .cards{display:block}
   .toolbar select{flex:1 1 140px;min-width:0}
   .view-head .row,.view-head select{width:100%}
-  input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=search],select,textarea{font-size:16px}
+  input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=search],input[type=number],select,textarea{font-size:16px}
   .fstep{grid-template-columns:96px minmax(0,1fr) 48px;gap:8px;font-size:.84rem}
   .fg{grid-template-columns:1fr}
   .kv{grid-template-columns:100px 1fr}
@@ -2179,6 +2183,44 @@ async function outreachControl(action, btn) {
   catch (e) { toast(e.message, true); }
   renderOutreach();
 }
+// Inställningar (S3 del 2): servern kontrollerar allt igen (cleanSettingsPatch i src/sendcal.js).
+function outreachSettingsCard(o) {
+  const s = o.settings, r = s.refill || {};
+  const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint ? h('small', { class: 'muted' }, hint) : null);
+  const num = (id, v, min, max, step = 1) => h('input', { id, type: 'number', min, max, step, value: String(v ?? ''), inputmode: 'decimal' });
+  const check = (id, on, label) => h('label', { class: 'field ut-check' }, h('input', { id, type: 'checkbox', checked: !!on }), h('span', {}, label));
+  const chips = (items, onRemove) => h('div', { class: 'ut-chips' }, ...items.map(([key, text]) => h('button', { class: 'btn ghost', type: 'button', title: 'Ta bort', onclick: () => onRemove(key) }, text + ' ×')));
+  const save = async (patch, msg) => {
+    try { await api('outreach/settings', patch); toast(msg || 'Sparat.'); } catch (e) { toast(e.message, true); }
+    renderOutreach();
+  };
+  const own = Object.entries(s.dayLimits || {}).sort();
+  return h('div', { class: 'card span2', id: 'ut-settings' }, h('h2', {}, 'Inställningar'),
+    h('p', { class: 'sub' }, 'Gränserna är tak, inte mål. Helgdagar och helger är alltid 0. Ändringar gäller från nästa planering (kl. 00).'),
+    h('div', { class: 'ut-form' },
+      field('Nivå i lanseringen', num('ut-level', s.launchLevel, 0, 1, 0.25), '0 = lägsta antalet i varje lanseringssteg, 1 = högsta. Höjs själv när studsar och svar tillåter.'),
+      field('Högst per dag efter lanseringen', num('ut-max', s.dailyMax, 0, 100), 'Från februari, före säsong och veckodag.'),
+      field('Andel på morgonen (%)', num('ut-morning', s.morningPct, 0, 100), 'Resten går i eftermiddagsfönstret.'),
+      field('Pris för pipeline (kr)', num('ut-price', s.price, 0, 100000, 1)),
+      check('ut-industry', s.useIndustryWindows, 'Branschtider (frisörer 08-09, hantverkare 07-08)'),
+      check('ut-refill-on', r.on, 'Hämta nya företag varje natt'),
+      field('Påfyllning: faktor', num('ut-factor', r.factor, 1, 10), 'Hämtar tills så många gånger nästa dags gräns väntar.'),
+      field('SCB-sidor per natt', num('ut-pages', r.maxPagesPerNight, 0, 100))),
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn primary', type: 'button', id: 'ut-save', onclick: () => {
+      const n = id => Number($('#' + id).value);
+      save({ launchLevel: n('ut-level'), dailyMax: n('ut-max'), morningPct: n('ut-morning'), price: n('ut-price'), useIndustryWindows: $('#ut-industry').checked,
+        refill: { on: $('#ut-refill-on').checked, factor: n('ut-factor'), maxPagesPerNight: n('ut-pages') } });
+    } }, 'Spara inställningar')),
+    h('h2', { style: 'margin-top:22px' }, 'Enstaka dagar'),
+    h('div', { class: 'ut-form' },
+      field('Inga mejl den dagen', h('input', { id: 'ut-skip', type: 'date', min: o.today })),
+      field('Egen gräns den dagen', h('div', { class: 'row' }, h('input', { id: 'ut-own-day', type: 'date', min: o.today }), h('input', { id: 'ut-own-n', type: 'number', min: 0, max: 100, step: 1, placeholder: 'Antal mejl', inputmode: 'numeric', 'aria-label': 'Antal mejl den dagen' })))),
+    h('div', { class: 'row', style: 'margin-top:12px' },
+      h('button', { class: 'btn', type: 'button', id: 'ut-skip-add', onclick: () => { const d = $('#ut-skip').value; if (!d) return toast('Välj en dag.', true); save({ skipDays: [...(s.skipDays || []), d] }, 'Inga mejl ' + fmtDate(d)); } }, 'Lägg till ledig dag'),
+      h('button', { class: 'btn', type: 'button', id: 'ut-own-add', onclick: () => { const d = $('#ut-own-day').value, v = $('#ut-own-n').value; if (!d || v === '') return toast('Välj dag och antal.', true); save({ dayLimits: { [d]: Number(v) } }, 'Högst ' + v + ' mejl ' + fmtDate(d)); } }, 'Sätt egen gräns')),
+    (s.skipDays || []).length ? chips(s.skipDays.map(d => [d, 'Ledig ' + fmtDate(d)]), d => save({ skipDays: s.skipDays.filter(x => x !== d) }, 'Borttagen.')) : null,
+    own.length ? chips(own.map(([d, v]) => [d, fmtDate(d) + ': högst ' + v]), d => save({ dayLimits: { [d]: null } }, 'Borttagen.')) : null);
+}
 async function renderOutreach() {
   const body = $('#ut-body');
   let o;
@@ -2222,7 +2264,8 @@ async function renderOutreach() {
         table(['Bransch', 'Skickade', 'Svar', 'Nej tack', 'Studsar', 'Kunder'], inds, 'Inga utskick än.')),
       h('div', { class: 'card span2' }, h('h2', {}, 'Kalender, 30 dagar'), h('p', { class: 'sub' }, 'Högsta antal mejl per dag och tiderna. Helgdagar, pauser och lov ger 0.'),
         table(['Dag', 'Högst', 'Tider', 'Varför'], cal, '')),
-      h('div', { class: 'card span2' }, h('h2', {}, 'Nya företag varje natt'), h('p', { class: 'sub' }, refillText))));
+      h('div', { class: 'card span2' }, h('h2', {}, 'Nya företag varje natt'), h('p', { class: 'sub' }, refillText)),
+      outreachSettingsCard(o)));
   countUp(body);
 }
 

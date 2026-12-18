@@ -1134,7 +1134,7 @@ async function outreachOverview(env, now = new Date()) {
   return {
     mode: env.OUTREACH_MODE || 'off', today, now: now.toISOString(),
     settings: { paused: !!st.paused, pauseReason: st.pauseReason || null, emergencyStop: !!st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax,
-      skipDays: st.skipDays, dayLimits: st.dayLimits, price },
+      skipDays: st.skipDays, dayLimits: st.dayLimits, price, morningPct: st.morningPct, useIndustryWindows: st.useIndustryWindows, refill: R.refillSettings(st.refill) },
     day: { limit, done, left: Math.max(0, limit - done - (status.skipped || 0) - (status.failed || 0) - (status.missed || 0)), status, windows: SC.windowsFor(today, null, st) },
     next: nextRow ? { at: nextRow.planned_at, name: nextRow.name, step: nextRow.step, kind: nextRow.kind } : null,
     nextSendDay: nextDay ? { date: nextDay, limit: SC.dayLimit(nextDay, unpaused(st)), windows: SC.windowsFor(nextDay, null, st) } : { date: null, limit: 0, windows: [] },
@@ -1217,6 +1217,16 @@ async function api(req, env, path) {
       await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('outreach_resumed_at', datetime('now'))").run();
     } else await saveOutreachSettings(env, m[1] === 'stop' ? { emergencyStop: true } : { paused: true, pauseReason: 'pausat i admin' });
     await logEvent(env, null, 'admin_' + m[1], null, null).run();
+    return json({ ok: true, settings: await loadOutreachSettings(env) });
+  }
+  // Inställningar från Utskick-fliken (S3 del 2): bara de nycklar cleanSettingsPatch godkänner, med kontroll.
+  if (path === 'outreach/settings' && req.method === 'POST') {
+    const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first();
+    let cur = {}; try { cur = row ? JSON.parse(row.json) : {}; } catch { cur = {}; }
+    const c = SC.cleanSettingsPatch(body, cur);
+    if (!c.ok) return json({ error: c.errors.join(' ') }, 400);
+    await saveOutreachSettings(env, c.patch);
+    await logEvent(env, null, 'admin_settings', null, Object.keys(c.patch).join(', ')).run();
     return json({ ok: true, settings: await loadOutreachSettings(env) });
   }
   // Utskick-fliken (S3): allt fliken visar i ett anrop. Bara läsning.

@@ -159,6 +159,19 @@ r = await worker.fetch(new Request(SITE + '/api/admin/outreach/overview', { head
 eq(r.status, 200, 'overview while paused (regression: no next send day)');
 const ovp = await r.json(); ok(ovp.settings.paused && ovp.nextSendDay.date && ovp.nextSendDay.limit > 0, 'paused: next send day as if running');
 eq((await post('outreach/resume')).status, 200);
+// S3 part 2: settings through the admin, checked on the server.
+const postJ = (p, b) => worker.fetch(new Request(SITE + '/api/admin/' + p, { method: 'POST', headers: { cookie, 'x-ew': '1', origin: SITE, 'content-type': 'application/json' }, body: JSON.stringify(b) }), env, {});
+let sr = await postJ('outreach/settings', { dailyMax: 500 });
+eq(sr.status, 400, 'bad value refused'); ok(/mellan 0 och 100/.test((await sr.json()).error));
+eq((await postJ('outreach/settings', { emergencyStop: false })).status, 400, 'the stop is not a setting');
+sr = await postJ('outreach/settings', { dailyMax: 35, dayLimits: { '2027-01-07': 12 }, skipDays: ['2027-01-08'], refill: { factor: 4 } });
+eq(sr.status, 200); const sj = await sr.json();
+eq([sj.settings.dailyMax, sj.settings.dayLimits['2027-01-07'], sj.settings.skipDays, sj.settings.refill.factor], [35, 12, ['2027-01-08'], 4]);
+ok(sj.settings.launch.length > 3 && sj.settings.weekdays[2], 'the rest of the settings stay as they were');
+ok(db.prepare("SELECT 1 FROM outreach_events WHERE kind = 'admin_settings'").get(), 'change logged');
+const ovs = await (await worker.fetch(new Request(SITE + '/api/admin/outreach/overview', { headers: { cookie } }), env, {})).json();
+eq([ovs.settings.refill.factor, ovs.settings.dailyMax], [4, 35], 'overview shows the stored settings');
+await postJ('outreach/settings', { dailyMax: 40, dayLimits: { '2027-01-07': null }, skipDays: [], refill: { factor: 3 } });
 // 9. The 03:17 night job no longer sends (only with OUTREACH_ENGINE=nightly).
 const mn = mails.length; await worker.scheduled({ cron: '17 3 * * *' }, live); eq(mails.length, mn, 'night job sends nothing');
 

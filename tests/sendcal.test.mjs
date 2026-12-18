@@ -146,4 +146,19 @@ eq(cal.length, 30); eq(cal[3], { date: '2026-12-21', limit: 10, why: 'lansering 
 eq(cal.find(c => c.date === '2026-12-24').why, 'Julafton');
 eq(C.calendar('2027-02-02', 1, { dayLimits: { '2027-02-02': 3 } })[0].why, 'manuellt');
 
+// Settings the admin may change (S3 part 2)
+const P = (b, cur) => C.cleanSettingsPatch(b, cur);
+eq(P({ dailyMax: 35, launchLevel: 0.5, morningPct: 70, price: 3000, useIndustryWindows: false }).patch, { dailyMax: 35, launchLevel: 0.5, morningPct: 70, price: 3000, useIndustryWindows: false });
+for (const bad of [{ dailyMax: 500 }, { dailyMax: -1 }, { dailyMax: 2.5 }, { dailyMax: '' }, { launchLevel: 2 }, { morningPct: 101 }, { useIndustryWindows: 'ja' },
+  { skipDays: ['2027-02-30'] }, { skipDays: 'x' }, { dayLimits: { '2027-01-07': 101 } }, { dayLimits: { 'igår': 3 } }, { dayLimits: [] },
+  { refill: { factor: 0 } }, { refill: { groups: [] } }, { refill: { on: 'ja' } }, { paused: false }, { emergencyStop: false }, { launch: [] }, { weekdays: {} }])
+  eq(P(bad).ok, false, 'refused: ' + JSON.stringify(bad));
+ok(/Kan inte ändras här: paused/.test(P({ paused: false }).errors[0]), 'pause only through its own buttons');
+eq(P({ skipDays: ['2027-01-08', '2027-01-08', '2027-01-05'] }).patch.skipDays, ['2027-01-05', '2027-01-08'], 'sorted, no doubles');
+eq(P({ dayLimits: { '2027-01-07': 12 } }, { dayLimits: { '2027-01-05': 3 } }).patch.dayLimits, { '2027-01-05': 3, '2027-01-07': 12 }, 'merged with stored days');
+eq(P({ dayLimits: { '2027-01-05': null } }, { dayLimits: { '2027-01-05': 3 } }).patch.dayLimits, {}, 'null removes a day');
+eq(P({ refill: { factor: 4, on: false } }, { refill: { maxPagesPerNight: 10 } }).patch.refill, { maxPagesPerNight: 10, factor: 4, on: false }, 'refill merged');
+eq(C.dayLimit('2027-01-08', C.settingsWith(P({ skipDays: ['2027-01-08'] }).patch)), 0, 'a skip day sends nothing');
+eq(C.dayLimit('2027-01-07', C.settingsWith(P({ dayLimits: { '2027-01-07': 12 } }).patch)), 12, 'own limit used');
+
 console.log(`sendcal: ${n} checks ok`);

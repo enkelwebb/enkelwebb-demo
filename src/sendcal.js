@@ -270,3 +270,60 @@ export function calendar(from, days = 30, settings = DEFAULT_SETTINGS) {
   }
   return out;
 }
+
+// ---- settings the admin may change (S3 part 2) ----
+// Only these keys, each checked; anything else is refused with a Swedish reason. `current` = the stored override
+// object, so nested maps (dayLimits, refill) are merged and a null value removes an entry.
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isDate = d => typeof d === 'string' && DATE_RE.test(d) && fmt(parse(d)) === d;
+export function cleanSettingsPatch(body, current = {}) {
+  const out = {}, errors = [];
+  const num = (k, lo, hi, label, int = true) => {
+    if (!(k in body)) return;
+    const v = Number(body[k]);
+    if (body[k] === '' || body[k] == null || !Number.isFinite(v) || (int && !Number.isInteger(v)) || v < lo || v > hi) errors.push(`${label} ska vara ${int ? 'ett heltal' : 'ett tal'} mellan ${lo} och ${hi}.`);
+    else out[k] = v;
+  };
+  num('launchLevel', 0, 1, 'Nivån i lanseringen', false);
+  num('dailyMax', 0, 100, 'Högst per dag efter lanseringen');
+  num('morningPct', 0, 100, 'Andelen på morgonen');
+  num('price', 0, 100000, 'Priset');
+  if ('useIndustryWindows' in body) {
+    if (typeof body.useIndustryWindows !== 'boolean') errors.push('Branschtider ska vara på eller av.'); else out.useIndustryWindows = body.useIndustryWindows;
+  }
+  if ('skipDays' in body) {
+    const list = Array.isArray(body.skipDays) ? body.skipDays : null;
+    if (!list || list.length > 100 || !list.every(isDate)) errors.push('Lediga dagar ska vara datum (ÅÅÅÅ-MM-DD), högst 100.');
+    else out.skipDays = [...new Set(list)].sort();
+  }
+  if ('dayLimits' in body) {
+    const m = body.dayLimits && typeof body.dayLimits === 'object' && !Array.isArray(body.dayLimits) ? body.dayLimits : null;
+    const merged = { ...(current.dayLimits || {}) };
+    let bad = !m;
+    for (const [d, v] of Object.entries(m || {})) {
+      if (!isDate(d)) { bad = true; break; }
+      if (v === null) { delete merged[d]; continue; }
+      if (!Number.isInteger(v) || v < 0 || v > 100) { bad = true; break; }
+      merged[d] = v;
+    }
+    if (bad || Object.keys(merged).length > 100) errors.push('En egen gräns ska vara ett datum och ett heltal mellan 0 och 100 (högst 100 dagar).');
+    else out.dayLimits = merged;
+  }
+  if ('refill' in body) {
+    const r = body.refill && typeof body.refill === 'object' && !Array.isArray(body.refill) ? body.refill : null;
+    const merged = { ...(current.refill || {}) };
+    const lim = { factor: [1, 10], minTarget: [0, 500], maxPagesPerNight: [0, 100] };
+    let bad = !r;
+    for (const [k, v] of Object.entries(r || {})) {
+      if (k === 'on' && typeof v === 'boolean') merged.on = v;
+      else if (lim[k] && Number.isInteger(v) && v >= lim[k][0] && v <= lim[k][1]) merged[k] = v;
+      else { bad = true; break; }
+    }
+    if (bad) errors.push('Påfyllningen: på/av, faktor 1-10, lägsta mål 0-500, SCB-sidor per natt 0-100.');
+    else out.refill = merged;
+  }
+  const known = ['launchLevel', 'dailyMax', 'morningPct', 'price', 'useIndustryWindows', 'skipDays', 'dayLimits', 'refill'];
+  const unknown = Object.keys(body || {}).filter(k => !known.includes(k));
+  if (unknown.length) errors.push('Kan inte ändras här: ' + unknown.join(', ') + '.');
+  return errors.length ? { ok: false, errors } : { ok: true, patch: out };
+}
