@@ -1190,6 +1190,10 @@ async function handsendPicks(env, n, site, fetchFn = fetch) {
     if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers: 50 anrop per begäran)
     if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
     const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
+    // 'none' = vår gratis kontroll hittade ingen hemsida. Med Google-nyckel inlagd väntar sådana företag på Googles
+    // hemsidekontroll (nattpåfyllningen), så inget handmejl säger "ingen hemsida" till ett företag som har en.
+    // Nyckeln var utgången natten till 19 dec 2026 (Atlas uppgift G2).
+    if (env.GOOGLE_MAPS_KEY && lead.web_status === 'none' && !lead.google_checked_at) { skipped.push({ id: lead.id, why: 'Google-kontroll saknas' }); continue; }
     const msg = O.firstMailText(lead, `${site}/demo/${demoSlug(lead.name) || 'x'}`, site);
     const d = Q.decide(lead, 0, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: day, settings: s, msg });
     if (!d.send) { skipped.push({ id: lead.id, why: d.reason }); continue; }

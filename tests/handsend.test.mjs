@@ -111,4 +111,23 @@ db.prepare("INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, '{\"e
 d = await (await call('/api/stats/handsend?n=5')).json();
 eq(d.picks.length, 0, 'emergency stop: nothing'); ok(d.stopped);
 
+// 6. With a Google key configured, a 'none' company waits for Google's website check (task G2, 2026-12-19: the key had
+//    expired and the refill could not check anyone); checked ones and ones whose own check found something still go.
+db.prepare('DELETE FROM outreach_settings').run();
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+const gIns = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, org_nr, google_checked_at) VALUES ('scb', ?, ?, ?, ?, 'Gävle', 'salon', ?, 200, ?, ?)`);
+gIns.run(org(11), 'Ej Googlad AB', 'ej googlad', 'info@ejgooglad.se', 'none', org(11), null);
+gIns.run(org(12), 'Googlad AB', 'googlad', 'info@googlad.se', 'none', org(12), '2026-12-18 01:00:00');
+gIns.run(org(13), 'Bokad AB', 'bokad', 'info@bokad.se', 'bokadirekt', org(13), null);
+const genv = { ...env, GOOGLE_MAPS_KEY: 'test-key' };
+d = await (await worker.fetch(new Request(SITE + '/api/stats/handsend?n=10', { headers: { authorization: 'Bearer ' + TOKEN } }), genv, {})).json();
+const gIds = d.picks.map(p => p.id);
+ok(!gIds.includes(idOf(11)) && d.skipped.some(s => s.id === idOf(11) && s.why === 'Google-kontroll saknas'), 'none + not Google-checked: waits');
+ok(gIds.includes(idOf(12)), 'none + Google-checked: picked');
+ok(gIds.includes(idOf(13)), 'bokadirekt (own check found something): picked without Google');
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE lead_id = ?").get(idOf(11)).c, 0, 'nothing held for the waiting company');
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+d = await (await call('/api/stats/handsend?n=10')).json();
+ok(d.picks.some(p => p.id === idOf(11)), 'without a Google key the free check is enough (old behaviour)');
+
 console.log(`handsend: ${n} checks passed`);
