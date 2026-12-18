@@ -927,6 +927,11 @@ async function leadEvents(env, id) {
 async function leadHistory(env, id) {
   return (await env.DB.prepare("SELECT step, day FROM outreach_queue WHERE lead_id = ? AND status = 'sent' ORDER BY step").bind(id).all()).results;
 }
+const OUTREACH_ORPHANS_SQL = [
+  'DELETE FROM mail_log WHERE lead_id IS NOT NULL AND lead_id NOT IN (SELECT id FROM leads)',
+  'DELETE FROM outreach_queue WHERE lead_id NOT IN (SELECT id FROM leads)',
+  'UPDATE outreach_events SET lead_id = NULL, detail = NULL WHERE lead_id IS NOT NULL AND lead_id NOT IN (SELECT id FROM leads)',
+];
 async function contactedSet(env) {
   const rows = (await env.DB.prepare("SELECT l.org_nr, l.email FROM leads l WHERE l.id IN (SELECT lead_id FROM outreach_queue WHERE step = 0 AND status IN ('sent', 'pending', 'failed')) OR l.id IN (SELECT lead_id FROM mail_log WHERE kind = 'first' AND mode IN ('sent', 'pending', 'failed'))").all()).results;
   const out = new Set();
@@ -1333,6 +1338,10 @@ export default {
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
       ...L.RETENTION_SQL.map(sql => env.DB.prepare(sql)),
+      // A deleted lead takes its outreach rows with it (privacy page: no answer = deleted after 6 months). Events keep only
+      // kind/step/time for the weekly numbers. A company found again in SCB later is a new lead (AUTOINCREMENT ids): one
+      // fresh first mail, as Oliver asked on 2026-12-18 ("a fresh new one 6 months later").
+      ...OUTREACH_ORPHANS_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
       env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
     ]);
