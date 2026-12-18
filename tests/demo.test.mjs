@@ -143,6 +143,7 @@ test('trades demo (mall3): company, town, address and phone in; Norrbergs El and
   assert.equal((h.match(/sendBeacon\('\/api\/hit'/g) || []).length, 1, 'trades demo keeps the counter');
   assert.ok(!/(href|src)="(img|fonts)\//.test(h), 'asset paths start at the root');
   assert.equal((h.match(/<\/body>/g) || []).length, 1);
+  assert.match(h, /<ul class="places" aria-label="Orter där vi arbetar"><li>Gävle<\/li><\/ul>/, 'service area keeps its label (no literal $1)');
 });
 test('trades demo without phone or street: demo number stays marked, town only', () => {
   const h = renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' });

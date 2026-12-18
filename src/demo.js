@@ -151,7 +151,9 @@ export function renderTradesDemo(template, { name: company, city, street, postco
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Norrbergs (?:El|Rör|Måleri) AB/g, name, 'name');
   sub(/Om Norrbergs (?:El|Rör|Måleri)</, `Om ${name}<`, 'about eyebrow');
-  sub(/<ul class="places"([^>]*)>[\s\S]*?<\/ul><p class="note">[^<]*<\/p>/, `<ul class="places"$1><li>${town}</li></ul>`, 'service area');
+  // sub() inserts its text literally (no $1), so the list's own attributes are read here and put back
+  const placesAttrs = (h.match(/<ul class="places"([^>]*)>/) || [])[1] || '';
+  sub(/<ul class="places"([^>]*)>[\s\S]*?<\/ul><p class="note">[^<]*<\/p>/, `<ul class="places"${placesAttrs}><li>${town}</li></ul>`, 'service area');
   sub(/Björkvik/g, town, 'town');
   sub(/<address>[^<]*<br>[^<]*<\/address><span class="note">[^<]*<\/span>/,
     `<address>${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</address>`, 'address');
