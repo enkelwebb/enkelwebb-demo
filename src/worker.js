@@ -931,7 +931,7 @@ async function leadHistory(env, id) {
   return (await env.DB.prepare("SELECT step, day FROM outreach_queue WHERE lead_id = ? AND status = 'sent' ORDER BY step").bind(id).all()).results;
 }
 async function contactedSet(env) {
-  const rows = (await env.DB.prepare("SELECT l.org_nr, l.email FROM leads l WHERE l.id IN (SELECT lead_id FROM outreach_queue WHERE step = 0 AND status IN ('sent', 'pending', 'failed')) OR l.id IN (SELECT lead_id FROM mail_log WHERE kind = 'first' AND mode IN ('sent', 'pending', 'failed'))").all()).results;
+  const rows = (await env.DB.prepare("SELECT l.org_nr, l.email FROM leads l WHERE l.id IN (SELECT lead_id FROM outreach_queue WHERE step = 0 AND status IN ('sent', 'pending', 'failed')) OR l.id IN (SELECT lead_id FROM mail_log WHERE kind = 'first' AND mode IN ('sent', 'pending', 'failed', 'hand'))").all()).results;
   const out = new Set();
   for (const r of rows) { if (r.org_nr) out.add(String(r.org_nr).replace(/\D/g, '').slice(-10)); if (r.email) out.add(String(r.email).trim().toLowerCase()); }
   return out;
@@ -1150,6 +1150,83 @@ async function outreachOverview(env, now = new Date()) {
   };
 }
 
+// ── Handskickade mejl (H1, Oliver 2026-12-18, kort ew-outreach-under-100 B) ──────────────────
+// Ingen mejltjänst under 100 kr/mån tillåter kalla mejl till företag, så Oliver skickar 5 mejl i veckan själv från
+// sin Outlook. Atlas hämtar veckans urval här, lägger dem som utkast i hans brevlåda och markerar dem skickade först när
+// mejlet syns i Skickat. Samma regler som det automatiska utskicket: FIRST_MAIL_SQL, spärrlistan, sequence.js decide
+// (AB/HB/KB, allmän företagsadress, inte redan kontaktad, texten har avsändare, nej tack och SCB-raden) och en färsk
+// SCB-spärrkontroll. Ett mejl per företag, inga påminnelser (inga rader i outreach_queue).
+// mail_log: mode 'hand' = valt och utkast lagt (blockerar alla andra utskick till företaget),
+// 'sent' = Oliver har skickat, 'hand_dropped' = utkastet togs bort utan att skickas (företaget kan väljas igen).
+export const HANDSEND_MAX = 10;
+async function handsendPicks(env, n, site, fetchFn = fetch) {
+  const s = await loadOutreachSettings(env);
+  if (s.emergencyStop) return { picks: [], stopped: 'nödstopp i admin' };
+  const day = stockholmDay(), block = await getBlocklist(env), templates = {};
+  const tpl = async k => (templates[templatePath(k)] ??= await demoTemplate(site, env, k));
+  const item = async (lead, logId, since) => {
+    const demo = await ensureDemo(env, lead, site, tpl);   // finns en färsk demo återanvänds den, annars ny (30 dagar)
+    const m = O.firstMailText(lead, demo.url, site);
+    await env.DB.prepare('UPDATE mail_log SET to_addr = ?, subject = ?, body = ?, demo_slug = ? WHERE id = ?').bind(m.to, m.subject, m.body, demo.slug, logId).run();
+    return { id: lead.id, name: lead.name, to: m.to, subject: m.subject, body: m.body, demo_url: demo.url, since };
+  };
+  // Öppna utkast först (samma företag tills Oliver skickat eller Atlas tagit bort dem), så högst n är öppna samtidigt.
+  const open = (await env.DB.prepare("SELECT m.id AS log_id, m.day, l.* FROM mail_log m JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'first' AND m.mode = 'hand' ORDER BY m.id").all()).results;
+  const picks = [], skipped = [];
+  for (const o of open) {
+    if (picks.length >= n) break;
+    const stop = Q.stopReason(o, await leadEvents(env, o.id));
+    if (stop || O.blocked(o, block) || Number(o.do_not_call) || Number(o.ordered)) {   // svarade, sa nej tack eller spärrades medan utkastet låg
+      await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = ? WHERE id = ?").bind(stop || 'spärrad', o.log_id), logEvent(env, o.id, 'skip', 0, 'handutkast: ' + (stop || 'spärrad'))]);
+      skipped.push({ id: o.id, why: stop || 'spärrad' }); continue;
+    }
+    picks.push(await item(o, o.log_id, o.day));
+  }
+  if (picks.length >= n) return { picks, skipped, day };
+  const contacted = await contactedSet(env);
+  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(HANDSEND_MAX * 6).all()).results;
+  let scbChecks = 0;
+  for (const r of rows) {
+    if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers: 50 anrop per begäran)
+    if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
+    const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
+    const msg = O.firstMailText(lead, `${site}/demo/${demoSlug(lead.name) || 'x'}`, site);
+    const d = Q.decide(lead, 0, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: day, settings: s, msg });
+    if (!d.send) { skipped.push({ id: lead.id, why: d.reason }); continue; }
+    scbChecks++;
+    const scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn);
+    if (scb.ok === false) {
+      await env.DB.batch([logEvent(env, lead.id, 'restriction', 0, scb.reason),
+        env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND ordered = 0").bind(lead.id)]);
+      skipped.push({ id: lead.id, why: scb.reason }); continue;
+    }
+    if (scb.ok !== true) { skipped.push({ id: lead.id, why: scb.reason }); continue; }
+    const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, day) VALUES (?, 'first', 'hand', ?, ?) RETURNING id").bind(lead.id, msg.to, day).first();
+    try { picks.push(await item(lead, log.id, day)); }
+    catch (e) {                                                 // ingen demo = inget mejl
+      await env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = ? WHERE id = ?").bind('ingen demo: ' + String(e && e.message || e).slice(0, 200), log.id).run();
+      skipped.push({ id: lead.id, why: 'ingen demo' }); continue;
+    }
+    contacted.add(String(lead.org_nr || '').replace(/\D/g, '').slice(-10)); contacted.add(String(lead.email).trim().toLowerCase());
+  }
+  return { picks, skipped, day };
+}
+// Oliver har skickat (Atlas såg mejlet i Skickat) eller utkastet togs bort. Bara rader i läge 'hand'.
+async function handsendMark(env, leadId, what) {
+  const row = await env.DB.prepare("SELECT id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'hand' ORDER BY id DESC LIMIT 1").bind(leadId).first();
+  if (!row) return { status: 404, body: { error: 'Inget öppet handutkast för företaget.' } };
+  const day = stockholmDay();
+  if (what === 'sent') {
+    await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'sent', day = ? WHERE id = ?").bind(day, row.id),
+      env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(day, leadId),
+      logEvent(env, leadId, 'sent', 0, 'skickat för hand')]);
+  } else {
+    await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = 'borttaget utkast' WHERE id = ?").bind(row.id),
+      logEvent(env, leadId, 'skip', 0, 'handutkast borttaget')]);
+  }
+  return { status: 200, body: { ok: true, id: leadId, day } };
+}
+
 async function receiveOrder(req, env) {
   if (!sameOrigin(req)) return json({ error: 'Ogiltig förfrågan.' }, 403);
   if (!/application\/x-www-form-urlencoded/i.test(req.headers.get('content-type') || '')) return json({ error: 'Fel format.' }, 415);
@@ -1342,6 +1419,21 @@ export default {
         const st = await loadOutreachSettings(env);
         return json({ days, settings: { paused: st.paused, pauseReason: st.pauseReason || null, emergencyStop: st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax },
           todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env), ...S.summarize(rows) });
+      }
+      // Handskickade mejl (H1): veckans urval till Atlas (GET) och "skickat"/"borttaget" tillbaka (POST). STATS_TOKEN.
+      if (p === '/api/stats/handsend' || /^\/api\/stats\/handsend\/\d+\/(sent|drop)$/.test(p)) {
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        if (p === '/api/stats/handsend') {
+          if (req.method !== 'GET') return json({ error: 'Finns inte.' }, 405, { allow: 'GET' });
+          const n = Math.min(HANDSEND_MAX, Math.max(1, Number(url.searchParams.get('n')) || 5));
+          return json(await handsendPicks(env, n, env.SITE_URL || url.origin));
+        }
+        if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 405, { allow: 'POST' });
+        const [, id, what] = p.match(/^\/api\/stats\/handsend\/(\d+)\/(sent|drop)$/);
+        const r = await handsendMark(env, Number(id), what);
+        return json(r.body, r.status);
       }
       const authed = await isAdmin(req, env);
       if (isApi) {

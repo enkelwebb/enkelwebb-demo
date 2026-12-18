@@ -1,0 +1,114 @@
+// Hand-sent mails (H1, card ew-outreach-under-100 B): Atlas fetches the week's picks with STATS_TOKEN, drafts them in
+// Oliver's Outlook, and marks each sent once it is in Sent. SQLite as D1, fake SCB, nothing goes to the net.
+// Run: node tests/handsend.test.mjs
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+registerHooks({
+  load(url, ctx, next) {
+    if (url.endsWith('.html')) return { format: 'module', shortCircuit: true, source: 'export default ' + JSON.stringify(readFileSync(fileURLToPath(url), 'utf8')) };
+    return next(url, ctx);
+  },
+});
+const worker = (await import('../src/worker.js')).default;
+console.error = () => {};
+const db = new DatabaseSync(':memory:');
+function stmt(sql, args = []) {
+  return {
+    bind: (...a) => stmt(sql, a),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
+    run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
+    exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
+  };
+}
+const D1 = { prepare: sql => stmt(sql), batch: async list => { db.exec('BEGIN'); try { const o = list.map(s => s.exec()); db.exec('COMMIT'); return o; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+const SITE = 'https://enkelwebben.se', TOKEN = 'atlas-stats-token-0123456789';
+const env = { DB: D1, ADMIN_PASSWORD: 'test-losenord-123', STATS_TOKEN: TOKEN, OUTREACH_MODE: 'trial', SCB_API_KEY: 'k', SCB_API_BASE: 'https://scb.test/v1',
+  ASSETS: { fetch: async req => { const p = new URL(req.url).pathname; try { return /^\/mall[\w-]*$/.test(p) ? new Response(readFileSync(new URL('..' + p + '.html', import.meta.url), 'utf8')) : new Response('nf', { status: 404 }); } catch { return new Response('nf', { status: 404 }); } } } };
+let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
+
+const RESTRICTED = '5590000003'; let scbCalls = 0;
+globalThis.fetch = async url => {
+  const u = new URL(url);
+  if (u.host !== 'scb.test') throw new Error('unexpected fetch ' + url);
+  scbCalls++;
+  const org = u.pathname.match(/(\d{10,12})/)[1].slice(-10);
+  if (u.pathname.includes('/juridiskaenheter/')) return Response.json({ reklamSparrTyp: 1, epostSparrTyp: 1 });
+  return Response.json(org === RESTRICTED ? [{ reklamSparrTyp: 2, epostSparrTyp: 1 }] : [{ reklamSparrTyp: 1, epostSparrTyp: 1 }]);
+};
+await worker.fetch(new Request(SITE + '/admin'), env, {});   // schema
+const ins = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, org_nr) VALUES ('scb', ?, ?, ?, ?, 'Gävle', ?, 'none', ?, ?)`);
+const org = i => '55900000' + String(i).padStart(2, '0');
+for (let i = 1; i <= 9; i++) ins.run(org(i), `Salong ${i} AB`, `salong ${i}`, i === 4 ? 'anna.berg@salong4.se' : `info@salong${i}.se`, i % 3 === 0 ? 'trades' : 'salon', 100 - i, org(i));
+ins.run('8501011234', 'Enskild Firma', 'enskild firma', 'info@ef.se', 'salon', 99, '8501011234');   // sole trader
+db.prepare("INSERT INTO blocklist (pattern, kind) VALUES ('salong2.se', 'domain')").run();
+const idOf = i => db.prepare('SELECT id FROM leads WHERE org_nr = ?').get(org(i)).id;
+
+const call = (path, method = 'GET', tok = TOKEN) => worker.fetch(new Request(SITE + path, { method, headers: tok ? { authorization: 'Bearer ' + tok } : {} }), env, {});
+
+// 1. Only with the right token; without STATS_TOKEN the route does not exist.
+eq((await call('/api/stats/handsend', 'GET', null)).status, 401, 'no token');
+eq((await call('/api/stats/handsend', 'GET', 'wrong-token-wrong-token-wrong')).status, 401, 'wrong token');
+eq((await worker.fetch(new Request(SITE + '/api/stats/handsend'), { ...env, STATS_TOKEN: '' }, {})).status, 404, 'no token configured');
+eq((await call('/api/stats/handsend', 'POST')).status, 405, 'picks are GET only');
+
+// 2. Five picks, in score order, with the same rules as the automatic sender.
+let r = await call('/api/stats/handsend?n=5'); eq(r.status, 200); let d = await r.json();
+const ids = d.picks.map(p => p.id);
+eq(ids.length, 5, 'five picks');
+ok(!ids.includes(idOf(2)), 'blocked domain skipped');
+ok(!ids.includes(idOf(4)), "a person's address skipped");
+ok(!ids.includes(idOf(3)), 'fresh SCB workplace restriction skipped');
+eq(db.prepare('SELECT do_not_call FROM leads WHERE id = ?').get(idOf(3)).do_not_call, 1, 'and never contacted again');
+ok(!ids.includes(db.prepare("SELECT id FROM leads WHERE org_nr = '8501011234'").get().id), 'sole trader skipped');
+eq(ids, [1, 5, 6, 7, 8].map(idOf), 'highest score first');
+const p1 = d.picks[0];
+ok(p1.demo_url.startsWith(SITE + '/demo/') && p1.body.includes(p1.demo_url), 'own demo page, link in the text');
+eq(db.prepare('SELECT count(*) c FROM demos').get().c, 5, 'demo pages created');
+ok(/Oliver Norr Wass/.test(p1.body) && /nej tack/.test(p1.body) && /SCB/.test(p1.body) && p1.subject === 'Gjorde ett förslag på hemsida åt Salong 1 AB', 'approved first-mail text word for word');
+eq(p1.to, 'info@salong1.se');
+eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'hand'").get().c, 5, 'held as hand drafts');
+eq(db.prepare('SELECT count(*) c FROM leads WHERE emailed IS NOT NULL').get().c, 0, 'nothing marked e-mailed yet');
+
+// 3. Asking again gives the same five (no new SCB checks, no new demos); the automatic queue can't pick them.
+const before = scbCalls;
+d = await (await call('/api/stats/handsend?n=5')).json();
+eq(d.picks.map(p => p.id), ids, 'same open drafts again'); eq(scbCalls, before, 'no new SCB checks');
+eq(db.prepare('SELECT count(*) c FROM demos').get().c, 5, 'no new demos');
+await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.parse('2026-12-22T05:00:00Z') }, env);
+const queued = db.prepare('SELECT lead_id FROM outreach_queue').all().map(x => x.lead_id);
+ok(ids.every(id => !queued.includes(id)), 'the automatic sender never plans a hand-picked company');
+ok(queued.includes(idOf(9)), 'it planned the next company instead');
+const ex = await (await call('/api/stats/handsend?n=6')).json();
+ok(!ex.picks.some(p => p.id === idOf(9)), 'a company planned by the queue is not hand-picked');
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand' AND lead_id NOT IN (" + ids.join(',') + ')').run();
+db.prepare('DELETE FROM outreach_queue').run();   // the trial day is over
+
+// 4. Sent: lead marked e-mailed, event logged, it never comes back; dropped: it can be picked again later.
+eq((await call(`/api/stats/handsend/${ids[0]}/sent`, 'GET')).status, 405, 'marking is POST only');
+r = await call(`/api/stats/handsend/${ids[0]}/sent`, 'POST'); eq(r.status, 200);
+ok(db.prepare('SELECT emailed FROM leads WHERE id = ?').get(ids[0]).emailed, 'lead e-mailed');
+eq(db.prepare("SELECT mode FROM mail_log WHERE lead_id = ?").get(ids[0]).mode, 'sent');
+eq(db.prepare("SELECT detail FROM outreach_events WHERE lead_id = ? AND kind = 'sent'").get(ids[0]).detail, 'skickat för hand');
+eq((await call(`/api/stats/handsend/${ids[0]}/sent`, 'POST')).status, 404, 'cannot be marked twice');
+eq((await call(`/api/stats/handsend/${ids[1]}/drop`, 'POST')).status, 200, 'draft dropped');
+d = await (await call('/api/stats/handsend?n=5')).json();
+eq(d.picks.length, 5);
+ok(!d.picks.some(p => p.id === ids[0]), 'a sent company never comes back');
+ok(d.picks.some(p => p.id === ids[1]), 'a dropped one can be picked again');
+ok(d.picks.some(p => p.id === idOf(9)), 'the next one fills the free place');
+
+// 5. A company that says "nej tack" while its draft waits is dropped; the emergency stop gives nothing.
+db.prepare("INSERT INTO outreach_events (lead_id, kind, step, detail) VALUES (?, 'decline', 0, 'nej tack')").run(ids[2]);
+d = await (await call('/api/stats/handsend?n=5')).json();
+ok(!d.picks.some(p => p.id === ids[2]) && d.skipped.some(s => s.id === ids[2]), 'declined while waiting: dropped');
+eq(db.prepare("SELECT mode FROM mail_log WHERE lead_id = ? ORDER BY id DESC").get(ids[2]).mode, 'hand_dropped');
+db.prepare("INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, '{\"emergencyStop\":true}')").run();
+d = await (await call('/api/stats/handsend?n=5')).json();
+eq(d.picks.length, 0, 'emergency stop: nothing'); ok(d.stopped);
+
+console.log(`handsend: ${n} checks passed`);

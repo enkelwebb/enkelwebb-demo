@@ -9,13 +9,14 @@ export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'pa
 // Stricter than the admin's EMAIL_RE on purpose: no quotes, commas or brackets in an address a machine sends to.
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
 
+// mode 'hand' = picked for a hand-sent mail (H1, below): Atlas has drafted it in Oliver's mailbox; no machine may mail it too.
 // Same rule as admin.html `firstMail`, in SQL: SCB, has e-mail, never e-mailed, not asked/ordered/refused/chain/wrong,
 // no outcome, no own website. Highest score first, oldest first on a tie.
 export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, kind, org_nr FROM leads
   WHERE source = 'scb' AND email IS NOT NULL AND email <> '' AND coalesce(emailed, '') = '' AND coalesce(email_ok, 0) = 0
     AND coalesce(interested, 0) = 0 AND coalesce(ordered, 0) = 0 AND coalesce(do_not_call, 0) = 0 AND coalesce(chain, 0) = 0
     AND coalesce(wrong_reason, '') = '' AND coalesce(outcome, '') = '' AND web_status IN (${FIRST_WEB.map(w => `'${w}'`).join(', ')})
-    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = leads.id AND m.kind = 'first' AND m.mode IN ('pending', 'sent', 'failed'))
+    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = leads.id AND m.kind = 'first' AND m.mode IN ('pending', 'sent', 'failed', 'hand'))
   ORDER BY coalesce(score, 0) DESC, id ASC LIMIT ?`;
 
 // Blocklist (chains, opt-outs): e-mail domain or normalized name. Bad-looking addresses are skipped too.
