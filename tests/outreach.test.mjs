@@ -28,7 +28,7 @@ function stmt(sql, args = []) {
 }
 const D1 = { prepare: sql => stmt(sql), batch: async list => { db.exec('BEGIN'); try { const o = list.map(s => s.exec()); db.exec('COMMIT'); return o; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
 const PW = 'test-losenord-123';
-const env = { DB: D1, ADMIN_PASSWORD: PW, OUTREACH_MODE: 'trial', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
+const env = { DB: D1, ADMIN_PASSWORD: PW, OUTREACH_MODE: 'trial', OUTREACH_ENGINE: 'nightly', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
 const SITE = 'https://enkelwebben.se';
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
 

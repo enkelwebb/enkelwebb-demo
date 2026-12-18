@@ -8,6 +8,7 @@ import { scbPage, ScbError } from './scb.js';
 import { renderDemoFor, templatePath, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
 import * as O from './outreach.js';
 import * as SC from './sendcal.js';
+import * as Q from './sequence.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -47,6 +48,13 @@ const SCHEMA = [
   // Skarpt läge: 'pending' (skrivs innan API-anropet) -> 'sent' eller 'failed'. msg_id = vårt Message-ID.
   `CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, mode TEXT NOT NULL, to_addr TEXT, subject TEXT, body TEXT, demo_slug TEXT, day TEXT, msg_id TEXT, error TEXT, created TEXT DEFAULT (datetime('now')))`,
   // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
+  // Utskick enligt sändkalendern (S2): inställningar (en JSON-rad, ändras i admin), kön per dag och händelser per företag.
+  `CREATE TABLE IF NOT EXISTS outreach_settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL, updated TEXT DEFAULT (datetime('now')))`,
+  `CREATE TABLE IF NOT EXISTS outreach_queue (id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL, step INTEGER NOT NULL, day TEXT NOT NULL, planned_at TEXT NOT NULL, status TEXT NOT NULL, reason TEXT, mail_log_id INTEGER, sent_at TEXT, created TEXT DEFAULT (datetime('now')))`,
+  `CREATE INDEX IF NOT EXISTS outreach_queue_day ON outreach_queue(day, status, planned_at)`,
+  `CREATE INDEX IF NOT EXISTS outreach_queue_lead ON outreach_queue(lead_id, status)`,
+  `CREATE TABLE IF NOT EXISTS outreach_events (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, step INTEGER, detail TEXT, at TEXT DEFAULT (datetime('now')))`,
+  `CREATE INDEX IF NOT EXISTS outreach_events_lead ON outreach_events(lead_id, kind)`,
   `CREATE TABLE IF NOT EXISTS google_usage (period TEXT NOT NULL, sku TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(period, sku))`,
   `CREATE TABLE IF NOT EXISTS google_areas (area TEXT PRIMARY KEY, barbers INTEGER, tiles TEXT, pending TEXT, requests INTEGER, found INTEGER, searched_at TEXT DEFAULT (datetime('now')))`,
 ];
@@ -862,6 +870,147 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   return { mode: 'live', sent, failed, day };
 }
 
+// ── Utskick enligt sändkalendern (S2, Olivers schemaläggning 2026-12-18) ──────────────────
+// Var 5:e minut: (1) planerade rader från tidigare dagar blir 'missed' (missade dagar tas aldrig igen),
+// (2) första körningen en dag planerar dagen: påminnelser som är dags först, sedan nya företag, varje rad kontrollerad
+// (sequence.js decide), utspridda i dagens fönster (sendcal.js planDay), högst dagens gräns; resten väntar till nästa dag,
+// (3) rader vars minut har passerat kontrolleras igen (svar, spärr, frånvaro, färsk SCB-kontroll) och skickas.
+// Trial: allt utom själva sändningen (raden blir 'trial' och texten hamnar i mail_log som 'trial').
+async function loadOutreachSettings(env) {
+  const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first().catch(() => null);
+  let over = {};
+  try { over = row ? JSON.parse(row.json) : {}; } catch { over = {}; }
+  return SC.settingsWith(over);
+}
+const STEP_KIND = ['first', 'followup', 'followup2'];
+async function leadEvents(env, id) {
+  return (await env.DB.prepare('SELECT kind, detail, at FROM outreach_events WHERE lead_id = ? ORDER BY id').bind(id).all()).results;
+}
+async function leadHistory(env, id) {
+  return (await env.DB.prepare("SELECT step, day FROM outreach_queue WHERE lead_id = ? AND status = 'sent' ORDER BY step").bind(id).all()).results;
+}
+async function contactedSet(env) {
+  const rows = (await env.DB.prepare("SELECT l.org_nr, l.email FROM leads l WHERE l.id IN (SELECT lead_id FROM outreach_queue WHERE step = 0 AND status IN ('sent', 'pending', 'failed')) OR l.id IN (SELECT lead_id FROM mail_log WHERE kind = 'first' AND mode IN ('sent', 'pending', 'failed'))").all()).results;
+  const out = new Set();
+  for (const r of rows) { if (r.org_nr) out.add(String(r.org_nr).replace(/\D/g, '').slice(-10)); if (r.email) out.add(String(r.email).trim().toLowerCase()); }
+  return out;
+}
+// Texten för ett steg. Påminnelse 2 har ingen godkänd text än (S6 + kortet ew-texts-in-your-name): då skickas inget.
+function stepText(lead, step, demoUrl, site) {
+  if (step === 0) return O.firstMailText(lead, demoUrl, site);
+  if (step === 1) return demoUrl ? O.followUpText(lead, demoUrl) : null;
+  return typeof O.followUp2Text === 'function' && demoUrl ? O.followUp2Text(lead, demoUrl) : null;
+}
+const logEvent = (env, lead_id, kind, step, detail) => env.DB.prepare('INSERT INTO outreach_events (lead_id, kind, step, detail) VALUES (?, ?, ?, ?)').bind(lead_id, kind, step, detail == null ? null : String(detail).slice(0, 300));
+
+async function planOutreachDay(env, s, date, mode, site) {
+  const limit = SC.dayLimit(date, s);
+  const stmts = [env.DB.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)').bind('outreach_plan_' + date, String(limit))];
+  if (mode === 'trial') stmts.push(env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'"));
+  if (limit <= 0) { await env.DB.batch(stmts); return { date, limit, planned: 0 }; }
+  const block = await getBlocklist(env), contacted = await contactedSet(env);
+  const items = [], skipped = [];
+  const consider = async (lead, step) => {
+    const demo = step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}`
+      : await env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(lead.id).first('slug').then(x => x && `${site}/demo/${x}`);
+    const msg = stepText(lead, step, demo, site);
+    const d = Q.decide(lead, step, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: date, settings: s, msg });
+    if (!d.send) { skipped.push(lead.id); stmts.push(logEvent(env, lead.id, 'skip', step, d.reason)); return; }
+    items.push({ id: lead.id, industry: lead.kind || null, step });
+  };
+  // Påminnelser som är dags (bara efter skarpt skickade mejl).
+  const sentLeads = (await env.DB.prepare("SELECT DISTINCT lead_id FROM outreach_queue WHERE status = 'sent'").all()).results.map(r => r.lead_id);
+  for (const id of sentLeads) {
+    const next = Q.nextStep(await leadHistory(env, id), s);
+    if (!next || next.step === 0 || next.due > date) continue;
+    const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
+    if (lead) await consider(lead, next.step);
+  }
+  // Nya företag: samma urval som förut (FIRST_MAIL_SQL), utom de som redan står i kön.
+  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(limit * 4).all()).results
+    .filter(l => !contacted.has(String(l.org_nr || '').replace(/\D/g, '').slice(-10)));
+  for (const r of rows) {
+    if (items.length >= limit * 2) break;
+    if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
+    const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
+    await consider(lead, 0);
+  }
+  const plan = SC.planDay(date, items, s);
+  const stepOf = new Map(items.map(i => [i.id, i.step]));
+  for (const sl of plan.slots) stmts.push(env.DB.prepare("INSERT INTO outreach_queue (lead_id, step, day, planned_at, status) VALUES (?, ?, ?, ?, 'planned')").bind(sl.id, stepOf.get(sl.id), date, sl.at));
+  await env.DB.batch(stmts);
+  return { date, limit, planned: plan.slots.length, carried: plan.carried.length, skipped: skipped.length };
+}
+
+async function sendQueued(env, s, row, date, mode, site, ctx) {
+  const done = (status, reason, extra = []) => env.DB.batch([env.DB.prepare('UPDATE outreach_queue SET status = ?, reason = ? WHERE id = ?').bind(status, reason || null, row.id), ...extra]);
+  const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(row.lead_id).first();
+  if (!lead) return done('skipped', 'företaget är borttaget');
+  const events = await leadEvents(env, lead.id), history = await leadHistory(env, lead.id);
+  const ownDemo = await env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(lead.id).first('slug');
+  const demoUrl = ownDemo ? `${site}/demo/${ownDemo}` : row.step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}` : null;
+  const msg = stepText(lead, row.step, demoUrl, site);
+  const d = Q.decide(lead, row.step, { blocklist: ctx.block, contacted: ctx.contacted, events, history, today: date, settings: s, msg });
+  if (!d.send) return done('skipped', d.reason, [logEvent(env, lead.id, 'skip', row.step, d.reason)]);
+  const scb = await Q.scbFreshCheck(env, lead.org_nr, ctx.fetch);
+  if (scb.ok === false) {
+    return done('skipped', scb.reason, [logEvent(env, lead.id, 'restriction', row.step, scb.reason),
+      env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND ordered = 0").bind(lead.id)]);
+  }
+  if (scb.ok !== true) return done('skipped', scb.reason, [logEvent(env, lead.id, 'skip', row.step, scb.reason)]);
+  const kind = STEP_KIND[row.step];
+  if (mode === 'trial') {
+    return done('trial', null, [env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, ?, 'trial', ?, ?, ?, ?, ?)")
+      .bind(lead.id, kind, msg.to, msg.subject, msg.body, ownDemo || demoSlug(lead.name) || null, date)]);
+  }
+  if (!ctx.send) return done('skipped', 'inget mejlkonto');
+  let demo = { url: demoUrl, slug: ownDemo };
+  if (row.step === 0) {
+    try { demo = await ensureDemo(env, lead, site, async k => (ctx.templates[templatePath(k)] ??= await demoTemplate(site, env, k))); }
+    catch (e) { return done('skipped', 'ingen demo: ' + (e && e.message)); }
+  }
+  const m = stepText(lead, row.step, demo.url, site);
+  const messageId = O.messageId(lead.id, kind, date);
+  const first = row.step ? await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(lead.id).first('msg_id') : null;
+  const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
+    .bind(lead.id, kind, m.to, m.subject, m.body, demo.slug, date, messageId).first();
+  await env.DB.prepare("UPDATE outreach_queue SET status = 'pending', mail_log_id = ? WHERE id = ?").bind(log.id, row.id).run();
+  try { await ctx.send({ ...m, messageId, inReplyTo: first || undefined }); }
+  catch (e) {
+    const why = String(e && e.message || e).slice(0, 300);
+    ctx.failed++;
+    return done('failed', why, [env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(why, log.id), logEvent(env, lead.id, 'send_error', row.step, why)]);
+  }
+  const extra = [env.DB.prepare("UPDATE mail_log SET mode = 'sent' WHERE id = ?").bind(log.id), logEvent(env, lead.id, 'sent', row.step, null),
+    env.DB.prepare("UPDATE outreach_queue SET sent_at = datetime('now') WHERE id = ?").bind(row.id)];
+  if (row.step === 0) extra.push(env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(date, lead.id));
+  ctx.sent++;
+  return done('sent', null, extra);
+}
+
+async function outreachTick(env, now = new Date(), deps = {}) {
+  const mode = env.OUTREACH_MODE;
+  if (mode !== 'trial' && mode !== 'live') return { mode: mode || 'off' };
+  const site = env.SITE_URL || 'https://enkelwebben.se';
+  const s = await loadOutreachSettings(env);
+  const { date } = SC.stockholmParts(now);
+  await env.DB.prepare("UPDATE outreach_queue SET status = 'missed' WHERE status = 'planned' AND day < ?").bind(date).run();
+  let plan = null;
+  if (!(await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind('outreach_plan_' + date).first())) plan = await planOutreachDay(env, s, date, mode, site);
+  const out = { mode, date, plan, sent: 0, failed: 0, checked: 0 };
+  if (s.paused || s.emergencyStop) return { ...out, stopped: s.emergencyStop ? 'nödstopp' : 'pausat' };
+  const due = (await env.DB.prepare("SELECT * FROM outreach_queue WHERE status = 'planned' AND day = ? AND planned_at <= ? ORDER BY planned_at, id LIMIT 5").bind(date, now.toISOString()).all()).results;
+  if (!due.length) return out;
+  const ctx = { block: await getBlocklist(env), contacted: await contactedSet(env), fetch: deps.fetch || fetch, templates: {}, sent: 0, failed: 0,
+    send: mode === 'live' ? O.mailSender(env) : null };
+  for (const row of due) {
+    if (ctx.failed >= 2) { console.error('outreach: två misslyckade utskick i rad, väntar till nästa körning'); break; }
+    await sendQueued(env, s, row, date, mode, site, ctx);
+    out.checked++;
+  }
+  return { ...out, sent: ctx.sent, failed: ctx.failed };
+}
+
 async function api(req, env, path) {
   if (req.method !== 'GET') {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
@@ -921,8 +1070,16 @@ async function api(req, env, path) {
     const q = new URL(req.url).searchParams, today = SC.stockholmParts().date;
     const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '') ? q.get('from') : today;
     const days = Math.min(120, Math.max(1, Number(q.get('days')) || 30));
-    const plan = SC.planSlots(from, SC.dayLimit(from));
-    return json({ today, from, settings: SC.DEFAULT_SETTINGS, days: SC.calendar(from, days), slots: plan, nextSendDay: SC.dayLimit(from) ? from : SC.nextSendDay(from) });
+    const st = await loadOutreachSettings(env);
+    const plan = SC.planSlots(from, SC.dayLimit(from, st), null, st);
+    return json({ today, from, settings: st, days: SC.calendar(from, days, st), slots: plan, nextSendDay: SC.dayLimit(from, st) ? from : SC.nextSendDay(from, st) });
+  }
+  // Kön (S2): en dags rader och de senaste händelserna. Bara läsning.
+  if (path === 'outreach/queue' && req.method === 'GET') {
+    const q = new URL(req.url).searchParams, day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day') || '') ? q.get('day') : SC.stockholmParts().date;
+    const rows = (await env.DB.prepare('SELECT q.id, q.lead_id, l.name, l.kind, q.step, q.day, q.planned_at, q.status, q.reason, q.sent_at FROM outreach_queue q LEFT JOIN leads l ON l.id = q.lead_id WHERE q.day = ? ORDER BY q.planned_at, q.id').bind(day).all()).results;
+    const events = (await env.DB.prepare('SELECT lead_id, kind, step, detail, at FROM outreach_events ORDER BY id DESC LIMIT 100').all()).results;
+    return json({ mode: env.OUTREACH_MODE || 'off', day, limit: SC.dayLimit(day, await loadOutreachSettings(env)), rows, events });
   }
   if (path === 'blocklist/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM blocklist WHERE pattern = ? AND kind = ?').bind(String(body.pattern || ''), String(body.kind || '')).run();
@@ -990,6 +1147,10 @@ export default {
   async scheduled(event, env) {
     if (!env.DB) return;
     await ensureSchema(env);
+    if (event && event.cron === '*/5 * * * *') {
+      if (env.OUTREACH_ENGINE !== 'nightly') { try { await outreachTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('outreach tick', e); } }
+      return;
+    }
     await env.DB.batch([
       env.DB.prepare('DELETE FROM salts WHERE day < ?').bind(daysAgo(1)),
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
@@ -998,8 +1159,11 @@ export default {
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
       env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
     ]);
-    if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
-    else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget
+    // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.
+    if (env.OUTREACH_ENGINE === 'nightly') {
+      if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
+      else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget
+    }
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
       await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
