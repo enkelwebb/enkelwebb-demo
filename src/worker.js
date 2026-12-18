@@ -9,6 +9,7 @@ import { renderDemoFor, templatePath, demoSlug, DEMO_DAYS, hoursLines, ratingLin
 import * as O from './outreach.js';
 import * as SC from './sendcal.js';
 import * as Q from './sequence.js';
+import * as S from './safety.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -883,6 +884,42 @@ async function loadOutreachSettings(env) {
   return SC.settingsWith(over);
 }
 const STEP_KIND = ['first', 'followup', 'followup2'];
+async function saveOutreachSettings(env, patch) {
+  const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first();
+  let cur = {}; try { cur = row ? JSON.parse(row.json) : {}; } catch { cur = {}; }
+  await env.DB.prepare("INSERT OR REPLACE INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now'))").bind(JSON.stringify({ ...cur, ...patch })).run();
+}
+async function eventCounts(env, sinceSql, bind = []) {
+  const rows = (await env.DB.prepare(`SELECT kind, count(*) n FROM outreach_events WHERE at >= ${sinceSql} GROUP BY kind`).bind(...bind).all()).results;
+  return Object.fromEntries(rows.map(r => [r.kind, r.n]));
+}
+// Säkerhet (S4): pausar själv vid studsar över 2 % (minst 20 skickade), vid klagomål och vid fel på mejlkontot.
+// Räknas sedan senaste återstart (admin), annars 30 dagar bakåt.
+async function safetyCheck(env, s) {
+  if (s.paused || s.emergencyStop) return null;
+  const since = await env.DB.prepare("SELECT v FROM meta WHERE k = 'outreach_resumed_at'").first('v');
+  const why = S.pauseReason(await eventCounts(env, since ? '?' : "datetime('now', '-30 days')", since ? [since] : []));
+  if (!why) return null;
+  await saveOutreachSettings(env, { paused: true, pauseReason: why });
+  await logEvent(env, null, 'auto_pause', null, why).run();
+  console.error('outreach: pausat automatiskt: ' + why);
+  return why;
+}
+// Veckosteg (S4): första sändagen varje vecka, bara på riktiga utskick från de senaste 7 dagarna.
+async function weeklyVolumeStep(env, s, date) {
+  const monday = SC.addDays(date, -((SC.weekday(date) + 6) % 7));
+  const key = 'outreach_week_' + monday;
+  if (await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(key).first()) return s;
+  const week = await eventCounts(env, "datetime('now', '-7 days')");
+  const lastLaunch = s.launch.reduce((m, r) => (r[1] > m ? r[1] : m), '');
+  const step = S.weeklyStep(week, s, date <= lastLaunch);
+  const stmts = [env.DB.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)').bind(key, step.why)];
+  await env.DB.batch(stmts);
+  if (!step.change) return s;
+  await saveOutreachSettings(env, step.change);
+  await logEvent(env, null, 'volume_step', null, step.why).run();
+  return SC.settingsWith({ ...s, ...step.change });
+}
 async function leadEvents(env, id) {
   return (await env.DB.prepare('SELECT kind, detail, at FROM outreach_events WHERE lead_id = ? ORDER BY id').bind(id).all()).results;
 }
@@ -904,6 +941,7 @@ function stepText(lead, step, demoUrl, site) {
 const logEvent = (env, lead_id, kind, step, detail) => env.DB.prepare('INSERT INTO outreach_events (lead_id, kind, step, detail) VALUES (?, ?, ?, ?)').bind(lead_id, kind, step, detail == null ? null : String(detail).slice(0, 300));
 
 async function planOutreachDay(env, s, date, mode, site) {
+  if (SC.dayLimit(date, s) > 0) s = await weeklyVolumeStep(env, s, date);
   const limit = SC.dayLimit(date, s);
   const stmts = [env.DB.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)').bind('outreach_plan_' + date, String(limit))];
   if (mode === 'trial') stmts.push(env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'"));
@@ -979,7 +1017,7 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   catch (e) {
     const why = String(e && e.message || e).slice(0, 300);
     ctx.failed++;
-    return done('failed', why, [env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(why, log.id), logEvent(env, lead.id, 'send_error', row.step, why)]);
+    return done('failed', why, [env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(why, log.id), logEvent(env, lead.id, S.isAuthError(why) ? 'auth_error' : 'send_error', row.step, why)]);
   }
   const extra = [env.DB.prepare("UPDATE mail_log SET mode = 'sent' WHERE id = ?").bind(log.id), logEvent(env, lead.id, 'sent', row.step, null),
     env.DB.prepare("UPDATE outreach_queue SET sent_at = datetime('now') WHERE id = ?").bind(row.id)];
@@ -999,6 +1037,8 @@ async function outreachTick(env, now = new Date(), deps = {}) {
   if (!(await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind('outreach_plan_' + date).first())) plan = await planOutreachDay(env, s, date, mode, site);
   const out = { mode, date, plan, sent: 0, failed: 0, checked: 0 };
   if (s.paused || s.emergencyStop) return { ...out, stopped: s.emergencyStop ? 'nödstopp' : 'pausat' };
+  const paused = await safetyCheck(env, s);
+  if (paused) return { ...out, stopped: paused };
   const due = (await env.DB.prepare("SELECT * FROM outreach_queue WHERE status = 'planned' AND day = ? AND planned_at <= ? ORDER BY planned_at, id LIMIT 5").bind(date, now.toISOString()).all()).results;
   if (!due.length) return out;
   const ctx = { block: await getBlocklist(env), contacted: await contactedSet(env), fetch: deps.fetch || fetch, templates: {}, sent: 0, failed: 0,
@@ -1007,6 +1047,7 @@ async function outreachTick(env, now = new Date(), deps = {}) {
     if (ctx.failed >= 2) { console.error('outreach: två misslyckade utskick i rad, väntar till nästa körning'); break; }
     await sendQueued(env, s, row, date, mode, site, ctx);
     out.checked++;
+    if (ctx.failed && await safetyCheck(env, s)) break;
   }
   return { ...out, sent: ctx.sent, failed: ctx.failed };
 }
@@ -1074,6 +1115,15 @@ async function api(req, env, path) {
     const plan = SC.planSlots(from, SC.dayLimit(from, st), null, st);
     return json({ today, from, settings: st, days: SC.calendar(from, days, st), slots: plan, nextSendDay: SC.dayLimit(from, st) ? from : SC.nextSendDay(from, st) });
   }
+  // Paus, återstart och nödstopp (S4). Återstart nollställer räkningen för automatisk paus.
+  if ((m = path.match(/^outreach\/(pause|resume|stop)$/)) && req.method === 'POST') {
+    if (m[1] === 'resume') {
+      await saveOutreachSettings(env, { paused: false, emergencyStop: false, pauseReason: null });
+      await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('outreach_resumed_at', datetime('now'))").run();
+    } else await saveOutreachSettings(env, m[1] === 'stop' ? { emergencyStop: true } : { paused: true, pauseReason: 'pausat i admin' });
+    await logEvent(env, null, 'admin_' + m[1], null, null).run();
+    return json({ ok: true, settings: await loadOutreachSettings(env) });
+  }
   // Kön (S2): en dags rader och de senaste händelserna. Bara läsning.
   if (path === 'outreach/queue' && req.method === 'GET') {
     const q = new URL(req.url).searchParams, day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('day') || '') ? q.get('day') : SC.stockholmParts().date;
@@ -1125,6 +1175,21 @@ export default {
       if (p === '/admin/login' && req.method === 'POST') return login(req, env);
       if (p === '/admin/logout' && req.method === 'POST') {
         return new Response(null, { status: 303, headers: { location: '/admin', 'set-cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
+      }
+      // Läs-API för Atlas veckorapport (S4/S7): bara med STATS_TOKEN (Cloudflare-hemlighet), bara siffror, inga adresser.
+      if (p === '/api/stats/outreach' && req.method === 'GET') {
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        const days = Math.min(400, Math.max(1, Number(url.searchParams.get('days')) || 30));
+        const rows = (await env.DB.prepare(`SELECT e.kind, e.step, e.at, l.kind AS industry, l.area AS kommun FROM outreach_events e LEFT JOIN leads l ON l.id = e.lead_id
+          WHERE e.at >= datetime('now', ?)`).bind(`-${days} days`).all()).results.map(r => {
+            const t = SC.stockholmParts(new Date(String(r.at).replace(' ', 'T') + 'Z'));
+            return { kind: r.kind, step: r.step, industry: r.industry, kommun: r.kommun, day: t.date, hour: t.time.slice(0, 2), weekday: SC.weekday(t.date) };
+          });
+        const st = await loadOutreachSettings(env);
+        return json({ days, settings: { paused: st.paused, pauseReason: st.pauseReason || null, emergencyStop: st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax },
+          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), ...S.summarize(rows) });
       }
       const authed = await isAdmin(req, env);
       if (isApi) {
