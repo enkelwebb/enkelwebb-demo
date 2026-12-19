@@ -129,5 +129,28 @@ eq(db.prepare("SELECT count(*) c FROM mail_log WHERE lead_id = ?").get(idOf(11))
 db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
 d = await (await call('/api/stats/handsend?n=10')).json();
 ok(d.picks.some(p => p.id === idOf(11)), 'without a Google key the free check is enough (old behaviour)');
+ok(d.picks.every(p => !p.web_check), 'and no Atlas check is asked for');
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+
+// 7. Key broken (task G4, 2026-12-19): ?unchecked=1 lets the waiting company through, flagged web_check 'atlas', so
+//    Atlas searches for a website itself before drafting; /hassite drops it for good.
+const gcall = (path, method = 'GET') => worker.fetch(new Request(SITE + path, { method, headers: { authorization: 'Bearer ' + TOKEN } }), genv, {});
+d = await (await gcall('/api/stats/handsend?n=10&unchecked=1')).json();
+let w = d.picks.find(p => p.id === idOf(11));
+ok(w && w.web_check === 'atlas', 'unchecked=1: picked, flagged for an Atlas website check');
+ok(!d.picks.find(p => p.id === idOf(12)).web_check && !d.picks.find(p => p.id === idOf(13)).web_check, 'Google-checked and bokadirekt picks are not flagged');
+ok(d.picks.filter(p => p.web_check).length > 1, 'the other unchecked companies are flagged too');
+d = await (await gcall('/api/stats/handsend?n=10')).json();
+w = d.picks.find(p => p.id === idOf(11));
+ok(w && w.web_check === 'atlas', 'the open draft keeps its flag when asked again without unchecked');
+eq((await gcall(`/api/stats/handsend/${idOf(11)}/hassite`, 'GET')).status, 405, 'hassite is POST only');
+eq((await gcall(`/api/stats/handsend/${idOf(11)}/hassite`, 'POST')).status, 200, 'has a website: dropped');
+eq(db.prepare("SELECT mode FROM mail_log WHERE lead_id = ? ORDER BY id DESC").get(idOf(11)).mode, 'hand_dropped');
+eq(db.prepare('SELECT wrong_reason FROM leads WHERE id = ?').get(idOf(11)).wrong_reason, 'has_site', 'lead marked has_site');
+eq(db.prepare("SELECT detail FROM outreach_events WHERE lead_id = ? ORDER BY id DESC").get(idOf(11)).detail, 'har hemsida (Atlas-kontroll)');
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+d = await (await gcall('/api/stats/handsend?n=10&unchecked=1')).json();
+ok(!d.picks.some(p => p.id === idOf(11)), 'a company with a website never comes back');
+eq((await gcall(`/api/stats/handsend/${idOf(11)}/hassite`, 'POST')).status, 404, 'no open draft: 404');
 
 console.log(`handsend: ${n} checks passed`);

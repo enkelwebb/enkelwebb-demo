@@ -1159,7 +1159,7 @@ async function outreachOverview(env, now = new Date()) {
 // mail_log: mode 'hand' = valt och utkast lagt (blockerar alla andra utskick till företaget),
 // 'sent' = Oliver har skickat, 'hand_dropped' = utkastet togs bort utan att skickas (företaget kan väljas igen).
 export const HANDSEND_MAX = 10;
-async function handsendPicks(env, n, site, fetchFn = fetch) {
+async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   const s = await loadOutreachSettings(env);
   if (s.emergencyStop) return { picks: [], stopped: 'nödstopp i admin' };
   const day = stockholmDay(), block = await getBlocklist(env), templates = {};
@@ -1180,7 +1180,8 @@ async function handsendPicks(env, n, site, fetchFn = fetch) {
       await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = ? WHERE id = ?").bind(stop || 'spärrad', o.log_id), logEvent(env, o.id, 'skip', 0, 'handutkast: ' + (stop || 'spärrad'))]);
       skipped.push({ id: o.id, why: stop || 'spärrad' }); continue;
     }
-    picks.push(await item(o, o.log_id, o.day));
+    const oCheck = env.GOOGLE_MAPS_KEY && o.web_status === 'none' && !o.google_checked_at;
+    picks.push({ ...(await item(o, o.log_id, o.day)), ...(oCheck ? { web_check: 'atlas' } : {}) });
   }
   if (picks.length >= n) return { picks, skipped, day };
   const contacted = await contactedSet(env);
@@ -1193,7 +1194,10 @@ async function handsendPicks(env, n, site, fetchFn = fetch) {
     // 'none' = vår gratis kontroll hittade ingen hemsida. Med Google-nyckel inlagd väntar sådana företag på Googles
     // hemsidekontroll (nattpåfyllningen), så inget handmejl säger "ingen hemsida" till ett företag som har en.
     // Nyckeln var utgången natten till 19 dec 2026 (Atlas uppgift G2).
-    if (env.GOOGLE_MAPS_KEY && lead.web_status === 'none' && !lead.google_checked_at) { skipped.push({ id: lead.id, why: 'Google-kontroll saknas' }); continue; }
+    // Atlas uppgift G4: med ?unchecked=1 (nyckeln trasig) får sådana företag väljas, men märkta web_check 'atlas': Atlas
+    // söker själv efter en hemsida innan utkastet läggs, och ett företag med hemsida tas bort med /hassite.
+    const atlasCheck = env.GOOGLE_MAPS_KEY && lead.web_status === 'none' && !lead.google_checked_at;
+    if (atlasCheck && !unchecked) { skipped.push({ id: lead.id, why: 'Google-kontroll saknas' }); continue; }
     const msg = O.firstMailText(lead, `${site}/demo/${demoSlug(lead.name) || 'x'}`, site);
     const d = Q.decide(lead, 0, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: day, settings: s, msg });
     if (!d.send) { skipped.push({ id: lead.id, why: d.reason }); continue; }
@@ -1206,7 +1210,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch) {
     }
     if (scb.ok !== true) { skipped.push({ id: lead.id, why: scb.reason }); continue; }
     const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, day) VALUES (?, 'first', 'hand', ?, ?) RETURNING id").bind(lead.id, msg.to, day).first();
-    try { picks.push(await item(lead, log.id, day)); }
+    try { picks.push({ ...(await item(lead, log.id, day)), ...(atlasCheck ? { web_check: 'atlas' } : {}) }); }
     catch (e) {                                                 // ingen demo = inget mejl
       await env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = ? WHERE id = ?").bind('ingen demo: ' + String(e && e.message || e).slice(0, 200), log.id).run();
       skipped.push({ id: lead.id, why: 'ingen demo' }); continue;
@@ -1224,6 +1228,11 @@ async function handsendMark(env, leadId, what) {
     await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'sent', day = ? WHERE id = ?").bind(day, row.id),
       env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(day, leadId),
       logEvent(env, leadId, 'sent', 0, 'skickat för hand')]);
+  } else if (what === 'hassite') {
+    // Atlas hittade en hemsida (G4): utkastet bort och företaget får aldrig mejlet "ni har ingen hemsida".
+    await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = 'har hemsida (Atlas-kontroll)' WHERE id = ?").bind(row.id),
+      env.DB.prepare("UPDATE leads SET wrong_reason = 'has_site', updated_at = datetime('now') WHERE id = ?").bind(leadId),
+      logEvent(env, leadId, 'skip', 0, 'har hemsida (Atlas-kontroll)')]);
   } else {
     await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = 'borttaget utkast' WHERE id = ?").bind(row.id),
       logEvent(env, leadId, 'skip', 0, 'handutkast borttaget')]);
@@ -1424,18 +1433,18 @@ export default {
         return json({ days, settings: { paused: st.paused, pauseReason: st.pauseReason || null, emergencyStop: st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax },
           todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env), ...S.summarize(rows) });
       }
-      // Handskickade mejl (H1): veckans urval till Atlas (GET) och "skickat"/"borttaget" tillbaka (POST). STATS_TOKEN.
-      if (p === '/api/stats/handsend' || /^\/api\/stats\/handsend\/\d+\/(sent|drop)$/.test(p)) {
+      // Handskickade mejl (H1): veckans urval till Atlas (GET) och "skickat"/"borttaget"/"har hemsida" tillbaka (POST). STATS_TOKEN.
+      if (p === '/api/stats/handsend' || /^\/api\/stats\/handsend\/\d+\/(sent|drop|hassite)$/.test(p)) {
         const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
         if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
         if (p === '/api/stats/handsend') {
           if (req.method !== 'GET') return json({ error: 'Finns inte.' }, 405, { allow: 'GET' });
           const n = Math.min(HANDSEND_MAX, Math.max(1, Number(url.searchParams.get('n')) || 5));
-          return json(await handsendPicks(env, n, env.SITE_URL || url.origin));
+          return json(await handsendPicks(env, n, env.SITE_URL || url.origin, fetch, url.searchParams.get('unchecked') === '1'));
         }
         if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 405, { allow: 'POST' });
-        const [, id, what] = p.match(/^\/api\/stats\/handsend\/(\d+)\/(sent|drop)$/);
+        const [, id, what] = p.match(/^\/api\/stats\/handsend\/(\d+)\/(sent|drop|hassite)$/);
         const r = await handsendMark(env, Number(id), what);
         return json(r.body, r.status);
       }
