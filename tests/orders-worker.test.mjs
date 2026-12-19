@@ -72,4 +72,16 @@ const st = await (await worker.fetch(new Request(SITE + '/api/stats/orders', { h
 eq([st.total, st.new], [6, 5]); ok(!JSON.stringify(st).includes('Salong'), 'no names in stats');
 eq((await worker.fetch(new Request(SITE + '/api/stats/orders', { headers: { authorization: 'Bearer ' + TOKEN } }), { ...env, STATS_TOKEN: '' }, ctx)).status, 404, 'hidden without a token on the Worker');
 
+// Full new orders for Atlas's delivery (2026-12-19): token only, status 'ny' only, all form fields kept.
+const full = p => worker.fetch(new Request(SITE + '/api/stats/orders/new', p ? { headers: { authorization: 'Bearer ' + p } } : {}), env, ctx);
+eq((await full()).status, 401, 'full orders: no token');
+eq((await full('wrong-token-0123456789abcdef')).status, 401, 'full orders: wrong token');
+const fr = await full(TOKEN); eq(fr.headers.get('cache-control'), 'no-store');
+const fo = (await fr.json()).orders;
+eq(fo.length, 5, 'only status ny'); ok(fo.every(o => o.status === 'ny'), 'all ny');
+ok(fo[0].fields.some(([k, v]) => k === 'beskrivning' && v === 'Klipp'), 'form fields kept');
+ok(fo[0].company.length > 0 && 'email' in fo[0], 'company and contact for the delivery');
+eq((await worker.fetch(new Request(SITE + '/api/stats/orders/new', { headers: { authorization: 'Bearer ' + TOKEN } }), { ...env, STATS_TOKEN: '' }, ctx)).status, 404, 'full orders hidden without a token on the Worker');
+eq((await worker.fetch(new Request(SITE + '/api/stats/orders/new', { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN } }), env, ctx)).status === 200, false, 'GET only');
+
 console.log(n + ' order checks passed');

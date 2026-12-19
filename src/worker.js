@@ -1418,6 +1418,15 @@ export default {
         const r = await env.DB.prepare("SELECT COUNT(*) AS total, SUM(status = 'ny') AS fresh, MAX(created) AS newest FROM orders").first();
         return json({ total: r.total || 0, new: r.fresh || 0, newest: r.newest || null });
       }
+      // Nya beställningar i sin helhet, så att Atlas kan bygga kundens sida (ew-deliver) utan Formspree-mejlet som
+      // försvann med det egna formuläret (18 dec). Bara status 'ny', bara med STATS_TOKEN, max 20. Atlas, 2026-12-19.
+      if (p === '/api/stats/orders/new' && req.method === 'GET') {
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        const rows = (await env.DB.prepare("SELECT id, created, company, email, phone, package, fields, status FROM orders WHERE status = 'ny' ORDER BY id LIMIT 20").all()).results;
+        return json({ orders: rows.map(ORD.orderRow) }, 200, { 'cache-control': 'no-store' });
+      }
       // Läs-API för Atlas veckorapport (S4/S7): bara med STATS_TOKEN (Cloudflare-hemlighet), bara siffror, inga adresser.
       if (p === '/api/stats/outreach' && req.method === 'GET') {
         const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
