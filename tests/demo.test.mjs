@@ -254,3 +254,26 @@ test('barber demo: barber services as marked examples, no colouring (Oliver test
   assert.match(orderLink({ name: 'Barber X' }), /tjanster=barber/);
   assert.doesNotMatch(orderLink({ name: 'Elfirma Barber', kind: 'trades' }), /tjanster/);
 });
+
+test('beauty demo (SNI 96.220): beauty services and wording, no hair salon text (2026-12-20)', async () => {
+  const { isBeauty } = await import('../src/demo.js');
+  assert.ok(isBeauty({ name: 'Nagelstudio Lilja AB', kind: 'beauty' }));
+  assert.ok(!isBeauty({ name: 'Hårstudio Åsa', kind: 'salon' }) && !isBeauty({ name: 'X' }), 'only kind beauty');
+  assert.ok(!isBeauty({ name: 'Kungsgatans Barber', kind: 'beauty' }), 'a barber name stays barber');
+  const h = renderDemoFor(mall1, { name: 'Nagelstudio Lilja AB', city: 'Gävle', kind: 'beauty', slug: 'nagelstudio-lilja-ab' });
+  for (const s of ['Ansiktsbehandling', 'Manikyr', 'Bryn &amp; fransar', 'Exempel på tjänster och priser', "url('/img/makeup-portrait-600.webp')",
+    'Professionell skönhetsvård för dig.', 'Tid för<br>dig själv', 'Vi lyssnar, ger råd och tar hand om dig.'])
+    assert.ok(h.includes(s) || h.includes(s.replace('&amp;', '&')), `missing ${s}`);
+  assert.doesNotMatch(h, /Färgning|Klippning|hårvård|ditt hår|frisör/i, 'hair salon words left');
+  assert.ok(!h.includes('long-hair-900'), 'hair photo left');
+  assert.equal((h.match(/class="service-item/g) || []).length, 3);
+  assert.match(h, /<section class="booking-section">/, 'booking section intact');
+  assert.match(h, /tjanster=beauty/, 'order link pre-fills beauty services');
+  assert.doesNotMatch(orderLink({ name: 'Kungsgatans Barber', kind: 'beauty' }), /tjanster=beauty/);
+  // Salons unchanged
+  const s = renderDemoFor(mall1, { name: 'Hårstudio Åsa', city: 'Gävle', kind: 'salon' });
+  assert.ok(s.includes('<p class="service-name">Färgning</p>') && !s.includes('tjanster=beauty') && s.includes('Passion för<br>ditt hår'));
+  // The order form has the beauty branch
+  const form = fs.readFileSync(new URL('../enkel-webb-formular.html', import.meta.url), 'utf8');
+  assert.match(form, /get\('tjanster'\) === 'beauty'\)[\s\S]{0,200}addService\('Ansiktsbehandling'/);
+});

@@ -34,6 +34,7 @@ export function orderLink({ name, city, street, postcode, phone, slug, kind }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
   else if (isBarber({ name, kind })) q.set('tjanster', 'barber');   // the form pre-fills barber services, not colouring (2026-12-20)
+  else if (isBeauty({ name, kind })) q.set('tjanster', 'beauty');   // and beauty salons their beauty services (2026-12-20)
   if (/^[a-z0-9-]{1,72}$/.test(String(slug || ''))) q.set('demo', String(slug));   // the order mail names the demo it came from
   if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', String(phone));
   const adr = [String(street || '').trim(), [String(postcode || '').trim(), String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -93,10 +94,21 @@ const BARBER_SERVICES = [
   ['Fade', 'Skin fade eller low fade, med skarpa konturer.', '400 kr'],
   ['Skägg', 'Trimning och formning av skägget, med rakade linjer.', '250 kr'],
 ];
-function barberServicesHtml() {
-  return '<div class="services-grid">\n' + BARBER_SERVICES.map(([n, d, p], i) =>
+// Beauty salons (SNI 96.220: skin, nails, brows, lashes) get beauty services and wording instead of hair (2026-12-20:
+// the nightly refill imports them and mall1 is written for a hair salon). A barber name still wins (isBarber first).
+export function isBeauty({ name, kind } = {}) {
+  return kind === 'beauty' && !isBarber({ name });
+}
+const BEAUTY_SERVICES = [
+  ['Ansiktsbehandling', 'Rengöring, peeling och mask, anpassat efter din hud.', '795 kr'],
+  ['Manikyr', 'Formning, nagelbandsvård och lack.', '450 kr'],
+  ['Bryn & fransar', 'Formning, färg och lyft av bryn och fransar.', '350 kr'],
+];
+function servicesHtml(list) {
+  return '<div class="services-grid">\n' + list.map(([n, d, p], i) =>
     `      <div class="service-item reveal reveal-delay-${i + 1}">\n        <p class="service-name">${n}</p>\n        <p class="service-desc">${d}</p>\n        <p class="service-price">${p}</p>\n      </div>`).join('\n') + '\n    </div>';
 }
+function barberServicesHtml() { return servicesHtml(BARBER_SERVICES); }
 
 // Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
 export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website, slug, kind }) {
@@ -137,6 +149,15 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
       '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'barber services note');
     sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/barber-haircut-600.webp')", 'barber photo');
     if (/<p class="service-name">(Färgning|Klippning & Färg)/.test(h)) throw new Error('Template changed: salon colouring left in a barber demo');
+  } else if (isBeauty({ name: company, kind })) {
+    sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, servicesHtml(BEAUTY_SERVICES), 'beauty services');
+    sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
+      '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'beauty services note');
+    sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/makeup-portrait-600.webp')", 'beauty photo');
+    sub(/Professionell hårvård för dig\./, 'Professionell skönhetsvård för dig.', 'beauty hero text');
+    sub(/Passion för<br>ditt hår/, 'Tid för<br>dig själv', 'beauty about title');
+    sub(/Våra frisörer lyssnar, rådgiver och levererar\./, 'Vi lyssnar, ger råd och tar hand om dig.', 'beauty about text');
+    if (/Färgning|Klippning|hårvård|ditt hår|frisör/i.test(h)) throw new Error('Template changed: hair salon words left in a beauty demo');
   }
   // The page lives at /demo/<slug>, so the template's relative asset paths must start at the site root.
   // Covers href="fonts/…", src="img/…", srcset and CSS url('img/…').

@@ -1236,6 +1236,10 @@ document.addEventListener('DOMContentLoaded', () => {
     addService('Herrklippning','350 kr','30min');
     addService('Fade','400 kr','45min');
     addService('Skägg','250 kr','20min');
+  } else if (new URLSearchParams(location.search).get('tjanster') === 'beauty') {   // från en skönhetsdemo, 2026-12-20
+    addService('Ansiktsbehandling','795 kr','60min');
+    addService('Manikyr','450 kr','45min');
+    addService('Bryn & fransar','350 kr','30min');
   } else {
     addService('Klippning','350 kr','30min');
     addService('Färgning','799 kr','60min');
