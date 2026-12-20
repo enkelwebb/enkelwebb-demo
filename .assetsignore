@@ -17,3 +17,6 @@
 # Root-only /* does not match descendants once these directories are included.
 !/fonts/
 !/img/
+
+# Test demo for Oliver (fake company, 2026-12-20). Remove with the folder.
+!/test/
