@@ -417,7 +417,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <!-- ── 5. BILDER ── -->
     <div class="fsec" id="sec-imgs">
       <div class="fsec-title">Bilder och logotyp</div>
-      <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>enkelwebb@outlook.com</strong> och skriv salongens namn i ämnesraden.</p>
+      <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>oliver@enkelwebben.se</strong> och skriv salongens namn i ämnesraden.</p>
       <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px">Vill du använda egna bilder?</div>
       <div class="radio-opts">
         <label class="radio-opt"><input type="radio" name="bilder" value="Egna bilder skickas via e-post eller länk"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag skickar egna bilder och/eller logotyp</span></label>
@@ -557,7 +557,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="success-icon">✓</div>
     <h2>Tack för din beställning!</h2>
     <p>Vi har mottagit dina uppgifter och återkommer via e-post eller telefon.</p>
-    <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>
+    <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
   </div>
 </div>
 
@@ -1200,7 +1200,7 @@ async function submitOrder(e) {
     const why = err.fromServer
       ? 'Något gick fel hos oss. Vänta en stund och försök igen.'
       : 'Kontrollera din internetanslutning och försök igen.';
-    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Vi kunde inte bekräfta att beställningen kom fram. Dina uppgifter finns kvar. Kontakta oss innan du skickar igen om du är osäker, så undviker vi dubbla beställningar. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
+    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Vi kunde inte bekräfta att beställningen kom fram. Dina uppgifter finns kvar. Kontakta oss innan du skickar igen om du är osäker, så undviker vi dubbla beställningar. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.`);
     setSending(false);
     form.dataset.sending = '';
   } finally {
