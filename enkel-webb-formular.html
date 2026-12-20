@@ -1232,6 +1232,10 @@ document.addEventListener('DOMContentLoaded', () => {
   buildHours();
   if (TRADE) {
     TRADE.svcs.forEach(n => addService(n));
+  } else if (new URLSearchParams(location.search).get('tjanster') === 'barber') {   // från en barberardemo, 2026-12-20
+    addService('Herrklippning','350 kr','30min');
+    addService('Fade','400 kr','45min');
+    addService('Skägg','250 kr','20min');
   } else {
     addService('Klippning','350 kr','30min');
     addService('Färgning','799 kr','60min');

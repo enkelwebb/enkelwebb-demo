@@ -33,6 +33,7 @@ export function homeLink(kind) {
 export function orderLink({ name, city, street, postcode, phone, slug, kind }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
+  else if (isBarber({ name, kind })) q.set('tjanster', 'barber');   // the form pre-fills barber services, not colouring (2026-12-20)
   if (/^[a-z0-9-]{1,72}$/.test(String(slug || ''))) q.set('demo', String(slug));   // the order mail names the demo it came from
   if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', String(phone));
   const adr = [String(street || '').trim(), [String(postcode || '').trim(), String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -81,8 +82,24 @@ s.appendChild(document.createTextNode('Källa: Google Maps ('));var a=document.c
 s.appendChild(document.createTextNode(', '));var q=document.createElement('a');q.href='https://policies.google.com/privacy';q.textContent='integritet';s.appendChild(q);s.appendChild(document.createTextNode(')'));b.appendChild(s);
 var f=document.getElementById('demo-note');if(f)f.textContent='Priser och bilder på den här sidan är exempel.'}).catch(function(){})})();</script>`;
 
+// Barbershops get barber services instead of the salon's colouring (Oliver's test 2026-12-20 showed a barbershop
+// demo listing 'Färgning 799 kr'). Barber = lead kind 'barber' (Google/OSM import) or the name says so.
+const BARBER_NAME = /barber|herrfris|herr\s*frisör|frisör för herr|herrsalong|gentlem[ae]n/i;
+export function isBarber({ name, kind } = {}) {
+  return kind === 'barber' || BARBER_NAME.test(String(name || ''));
+}
+const BARBER_SERVICES = [
+  ['Herrklippning', 'Klippning med sax och maskin, avslutas med styling.', '350 kr'],
+  ['Fade', 'Skin fade eller low fade, med skarpa konturer.', '400 kr'],
+  ['Skägg', 'Trimning och formning av skägget, med rakade linjer.', '250 kr'],
+];
+function barberServicesHtml() {
+  return '<div class="services-grid">\n' + BARBER_SERVICES.map(([n, d, p], i) =>
+    `      <div class="service-item reveal reveal-delay-${i + 1}">\n        <p class="service-name">${n}</p>\n        <p class="service-desc">${d}</p>\n        <p class="service-price">${p}</p>\n      </div>`).join('\n') + '\n    </div>';
+}
+
 // Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
-export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website, slug }) {
+export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website, slug, kind }) {
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
   const sub = (re, to, what) => {
@@ -97,7 +114,7 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
@@ -114,6 +131,13 @@ export function renderDemo(template, { name: company, city, street, postcode, ph
   sub(/<footer>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Priser, öppettider och bilder på den här sidan är exempel.</p>\n  <footer>', 'footer');
   sub(/<p class="info-block-label">Öppettider<\/p>\s*<p class="info-block-value">/, '<p class="info-block-label">Öppettider</p>\n        <p class="info-block-value" id="demo-hours">', 'hours block');
   sub(/<\/body>/, FACTS_SCRIPT + '\n</body>', 'body end');
+  if (isBarber({ name: company, kind })) {
+    sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, barberServicesHtml(), 'barber services');
+    sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
+      '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'barber services note');
+    sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/barber-haircut-600.webp')", 'barber photo');
+    if (/<p class="service-name">(Färgning|Klippning & Färg)/.test(h)) throw new Error('Template changed: salon colouring left in a barber demo');
+  }
   // The page lives at /demo/<slug>, so the template's relative asset paths must start at the site root.
   // Covers href="fonts/…", src="img/…", srcset and CSS url('img/…').
   const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;

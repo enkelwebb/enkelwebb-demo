@@ -231,3 +231,26 @@ test('front page trade mode and the order forms know the same trades, services a
   // without a known bransch value the script returns before touching anything
   assert.match(index, /if \(!Object\.prototype\.hasOwnProperty\.call\(TRADES, b\)\) return;/);
 });
+
+test('barber demo: barber services as marked examples, no colouring (Oliver test 2026-12-20)', async () => {
+  const { isBarber } = await import('../src/demo.js');
+  for (const n of ['Sax & Skägg Barbershop', 'Kungsgatans Barber', 'Herrfrisören i Ludvika', 'Gentlemen Cuts'])
+    assert.ok(isBarber({ name: n }), n);
+  for (const n of ['Hårstudio Åsa', 'Salong Lugn', 'Klipp & Färg'])
+    assert.ok(!isBarber({ name: n }), n);
+  assert.ok(isBarber({ name: 'Klippet', kind: 'barber' }), 'kind barber');
+  const h = renderDemo(mall1, { name: 'Sax & Skägg Barbershop', city: 'Trollhättan' });
+  for (const s of ['Herrklippning', 'Fade', 'Skägg', 'Exempel på tjänster och priser', "url('/img/barber-haircut-600.webp')"])
+    assert.ok(h.includes(s), `missing ${s}`);
+  assert.ok(!/<p class="service-name">(Färgning|Klippning & Färg)/.test(h), 'colouring left');
+  assert.ok(!h.includes('long-hair-900'), 'salon photo left');
+  assert.equal((h.match(/class="service-item/g) || []).length, 3);
+  assert.match(h, /<section class="booking-section">/, 'booking section intact');
+  assert.match(h, /tjanster=barber/, 'order link pre-fills barber services');
+  // Salons are unchanged
+  const s = renderDemo(mall1, { name: 'Hårstudio Åsa', city: 'Gävle' });
+  assert.ok(s.includes('<p class="service-name">Färgning</p>') && !s.includes('tjanster=barber') && !s.includes('Exempel på tjänster'));
+  assert.ok(renderDemoFor(mall1, { name: 'Klippet', city: 'Y', kind: 'barber' }).includes('Herrklippning'), 'renderDemoFor passes kind');
+  assert.match(orderLink({ name: 'Barber X' }), /tjanster=barber/);
+  assert.doesNotMatch(orderLink({ name: 'Elfirma Barber', kind: 'trades' }), /tjanster/);
+});
