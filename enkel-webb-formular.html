@@ -15,7 +15,7 @@
   --bg: #F2EFE9;
   --white: #FAFAF8;
   --ink: #141210;
-  --mid: #7A756E;
+  --mid: #5E574E;
   --light: #C4BDB4;
   --rule: #E0DAD2;
   --green: #3D5A45;
@@ -78,7 +78,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 
 /* HOURS TABLE */
 .hours-table{width:100%;border-collapse:collapse;}
-.hours-table th{font-size:0.62rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--light);padding:0 8px 8px;text-align:left;font-weight:400;}
+.hours-table th{font-size:0.62rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);padding:0 8px 8px;text-align:left;font-weight:400;}
 .hours-table td{padding:3px 4px;}
 .hours-table td:first-child{font-size:0.78rem;color:var(--mid);padding-left:0;white-space:nowrap;width:90px;}
 .hours-table select{background:var(--white);border:1.5px solid var(--rule);color:var(--ink);font-family:'Epilogue',sans-serif;font-size:0.8rem;padding:7px 8px;outline:none;width:100%;cursor:pointer;}
@@ -88,12 +88,12 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 
 /* SERVICES REPEATER */
 .svc-header{display:grid;grid-template-columns:1fr 130px 110px 36px;gap:6px;margin-bottom:4px;}
-.svc-header span{font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--light);}
+.svc-header span{font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--mid);}
 .svc-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;}
 .svc-row{display:grid;grid-template-columns:1fr 130px 110px 36px;gap:6px;align-items:center;}
 .svc-row input,.svc-row select{background:var(--white);border:1.5px solid var(--rule);color:var(--ink);font-family:'Epilogue',sans-serif;font-size:0.83rem;padding:9px 10px;outline:none;width:100%;transition:border-color 0.2s;}
 .svc-row input:focus,.svc-row select:focus{border-color:var(--ink);}
-.btn-remove{width:36px;height:36px;background:none;border:1.5px solid var(--rule);color:var(--light);cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:border-color 0.2s,color 0.2s;flex-shrink:0;}
+.btn-remove{width:36px;height:36px;background:none;border:1.5px solid var(--rule);color:var(--mid);cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:border-color 0.2s,color 0.2s;flex-shrink:0;}
 .btn-remove:hover{border-color:var(--red);color:var(--red);}
 .btn-add{display:inline-flex;align-items:center;gap:7px;font-family:'Syne',sans-serif;font-size:0.7rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--ink);background:none;border:1.5px solid var(--ink);padding:9px 18px;cursor:pointer;transition:background 0.2s,color 0.2s;}
 .btn-add:hover{background:var(--ink);color:var(--white);}
@@ -297,7 +297,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 <div class="page-layout">
 
 <!-- ══════════════════ FORM ══════════════════ -->
-<div class="form-wrap">
+<main class="form-wrap">
   <h1 class="form-title">Din beställning</h1>
   <p class="form-subtitle">Fyll i uppgifterna nedan. Förhandsifyllt material — kontrollera och justera vid behov.</p>
 
@@ -307,7 +307,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 1. PAKETVAL ── -->
     <div class="fsec" id="sec-pkg">
-      <div class="fsec-title">Välj paket</div>
+      <h2 class="fsec-title">Välj paket</h2>
       <div class="pkg-cards">
         <div class="pkg-card">
           <input type="radio" name="paket" id="pkg1" value="Grundpaket — 3 000 kr" checked/>
@@ -344,7 +344,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 2. GRUNDINFORMATION ── -->
     <div class="fsec" id="sec-info">
-      <div class="fsec-title">Grundinformation</div>
+      <h2 class="fsec-title">Grundinformation</h2>
       <p class="fsec-note">Jag har förhandsifyllt det jag hittade online. Kontrollera och ändra vid behov — lämna tomt om uppgiften saknas.</p>
       <div class="fg">
         <div class="field"><label for="f-namn">Företagsnamn *</label><input type="text" name="foretagsnamn" id="f-namn" autocomplete="organization" required placeholder="Salongens namn" oninput="syncPreview()"/></div>
@@ -386,7 +386,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 3. TJÄNSTER & PRISER ── -->
     <div class="fsec" id="sec-svcs">
-      <div class="fsec-title">Tjänster &amp; priser</div>
+      <h2 class="fsec-title">Tjänster &amp; priser</h2>
       <p class="fsec-note">Lägg till, ta bort eller justera. Jag kan fylla i det jag hittar på Bokadirekt i förväg.</p>
       <div class="svc-header">
         <span>Tjänst</span>
@@ -400,7 +400,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 4. TEXTINNEHÅLL ── -->
     <div class="fsec" id="sec-text">
-      <div class="fsec-title">Textinnehåll</div>
+      <h2 class="fsec-title">Textinnehåll</h2>
       <div class="fg w1">
         <div class="field"><label for="f-beskrivning">Kort beskrivning av verksamheten *</label>
           <textarea name="beskrivning" id="f-beskrivning" required rows="3" placeholder="Berätta kort om salongen — vad den erbjuder och vad som gör den unik."></textarea>
@@ -434,7 +434,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 5. BILDER ── -->
     <div class="fsec" id="sec-imgs">
-      <div class="fsec-title">Bilder och logotyp</div>
+      <h2 class="fsec-title">Bilder och logotyp</h2>
       <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>oliver@enkelwebben.se</strong> och skriv salongens namn i ämnesraden.</p>
       <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px">Vill du använda egna bilder?</div>
       <div class="radio-opts">
@@ -451,7 +451,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 6. DESIGNVAL ── -->
     <div class="fsec" id="sec-design">
-      <div class="fsec-title">Designval</div>
+      <h2 class="fsec-title">Designval</h2>
 
       <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px">Vilken stil passar bäst?</div>
       <div class="design-grid">
@@ -500,7 +500,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 7. ÖVRIGA ÖNSKEMÅL ── -->
     <div class="fsec" id="sec-other">
-      <div class="fsec-title">Övriga önskemål</div>
+      <h2 class="fsec-title">Övriga önskemål</h2>
       <div class="fg w1">
         <div class="field"><label for="f-ovrigt">Finns det något annat du vill ha med eller som vi ska tänka på?</label>
           <textarea id="f-ovrigt" name="ovrigt" rows="4" placeholder="T.ex. speciella önskemål om layout, text, funktioner, eller annat du vill lyfta..."></textarea>
@@ -510,7 +510,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 8. TILLVAL: PUBLICERING ── -->
     <div class="fsec" id="sec-pub">
-      <div class="fsec-title">Tillval — Publiceringshjälp</div>
+      <h2 class="fsec-title">Tillval — Publiceringshjälp</h2>
       <p class="fsec-note">Du får färdiga HTML/CSS-filer i en .zip-fil. Domän, webbhotell och uppladdning ordnar du själv, och eventuella kostnader för dem ingår inte i engångspriset. Vill du ha hjälp med uppladdningen kan du välja publiceringshjälp.</p>
       <div class="radio-opts">
         <label class="radio-opt"><input type="radio" name="publicering" value="nej" checked onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Nej tack — jag laddar upp själv</span></label>
@@ -520,7 +520,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 9. BESTÄLLNING & GODKÄNNANDE ── -->
     <div class="fsec" id="sec-legal">
-      <div class="fsec-title">Beställning &amp; godkännande</div>
+      <h2 class="fsec-title">Beställning &amp; godkännande</h2>
       <div class="order-box">
         <h3>Ordersammanfattning</h3>
         <div class="order-row"><span>Paket</span><strong id="legal-pkg">Grundpaket</strong></div>
@@ -583,7 +583,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     </div>
     <div class="receipt" id="receipt"></div>
   </div>
-</div>
+</main>
 
 <!-- ══════════════════ PREVIEW ══════════════════ -->
 <div class="preview-panel" id="preview-panel">
