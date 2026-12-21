@@ -262,8 +262,12 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/<address>[^<]*<br>[^<]*<\/address><span class="note">[^<]*<\/span>/,
     `<address>${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</address>`, 'address');
   const mapQ = encodeURIComponent((st ? `${String(street).trim()}, ` : '') + String(city || '').trim() + ', Sverige');
-  sub(/<iframe title="[^"]*" src="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `<iframe title="Karta över ${st ? st + ', ' : ''}${town}" src="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
-  sub(/<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, `<figcaption class="note">Karta över ${st ? st + ', ' : ''}${town}.</figcaption>`, 'map caption');
+  // The map comes from Google first when the visitor presses 'Visa karta' (W29, 2026-12-21)
+  sub(/<p class="map-ask-address">[^<]*<\/p>/, `<p class="map-ask-address">${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</p>`, 'map address');
+  sub(/data-map="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `data-map="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
+  sub(/data-title="[^"]*"/, `data-title="Karta över ${st ? st + ', ' : ''}${town}"`, 'map title');
+  sub(/maps\/search\/\?api=1&amp;query=[^"]*"/, `maps/search/?api=1&amp;query=${mapQ}"`, 'map link');
+  sub(/\s*<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, '', 'map caption');
   sub(/<p class="note">Demotext:[^<]*<\/p>/, '<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter innan sidan publiceras.</p>', 'about note');
   sub(/Org\.nr 556xxx-xxxx · Påhittat demoföretag/, 'Förslag från Enkel Webb · Inte företagets officiella sida', 'footer line');
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;

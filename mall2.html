@@ -674,6 +674,13 @@
       border: none;
       filter: grayscale(30%) contrast(1.05);
     }
+    .map-ask { box-sizing: border-box; height: 100%; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; background: var(--white); color: var(--dark); }
+    .map-ask p { margin: 0; }
+    .map-ask-address { font-size: 1.15rem; line-height: 1.5; }
+    .map-ask-note { font-size: 0.9rem; line-height: 1.6; color: var(--mid); }
+    .map-ask-note a { color: inherit; text-decoration: underline; }
+    .map-ask-show { min-height: 48px; padding: 12px 28px; border: 0; cursor: pointer; font-family: inherit; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; background: var(--dark); color: var(--white); }
+    .map-ask-show:focus-visible, .map-ask a:focus-visible { outline: 3px solid var(--mid); outline-offset: 3px; }
 
     /* ── FOOTER ── */
     footer {
@@ -1046,14 +1053,12 @@
       </div>
     </div>
     <div class="map-container reveal reveal-delay-2">
-      <!-- Byt ut src mot kundens Google Maps embed-länk -->
-      <iframe
-        title="Karta till salongen"
-        src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2034.9!2d18.0635!3d59.3346!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x465f9d3a0b7f9c1f%3A0x1!2sKungsgatan+38%2C+Stockholm!5e0!3m2!1ssv!2sse!4v1"
-        allowfullscreen=""
-        loading="lazy"
-        referrerpolicy="no-referrer-when-downgrade">
-      </iframe>
+      <!-- Byt ut src (data-map), adressen och länken mot kundens. Kartan hämtas från Google först när besökaren trycker. -->
+      <div class="map-ask">
+        <p class="map-ask-address">Kungsgatan 38<br>111 35 Stockholm</p>
+        <button type="button" class="map-ask-show" data-map="https://www.google.com/maps?q=Kungsgatan%2038%2C%20111%2035%20Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" data-title="Karta till salongen">Visa karta</button>
+        <p class="map-ask-note">Kartan hämtas från Google när du trycker.<br><a href="https://www.google.com/maps/search/?api=1&amp;query=Kungsgatan%2038%2C%20111%2035%20Stockholm%2C%20Sverige" target="_blank" rel="noopener">Öppna i Google Maps</a></p>
+      </div>
     </div>
   </section>
 
@@ -1070,6 +1075,17 @@
 
   <script>
     document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    // Kartan hämtas från Google först när besökaren trycker på "Visa karta"
+    const mapButton = document.querySelector('.map-ask-show');
+    if (mapButton) mapButton.addEventListener('click', () => {
+      const map = document.createElement('iframe');
+      map.title = mapButton.dataset.title;
+      map.allowFullscreen = true;
+      map.referrerPolicy = 'no-referrer-when-downgrade';
+      map.src = mapButton.dataset.map;
+      mapButton.closest('.map-ask').replaceWith(map);
+      map.focus();
+    });
     const reveals = document.querySelectorAll('.reveal');
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(e => {

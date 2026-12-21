@@ -176,6 +176,13 @@
     .map-container { align-self: stretch; }
     .map-container iframe { display: block; width: 100%; height: 440px; border: 0; border-radius: var(--r-card); background: var(--paper); }
     .map-container figcaption { margin-top: 12px; }
+    .map-ask { box-sizing: border-box; min-height: 440px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; background: var(--paper); color: var(--navy); border-radius: var(--r-card); }
+    .map-ask p { margin: 0; }
+    .map-ask-address { font-size: 1.15rem; line-height: 1.5; }
+    .map-ask-note { font-size: 0.9rem; line-height: 1.6; color: var(--muted); }
+    .map-ask-note a { color: inherit; text-decoration: underline; }
+    .map-ask-show { min-height: 48px; padding: 12px 28px; border: 0; border-radius: var(--r-control); cursor: pointer; font-family: inherit; font-size: 1rem; font-weight: 600; background: var(--navy); color: var(--white); }
+    .map-ask-show:focus-visible, .map-ask a:focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
     .contact .actions { margin-top: 24px; }
     .site-footer { background: var(--navy); color: var(--white); padding-block: 40px; }
     .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
@@ -237,6 +244,7 @@
       .gallery-grid figcaption { flex-wrap: wrap; gap: 4px 16px; }
       .contact-row { grid-template-columns: 1fr; gap: 4px; }
       .map-container iframe { height: 300px; }
+      .map-ask { min-height: 300px; }
       .credentials { padding-inline: 20px; }
     }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .service-card { transition: none; } }
@@ -437,8 +445,12 @@
           <div class="actions"><a class="btn btn-dark" href="mailto:hej@norrbergsmaleri.example?subject=Offertf%C3%B6rfr%C3%A5gan"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>Begär offert via mejl</a></div>
         </div>
         <figure class="map-container">
-          <!-- Byt ut src mot kundens Google Maps embed-länk. Kartan är en generell exempelkarta. -->
-          <iframe title="Exempelkarta över Stockholm, inte företagets adress" src="https://www.google.com/maps?q=Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          <!-- Byt ut src (data-map), adressen och länken mot kundens. Kartan hämtas från Google först när besökaren trycker. -->
+          <div class="map-ask">
+            <p class="map-ask-address">Exempelkarta: Stockholm</p>
+            <button type="button" class="map-ask-show" data-map="https://www.google.com/maps?q=Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" data-title="Exempelkarta över Stockholm, inte företagets adress">Visa karta</button>
+            <p class="map-ask-note">Kartan hämtas från Google när du trycker.<br><a href="https://www.google.com/maps/search/?api=1&amp;query=Stockholm%2C%20Sverige" target="_blank" rel="noopener">Öppna i Google Maps</a></p>
+          </div>
           <figcaption class="note">Exempelkarta över Stockholm. Företaget och adressen i den här mallen är påhittade.</figcaption>
         </figure>
       </div>
@@ -462,6 +474,17 @@
 
   <script>
     document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    // Kartan hämtas från Google först när besökaren trycker på "Visa karta"
+    const mapButton = document.querySelector('.map-ask-show');
+    if (mapButton) mapButton.addEventListener('click', () => {
+      const map = document.createElement('iframe');
+      map.title = mapButton.dataset.title;
+      map.allowFullscreen = true;
+      map.referrerPolicy = 'no-referrer-when-downgrade';
+      map.src = mapButton.dataset.map;
+      mapButton.closest('.map-ask').replaceWith(map);
+      map.focus();
+    });
     const nav = document.querySelector('.site-nav');
     const toggle = document.querySelector('.nav-toggle');
     const links = document.querySelector('.nav-links');

@@ -136,7 +136,9 @@ test('trades demo (mall3): company, town, address and phone in; Norrbergs El and
   assert.match(h, /Södra Kungsgatan 12<br>802 55 Gävle/);
   assert.match(h, /href="tel:\+46261234567"/);
   assert.match(h, /Ring 026-12 34 56/);
-  assert.match(h, /maps\?q=S%C3%B6dra%20Kungsgatan%2012%2C%20G%C3%A4vle%2C%20Sverige&amp;/);
+  assert.match(h, /data-map="https:\/\/www\.google\.com\/maps\?q=S%C3%B6dra%20Kungsgatan%2012%2C%20G%C3%A4vle%2C%20Sverige&amp;output=embed/);
+  assert.match(h, /maps\/search\/\?api=1&amp;query=S%C3%B6dra%20Kungsgatan%2012%2C%20G%C3%A4vle%2C%20Sverige"/);
+  assert.match(h, /<p class="map-ask-address">Södra Kungsgatan 12<br>802 55 Gävle<\/p>/);
   assert.match(h, /enkel-webb-formular\?[^"]*demo=gavle-el-data-ab/);
   for (const gone of ['Norrberg', 'norrbergsel', 'Björkvik', 'Verkstadsgatan', 'Påhittad adress', '556xxx', 'demonummer', 'tel:+46000000000', 'Exempelkarta', 'Sjöängen'])
     assert.ok(!h.includes(gone), `still contains ${gone}`);
@@ -144,6 +146,18 @@ test('trades demo (mall3): company, town, address and phone in; Norrbergs El and
   assert.ok(!/(href|src)="(img|fonts)\//.test(h), 'asset paths start at the root');
   assert.equal((h.match(/<\/body>/g) || []).length, 1);
   assert.match(h, /<ul class="places" aria-label="Orter där vi arbetar"><li>Gävle<\/li><\/ul>/, 'service area keeps its label (no literal $1)');
+});
+test('no template and no demo loads a map by itself: address, button and link first, one map per page (W29)', () => {
+  for (const [file, kind, n] of [['mall1', null, 0], ['mall2', null, 1], ['mall3', 'trades', 1], ['mall3-vvs', 'plumbing', 1], ['mall3-maleri', 'painting', 1]]) {
+    const t = fs.readFileSync(new URL(`../${file}.html`, import.meta.url), 'utf8');
+    const pages = [t, ...(kind ? [renderDemoFor(t, { kind, name: 'X Prov AB', city: 'Falun', slug: 'x-prov-ab' })] : [])];
+    for (const h of pages) {
+      assert.ok(!/<iframe/i.test(h), file + ': no iframe in the page');
+      assert.equal((h.match(/class="map-ask-show" data-map="https:\/\/www\.google\.com\/maps\?q=/g) || []).length, n, file);
+      assert.equal(h.includes("querySelector('.map-ask-show')"), n === 1, file + ': the button has its script');
+    }
+    if (kind) assert.match(pages[1], /<p class="map-ask-address">Falun<\/p>[\s\S]*data-map="https:\/\/www\.google\.com\/maps\?q=Falun%2C%20Sverige&amp;/);
+  }
 });
 test('trades demos without phone or street: no made-up number, call buttons lead to the contact section, town only', () => {
   for (const [file, kind] of [['mall3', 'trades'], ['mall3-vvs', 'plumbing'], ['mall3-maleri', 'painting']]) {
