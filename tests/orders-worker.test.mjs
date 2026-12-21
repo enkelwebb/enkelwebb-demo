@@ -49,9 +49,14 @@ eq((await worker.fetch(new Request(SITE + '/api/order'), env, ctx)).status, 405,
 eq((await post({ ...form, foretagsnamn: '' })).status, 400, 'missing company name');
 
 // 3. At most 5 a day from one connection; another connection still gets through.
-for (let i = 0; i < 4; i++) eq((await post(form)).status, 200);
-eq((await post(form)).status, 429, 'sixth from the same IP refused');
-eq((await post(form, {}, '5.6.7.8')).status, 200, 'other IP fine');
+for (let i = 0; i < 4; i++) eq((await post({ ...form, ovrigt: 'nr ' + i })).status, 200);
+eq((await post({ ...form, ovrigt: 'nr 5' })).status, 429, 'sixth from the same IP refused');
+eq((await post({ ...form, ovrigt: 'nr 6' }, {}, '5.6.7.8')).status, 200, 'other IP fine');
+
+// 3b. The same order sent again (no answer the first time, maybe on another network): one row, the same id, also past the limit.
+r = await post(form, {}, '9.9.9.9'); eq([r.status, (await r.json()).id], [200, 1], 'a resend gets the first order\'s id');
+eq((await post(form)).status, 200, 'a resend is not stopped by the daily limit');
+eq(db.prepare('SELECT COUNT(*) n FROM orders').get().n, 6, 'no double order');
 
 // 4. Admin sees them only when logged in, and can mark one read/done.
 eq((await worker.fetch(new Request(SITE + '/api/admin/orders'), env, ctx)).status, 401, 'not logged in');

@@ -15,6 +15,7 @@ registerHooks({
   },
 });
 const worker = (await import('../src/worker.js')).default;
+const { DEMO_DAYS } = await import('../src/demo.js');
 console.error = () => {};
 const db = new DatabaseSync(':memory:');
 function stmt(sql, args = []) {
@@ -80,11 +81,23 @@ assert.ok(v.pages.every(p => !p.path.startsWith('/demo/')), 'no company names in
 assert.equal(v.series.reduce((s, x) => s + x.pv, 0), 1);
 assert.deepEqual({ ...v.demos }, { pages: 3, pv: 4 });
 
+// W32: every demo address without a page gives the same friendly 404, so it says nothing about a company.
+const gone = async (slug, method = 'GET') => { const r = await worker.fetch(new Request(SITE + '/demo/' + slug, { method }), env, ctx); return { status: r.status, robots: r.headers.get('x-robots-tag'), cache: r.headers.get('cache-control'), html: await r.text() }; };
+const unknown = await gone('finns-inte-ab');
+assert.equal(unknown.status, 404);
+assert.match(unknown.robots, /noindex/);
+assert.match(unknown.html, /Förslaget ligger inte uppe längre/);
+assert.match(unknown.html, new RegExp(`uppe i ${DEMO_DAYS} dagar`), 'same number of days as the code');
+for (const s of ['gammal-demo-ab', 'nej-tack-ab', 'Fel_Adress', 'x'.repeat(80), '']) assert.deepEqual(await gone(s), unknown, `/demo/${s} looks like an unknown address`);
+assert.deepEqual(await gone('finns-inte-ab', 'HEAD'), { ...unknown, html: '' });
+assert.notEqual((await gone('ingen-visning-ab')).status, 404, 'a live demo is not gone (500 here: this test has no template)');
+
 // Nightly job: the old (31 days) and the refused demo go, and their hits with them; the live demo's hits stay.
 await worker.scheduled({}, env, ctx);
 await Promise.all(pending.splice(0));
 const left = db.prepare("SELECT path, COUNT(*) AS n FROM hits GROUP BY path ORDER BY path").all().map(r => `${r.path}:${r.n}`);
 assert.deepEqual(left, ['/:1', '/demo/harstudio-asa-ab:2']);
+assert.deepEqual(await gone('gammal-demo-ab'), unknown, 'the same page after the row is deleted');
 d = await admin('leads');
 assert.deepEqual(d.demoViews.map(x => [x.id, x.n]), [[1, 2]]);
 

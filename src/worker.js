@@ -3,6 +3,7 @@
 
 import ADMIN_HTML from './admin.html';
 import LOGIN_HTML from './login.html';
+import DEMO_GONE_HTML from './demo-gone.html';
 import * as L from './leads.js';
 import { scbPage, ScbError } from './scb.js';
 import { renderDemoFor, templatePath, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
@@ -732,9 +733,9 @@ async function demoTemplate(req, env, kind) {
   if (!r.ok) throw new HttpError(500, 'Grundmallen kunde inte läsas.');
   return r.text();
 }
-async function notFound(req, env) {
-  const r = await env.ASSETS.fetch(new Request(new URL('/404', req.url)));
-  return new Response(r.ok ? r.body : 'Sidan finns inte.', { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+// Samma svar för utgångna, raderade, avböjda och okända demosidor, så att det inte säger något om ett företag. 2026-12-21
+function demoGone(req) {
+  return new Response(req.method === 'HEAD' ? null : DEMO_GONE_HTML, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
 }
 // Öppettider och betyg för en demosida, hämtade från Google när sidan visas och aldrig sparade (Googles villkor
 // tillåter bara att plats-ID sparas). 204 = inget att visa (ingen plats, ingen nyckel, gränsen nådd, Google svarar inte).
@@ -756,11 +757,11 @@ async function demoFacts(req, env, slug) {
 async function demoPage(req, env, p) {
   if (/^\/demo\/[a-z0-9-]{1,72}\/fakta$/.test(p)) return demoFacts(req, env, p.slice('/demo/'.length, -'/fakta'.length));
   const slug = p.slice('/demo/'.length).replace(/\/$/, '');
-  if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
+  if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return demoGone(req);
   await ensureSchema(env);
   // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
   const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
-  if (!row) return notFound(req, env);
+  if (!row) return demoGone(req);
   const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
@@ -1262,13 +1263,16 @@ async function receiveOrder(req, env) {
   const r = ORD.parseOrder(await req.text());
   if (r.spam) return json({ ok: true });                       // låtsas att det gick bra, spara inget
   if (r.error) return json({ error: r.error }, r.status);
+  // Exakt samma beställning igen inom ett dygn = kunden fick inget svar första gången och skickade om. Räknas en gång. 2026-12-21
+  const o = r.order, fields = JSON.stringify(o.fields);
+  const same = await env.DB.prepare("SELECT id FROM orders WHERE fields = ? AND created >= datetime('now', '-1 day') ORDER BY id LIMIT 1").bind(fields).first('id');
+  if (same) return json({ ok: true, id: same });
   // Spärr mot massinskick: nyckel = HMAC(dagens salt, IP). Saltet raderas efter ett dygn, sedan går nyckeln inte att koppla till IP.
   const ipKey = (await hmac(await daySalt(env, stockholmDay()), 'order|' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE ip_key = ? AND created >= datetime('now', '-1 day')").bind(ipKey).first('n');
   if (n >= ORD.PER_IP_PER_DAY) return json({ error: 'Många beställningar från samma uppkoppling i dag.' }, 429);
-  const o = r.order;
   const res = await env.DB.prepare('INSERT INTO orders (company, email, phone, package, fields, ip_key) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(o.company, o.email, o.phone, o.package, JSON.stringify(o.fields), ipKey).run();
+    .bind(o.company, o.email, o.phone, o.package, fields, ipKey).run();
   return json({ ok: true, id: res.meta?.last_row_id ?? null });
 }
 async function api(req, env, path) {

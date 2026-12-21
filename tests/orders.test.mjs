@@ -32,7 +32,7 @@ test('size and field limits', () => {
   assert.equal(ORD.parseOrder(body({ ...base, ovrigt: 'x'.repeat(70000) })).status, 413);
   const many = { ...base }; for (let i = 0; i < 210; i++) many['f' + i] = 'v';
   assert.equal(ORD.parseOrder(body(many)).status, 400);
-  const long = ORD.parseOrder(body({ ...base, ovrigt: 'y'.repeat(6000) }));
+  const long = ORD.parseOrder(body({ ...base, ovrigt: 'y'.repeat(21000) }));
   assert.equal(long.order.fields.find(f => f[0] === 'ovrigt')[1].length, ORD.MAX_VALUE);
   assert.ok(!ORD.parseOrder(body({ ...base, 'bad name<script>': 'x' })).order.fields.some(f => f[0].includes('<')));
 });

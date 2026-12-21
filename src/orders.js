@@ -10,7 +10,7 @@ export const ORDERS_SCHEMA = [
 ];
 export const MAX_BYTES = 64 * 1024;     // formuläret är ~5 kB även med premiumtext och tio tjänster
 export const MAX_FIELDS = 200;
-export const MAX_VALUE = 5000;
+export const MAX_VALUE = 20000;         // hellre "för stort" (MAX_BYTES) än en text som tyst kortas av
 export const PER_IP_PER_DAY = 5;        // fler än så från samma uppkoppling på ett dygn = skräp; kunden får mejla i stället
 export const STATUSES = ['ny', 'läst', 'klar'];
 // Samma krav som formuläret ställer i webbläsaren (required + validateForm): namn, godkända villkor och ett sätt att nå kunden.
