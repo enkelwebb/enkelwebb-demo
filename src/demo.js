@@ -177,8 +177,62 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
 export const TEMPLATE_FOR_KIND = { trades: '/mall3', plumbing: '/mall3-vvs', painting: '/mall3-maleri' };   // mall3-vvs = mall3 rewritten for plumbers (plan C4)
 export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1'; }
 export function renderDemoFor(template, row) {
-  return row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
+  const h = row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
+  return row && row.delivery ? h : markExamples(h, row);   // delivery: ew-deliver.mjs builds the paid page from it
 }
+// ── What a demo may say about a real company ── 2026-12-21 (W12)
+// The demo carries a real company's name, so nothing on it may read as a fact we have not checked (marknadsföringslagen
+// 10 §: also "någon annans näringsverksamhet"; blacklist points 2 and 4: a quality mark or approval the company may not
+// have). Credentials become named empty slots, opening hours and prices say "exempel", and the banner says so at the top.
+// ew-deliver.mjs passes delivery: true and gets the unmarked page: it puts the customer's own answers there instead.
+const BANNER_NOTE = [/Inte företagets officiella sida · (?=<a href="[^"]*">Beställ sidan)/, () => 'Inte företagets officiella sida · Texter och priser är exempel · ', 'banner note'];
+const SERVICES_NOTE = '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>';
+const SLOTS = {   // heading and text in the template -> what the company's own fact will say there
+  'Auktoriserad elinstallatör': ['Er behörighet', 'Här står vem som är er auktoriserade elinstallatör.'],
+  'Registrerat elföretag': ['Er registrering', 'Här står er registrering hos Elsäkerhetsverket.'],
+  'Säker Vatten-auktoriserat': ['Er auktorisation', 'Här står er auktorisation, till exempel Säker Vatten.'],
+  'Våtrumskunnande': ['Ert våtrumsarbete', 'Här står hur ni arbetar i badrum och vilken dokumentation kunden får.'],
+  'Försäkrat arbete': ['Er försäkring', 'Här står er ansvarsförsäkring och vilka garantier ni lämnar.'],
+  'Godkänd för F-skatt': ['F-skatt', 'Här står att ni är godkända för F-skatt.'],
+};
+export function markExamples(html, { kind, website } = {}) {
+  let h = html;
+  const mark = (re, to, what) => {
+    const next = h.replace(re, to);
+    if (next === h) throw new Error(`Template changed: nothing matched for "${what}" (example marks)`);
+    h = next;
+  };
+  mark(...BANNER_NOTE);
+  if (!TEMPLATE_FOR_KIND[kind]) {
+    // The banner is fixed above a fixed menu: on phones it now takes two lines, so the menu moves down with it
+    mark(/<\/head>/, () => '<style>@media (max-width:768px){.demo-banner+nav{top:44px}}</style>\n</head>', 'banner room');
+    mark(/(<p class="info-block-value" id="demo-hours">[\s\S]*?)(\s*<\/p>)/, (m, a, b) => `${a}<br>\n          <small style="opacity:.7">Exempel på öppettider</small>${b}`, 'hours');
+    if (!h.includes('Exempel på tjänster och priser.')) mark(/<h2 class="section-title">Det vi erbjuder<\/h2>/, () => SERVICES_NOTE, 'services note');
+    if (!bookingUrl(website)) mark(/Boka via Bokadirekt/g, () => 'Boka online', 'booking button');   // we don't know that they are on Bokadirekt
+    return h;
+  }
+  // Credentials: the list under "Om", then the short row under the hero
+  let slots = 0;
+  h = h.replace(/<h3>([^<]*)<\/h3><p>[^<]*<\/p>/g, (m, title) => SLOTS[title] ? (slots++, `<h3>${SLOTS[title][0]}</h3><p>${SLOTS[title][1]}</p>`) : m);
+  if (!slots) throw new Error('Template changed: nothing matched for "credentials" (example marks)');
+  mark(/<\/svg>Godkänd för F-skatt<\/li>/, () => '</svg>F-skatt (fylls i)</li>', 'F-skatt');
+  if (kind !== 'painting') mark(/<\/svg>(?:Auktoriserad elinstallatör|Säker Vatten-auktoriserat)<\/li>/, () => '</svg>Er behörighet (fylls i)</li>', 'authorisation');
+  mark(/<\/svg>Kostnadsfritt hembesök<\/li>/, () => '</svg>Hembesök före offert</li>', 'free visit');
+  mark(/ett kostnadsfritt hembesök/, () => 'ett hembesök', 'free visit text');
+  // Opening hours: the static texts and the lamp's
+  mark(/(js-status-text">)Öppet vardagar 07–16</, (m, a) => `${a}Exempel: öppet vardagar 07–16<`, 'menu hours');
+  mark(/(js-status-text">)Vardagar 07–16</, (m, a) => `${a}Exempel: vardagar 07–16<`, 'call bar hours');
+  mark(/(js-status-text">)Måndag–fredag 07\.00–16\.00</g, (m, a) => `${a}Exempel: måndag–fredag 07.00–16.00<`, 'hours line');
+  mark(/(<dt>Öppettider<\/dt><dd>[^]*?)(<\/dd>)/, (m, a, b) => `${a} <span class="note">(exempel)</span>${b}`, 'hours row');
+  mark(/'Vi svarar nu' : 'Stängt just nu'/, () => "'Exempel: öppet nu' : 'Exempel: stängt just nu'", 'call bar lamp');
+  mark(/'Öppet nu' : 'Stängt just nu'/, () => "'Exempel: öppet nu' : 'Exempel: stängt just nu'", 'menu lamp');
+  mark(/'Öppet nu, vi svarar i telefon till 16\.00' : 'Stängt just nu\. Mejla, så ringer vi upp nästa vardag'/,
+    () => "'Exempel: öppet nu, vi svarar i telefon till 16.00' : 'Exempel: stängt just nu. Mejla, så ringer vi upp nästa vardag'", 'hero lamp');
+  const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri/);
+  if (left) throw new Error(`Template changed: "${left[0]}" still stands as a fact in a demo`);
+  return h;
+}
+
 export function renderTradesDemo(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, slug, kind = 'trades' }) {
   const company = displayName(rawName), street = displayStreet(rawStreet);
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');

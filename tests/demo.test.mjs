@@ -282,3 +282,30 @@ test('beauty demo (SNI 96.220): beauty services and wording, no hair salon text 
   const form = fs.readFileSync(new URL('../enkel-webb-formular.html', import.meta.url), 'utf8');
   assert.match(form, /get\('tjanster'\) === 'beauty'\)[\s\S]{0,200}addService\('Ansiktsbehandling'/);
 });
+
+// W12 (2026-12-21): a demo carries a real company's name, so it may not state unchecked facts about it
+test('demos state no credentials, hours or prices as facts; a delivery gets the unmarked page', async () => {
+  const { markExamples } = await import('../src/demo.js');
+  const file = k => fs.readFileSync(new URL(`..${templatePath(k)}.html`, import.meta.url), 'utf8');
+  const lead = { name: 'X Prov AB', city: 'Falun', phone: '+46231234567', phone_display: '023-12 34 567', slug: 'x-prov-ab' };
+  for (const kind of ['trades', 'plumbing', 'painting']) {
+    const h = renderDemoFor(file(kind), { ...lead, kind });
+    assert.match(h, /Inte företagets officiella sida · Texter och priser är exempel · <a href="[^"]*">Beställ sidan/, kind);
+    assert.ok(!/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|Vi har en auktoriserad|Företaget är registrerat|Vi har ansvarsförsäkring|Godkänd för F-skatt|branschreglerna|kostnadsfri/i.test(h), kind + ': no unchecked credential or free visit');
+    assert.match(h, /F-skatt \(fylls i\)/);
+    for (const t of h.match(/js-status-text">[^<]*/g)) assert.match(t, />Exempel: /, kind + ': static hours');
+    for (const t of h.match(/open \? '[^']*' : '[^']*'/g).slice(-3)) assert.match(t, /^open \? 'Exempel: .* : 'Exempel: /, kind + ': lamp');
+    assert.match(h, /Lördag–söndag stängt <span class="note">\(exempel\)<\/span>/);
+    assert.equal(renderDemoFor(file(kind), { ...lead, kind, delivery: true }), (await import('../src/demo.js')).renderTradesDemo(file(kind), { ...lead, kind }), kind + ': delivery page unmarked');
+    assert.throws(() => markExamples('<p>annan mall</p>', { kind }), /Template changed/);
+  }
+  for (const kind of ['salon', 'barber', 'beauty']) {
+    const h = renderDemoFor(file(kind), { ...lead, kind });
+    assert.match(h, /Texter och priser är exempel/);
+    assert.equal(h.split('Exempel på tjänster och priser. Byts mot era egna.').length, 2, kind + ': services note once');
+    assert.match(h, /id="demo-hours">[^]*?Stängt<br>\s*<small[^>]*>Exempel på öppettider<\/small>\s*<\/p>/);
+    assert.ok(!h.includes('Boka via Bokadirekt'), kind + ': not said to be on Bokadirekt');
+    assert.ok(renderDemoFor(file(kind), { ...lead, kind, website: 'https://www.bokadirekt.se/places/x-1' }).includes('Boka via Bokadirekt'), kind + ': own booking page keeps its name');
+    assert.equal(renderDemoFor(file(kind), { ...lead, kind, delivery: true }), renderDemo(file(kind), { ...lead, kind }), kind + ': delivery page unmarked');
+  }
+});
