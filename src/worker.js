@@ -1172,7 +1172,7 @@ async function outreachOverview(env, now = new Date()) {
 // SCB-spärrkontroll. Ett mejl per företag, inga påminnelser (inga rader i outreach_queue).
 // mail_log: mode 'hand' = valt och utkast lagt (blockerar alla andra utskick till företaget),
 // 'sent' = Oliver har skickat, 'hand_dropped' = utkastet togs bort utan att skickas (företaget kan väljas igen).
-export const HANDSEND_MAX = 10;
+const HANDSEND_MAX = 10;   // not exported: newer Workers runtimes refuse to start when the main module exports a number
 async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   const s = await loadOutreachSettings(env);
   if (s.emergencyStop) return { picks: [], stopped: 'nödstopp i admin' };
