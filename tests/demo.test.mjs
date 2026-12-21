@@ -145,10 +145,15 @@ test('trades demo (mall3): company, town, address and phone in; Norrbergs El and
   assert.equal((h.match(/<\/body>/g) || []).length, 1);
   assert.match(h, /<ul class="places" aria-label="Orter där vi arbetar"><li>Gävle<\/li><\/ul>/, 'service area keeps its label (no literal $1)');
 });
-test('trades demo without phone or street: demo number stays marked, town only', () => {
+test('trades demos without phone or street: no made-up number, call buttons lead to the contact section, town only', () => {
+  for (const [file, kind] of [['mall3', 'trades'], ['mall3-vvs', 'plumbing'], ['mall3-maleri', 'painting']]) {
+    const p = renderDemoFor(fs.readFileSync(new URL(`../${file}.html`, import.meta.url), 'utf8'), { kind, name: 'X Prov AB', city: 'Falun', slug: 'x-prov-ab' });
+    assert.ok(!/000-00|href="tel:|demonummer/.test(p), file + ': no made-up number');
+    assert.equal((p.match(/<a class="(?:nav-call|btn btn-primary)" href="#kontakt">(?:<span class="call-main">)?<svg[^>]*><use[^>]*\/><\/svg>Ring oss/g) || []).length, 3, file + ': menu, hero and call bar');
+    assert.match(p, /<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/);
+  }
   const h = renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' });
   assert.match(h, /<address>Falun<\/address>/);
-  assert.match(h, /\(demonummer\)/);
   assert.ok(!h.includes('Björkvik') && !h.includes('norrbergsel'));
 });
 

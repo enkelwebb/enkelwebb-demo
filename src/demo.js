@@ -216,6 +216,13 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
     sub(/tel:\+46000000000/g, `tel:${tel}`, 'phone links');
     sub(/000-00 00 00/g, esc(phone_display || tel), 'phone text');
     sub(/ <span class="note">\(demonummer\)<\/span>/, '', 'demo number note');
+  } else {
+    // Most companies have no number in SCB's register (209 of 250, 2026-12-21). "Ring 000-00 00 00" in three big buttons
+    // looked fake, so the buttons say "Ring oss" and go to the contact section, which says whose number belongs there.
+    sub(/<a href="tel:\+46000000000">000-00 00 00<\/a> <span class="note">\(demonummer\)<\/span>/, 'Ert telefonnummer', 'phone row');
+    sub(/Ring 000-00 00 00/g, 'Ring oss', 'call buttons');
+    sub(/000-00 00 00/g, 'Ring oss', 'menu call button');
+    sub(/href="tel:\+46000000000"/g, 'href="#kontakt"', 'phone links');
   }
   // E-mail: like mall1, the company's address is not put on the page; the buttons go to the contact section.
   sub(/href="mailto:hej@norrbergs(?:el|ror|maleri)\.example[^"]*"/g, 'href="#kontakt"', 'mail links');
