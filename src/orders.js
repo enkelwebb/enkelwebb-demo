@@ -8,6 +8,8 @@ export const ORDERS_SCHEMA = [
     phone TEXT, package TEXT, fields TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ny', ip_key TEXT)`,
   `CREATE INDEX IF NOT EXISTS orders_ip ON orders(ip_key, created)`,
 ];
+// Beställningar raderas 12 månader efter att de kom in, oavsett status (löftet på /integritet). Fakturan finns inte här utan i bokföringen.
+export const ORDERS_RETENTION_SQL = "DELETE FROM orders WHERE created < datetime('now', '-12 months')";
 export const MAX_BYTES = 64 * 1024;     // formuläret är ~5 kB även med premiumtext och tio tjänster
 export const MAX_FIELDS = 200;
 export const MAX_VALUE = 20000;         // hellre "för stort" (MAX_BYTES) än en text som tyst kortas av

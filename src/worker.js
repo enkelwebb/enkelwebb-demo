@@ -1550,6 +1550,7 @@ export default {
       ...OUTREACH_ORPHANS_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
       env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
+      env.DB.prepare(ORD.ORDERS_RETENTION_SQL),
     ]);
     // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.
     if (env.OUTREACH_ENGINE === 'nightly') {

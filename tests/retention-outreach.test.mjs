@@ -57,4 +57,9 @@ ok(C > A, 'ids are never reused (AUTOINCREMENT)');
 const history = db.prepare("SELECT step, day FROM outreach_queue WHERE lead_id = ? AND status = 'sent'").all(C);
 eq(Q.nextStep(history), { step: 0, due: null }, 'one fresh first mail');
 eq(Q.nextStep([{ step: 0, day: '2027-07-01' }]), null, 'and again only one');
+// Orders: the form data goes 12 months after the order came in (privacy page), whatever its status.
+const order = (c, age, st) => db.prepare(`INSERT INTO orders (created, company, email, fields, status) VALUES (datetime('now', ?), ?, 'info@x.se', '[]', ?)`).run(age, c, st);
+order('gammal klar', '-13 months', 'klar'); order('gammal ny', '-13 months', 'ny'); order('elva', '-11 months', 'klar'); order('i dag', '-1 hour', 'ny');
+await night();
+eq(db.prepare('SELECT company FROM orders ORDER BY id').all().map(r => r.company), ['elva', 'i dag'], 'orders older than 12 months are deleted, younger ones stay');
 console.log(`retention-outreach: ${n} checks passed`);
