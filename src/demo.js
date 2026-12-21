@@ -204,8 +204,9 @@ export function markExamples(html, { kind, website } = {}) {
   };
   mark(...BANNER_NOTE);
   if (!TEMPLATE_FOR_KIND[kind]) {
-    // The banner is fixed above a fixed menu: on phones it now takes two lines, so the menu moves down with it
-    mark(/<\/head>/, () => '<style>@media (max-width:768px){.demo-banner+nav{top:44px}}</style>\n</head>', 'banner room');
+    // The banner is one line with '…' above a fixed menu: on phones the note would push 'Beställ sidan' out of view, so it
+    // gets two lines there and the menu moves down with it
+    mark(/<\/head>/, () => '<style>@media (max-width:560px){.demo-banner{white-space:normal;height:44px;line-height:16px;padding:6px}.demo-banner+nav{top:44px}}</style>\n</head>', 'banner room');
     mark(/(<p class="info-block-value" id="demo-hours">[\s\S]*?)(\s*<\/p>)/, (m, a, b) => `${a}<br>\n          <small style="opacity:.7">Exempel på öppettider</small>${b}`, 'hours');
     if (!h.includes('Exempel på tjänster och priser.')) mark(/<h2 class="section-title">Det vi erbjuder<\/h2>/, () => SERVICES_NOTE, 'services note');
     if (!bookingUrl(website)) mark(/Boka via Bokadirekt/g, () => 'Boka online', 'booking button');   // we don't know that they are on Bokadirekt

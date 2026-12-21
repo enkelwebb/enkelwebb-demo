@@ -302,6 +302,7 @@ test('demos state no credentials, hours or prices as facts; a delivery gets the 
   for (const kind of ['salon', 'barber', 'beauty']) {
     const h = renderDemoFor(file(kind), { ...lead, kind });
     assert.match(h, /Texter och priser är exempel/);
+    assert.match(h, /max-width:560px\)\{\.demo-banner\{white-space:normal/, kind + ': the order link stays in view on phones');
     assert.equal(h.split('Exempel på tjänster och priser. Byts mot era egna.').length, 2, kind + ': services note once');
     assert.match(h, /id="demo-hours">[^]*?Stängt<br>\s*<small[^>]*>Exempel på öppettider<\/small>\s*<\/p>/);
     assert.ok(!h.includes('Boka via Bokadirekt'), kind + ': not said to be on Bokadirekt');
