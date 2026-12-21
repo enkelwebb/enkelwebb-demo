@@ -1256,6 +1256,39 @@ async function handsendMark(env, leadId, what) {
   return { status: 200, body: { ok: true, id: leadId, day } };
 }
 
+// Ett företag vill se sitt förslag igen (sidan för gamla demolänkar lovar det, W32). who = lead-id, demosidans namn eller
+// adress, eller mejladressen vi skrev till. Bara företag som fått första mejlet och inte tackat nej. Samma adress som i
+// mejlet om den är ledig, 30 nya dagar. dry = bara slå upp, ändra inget. Atlas uppgift W35, 2026-12-21.
+const DEMO_AGAIN_NO = { decline: 'tackade nej', removal: 'bad att bli borttagen', complaint: 'klagomål' };
+async function demoAgain(env, body, site) {
+  const who = String(body && body.who || '').trim().toLowerCase().replace(/^https?:\/\/[^/]+\/demo\//, '').replace(/[/?#].*$/, '').slice(0, 200);
+  if (!who) return { status: 400, body: { error: 'Ange företagets id, demosida eller mejladress.' } };
+  const col = who.includes('@') ? 'lower(trim(m.to_addr)) = ?' : /^\d+$/.test(who) ? 'm.lead_id = CAST(? AS INTEGER)' : 'm.demo_slug = ?';
+  const rows = (await env.DB.prepare(`SELECT m.demo_slug, l.* FROM mail_log m JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'first' AND m.mode = 'sent' AND ${col} ORDER BY m.id DESC`).bind(who).all()).results;
+  if (!rows.length) return { status: 404, body: { error: 'Inget företag som fått vårt mejl hittades.' } };
+  const ids = [...new Set(rows.map(r => r.id))];
+  if (ids.length > 1) return { status: 409, body: { error: 'Flera företag passar, ange id.', ids } };
+  const lead = rows[0], no = (await leadEvents(env, lead.id)).find(e => DEMO_AGAIN_NO[e.kind]);
+  const why = Number(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await getBlocklist(env));
+  if (why) return { status: 409, body: { error: 'Visas inte igen: ' + why, id: lead.id } };
+  const found = { ok: true, id: lead.id, name: lead.name, to: lead.email, org_nr: lead.org_nr };
+  if (body.dry) return { status: 200, body: { ...found, dry: true } };
+  const holder = lead.demo_slug ? await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(lead.demo_slug).first() : null;
+  let slug = lead.demo_slug;
+  if (slug && (!holder || holder.lead_id === lead.id)) {
+    const city = lead.city || lead.area || '';
+    renderDemoFor(await demoTemplate(site, env, lead.kind), { name: lead.name, city, kind: lead.kind });   // fel i mallen syns här, inte hos företaget
+    await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, lead.id, lead.name, city).run();
+  } else {                                                      // adressen i mejlet är nu ett annat företags
+    slug = (await ensureDemo(env, lead, site, k => demoTemplate(site, env, k))).slug;
+    await env.DB.prepare("UPDATE demos SET created = datetime('now') WHERE slug = ?").bind(slug).run();
+  }
+  // updated_at: företaget har hört av sig, så 6-månadersgallringen räknas härifrån (annars kan sidan försvinna i förtid)
+  await env.DB.batch([env.DB.prepare("UPDATE leads SET updated_at = datetime('now') WHERE id = ?").bind(lead.id), logEvent(env, lead.id, 'demo_again', 0, null)]);
+  const until = await env.DB.prepare(`SELECT date(created, '+${DEMO_DAYS} days') AS d FROM demos WHERE slug = ?`).bind(slug).first('d');
+  return { status: 200, body: { ...found, demo_url: `${site}/demo/${slug}`, same_link: slug === lead.demo_slug, until } };
+}
+
 async function receiveOrder(req, env) {
   if (!sameOrigin(req)) return json({ error: 'Ogiltig förfrågan.' }, 403);
   if (!/application\/x-www-form-urlencoded/i.test(req.headers.get('content-type') || '')) return json({ error: 'Fel format.' }, 415);
@@ -1462,7 +1495,7 @@ export default {
           todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env), ...S.summarize(rows) });
       }
       // Handskickade mejl (H1): veckans urval till Atlas (GET) och "skickat"/"borttaget"/"har hemsida" tillbaka (POST). STATS_TOKEN.
-      if (p === '/api/stats/handsend' || /^\/api\/stats\/handsend\/\d+\/(sent|drop|hassite)$/.test(p)) {
+      if (p === '/api/stats/handsend' || p === '/api/stats/handsend/demo' || /^\/api\/stats\/handsend\/\d+\/(sent|drop|hassite)$/.test(p)) {
         const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
         if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
@@ -1472,6 +1505,10 @@ export default {
           return json(await handsendPicks(env, n, env.SITE_URL || url.origin, fetch, url.searchParams.get('unchecked') === '1'));
         }
         if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 405, { allow: 'POST' });
+        if (p === '/api/stats/handsend/demo') {
+          const again = await demoAgain(env, await req.json().catch(() => ({})), env.SITE_URL || url.origin);
+          return json(again.body, again.status);
+        }
         const [, id, what] = p.match(/^\/api\/stats\/handsend\/(\d+)\/(sent|drop|hassite)$/);
         const r = await handsendMark(env, Number(id), what);
         return json(r.body, r.status);
