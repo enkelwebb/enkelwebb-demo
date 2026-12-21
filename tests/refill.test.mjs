@@ -125,7 +125,7 @@ eq(net.scb.length, before, 'no SCB calls the night after a full rotation');
 
 // Enough waiting: stop for the night. Fresh rotation (doneAt cleared), 40 ready leads in the pool.
 db.prepare("DELETE FROM meta WHERE k = 'refill_state'").run(); db.prepare('DELETE FROM outreach_queue').run(); db.prepare("DELETE FROM leads WHERE source = 'scb'").run();
-const ins = db.prepare("INSERT INTO leads (source, source_id, org_nr, name, norm_name, email, city, area, kind, web_status, web_checked_at, score) VALUES ('scb', ?, ?, ?, ?, ?, 'Gävle', 'Gävle', 'salon', 'none', datetime('now'), 50)");
+const ins = db.prepare("INSERT INTO leads (source, source_id, org_nr, name, norm_name, email, city, area, kind, web_status, web_info, web_checked_at, score) VALUES ('scb', ?, ?, ?, ?, ?, 'Gävle', 'Gävle', 'salon', 'none', '{\"v\":2}', datetime('now'), 50)");
 for (let i = 0; i < 40; i++) { const o = '55920' + String(10000 + i); ins.run(o, o, `Klar ${i} AB`, `klar ${i}`, `hej@klar${i}.se`); }
 const b2 = net.scb.length;
 await tick('2026-12-22T23:00:00Z');   // 00:00 on Wed 23 Dec (Christmas pause: next send day 28 Dec, limit 15 -> target 45)
@@ -135,6 +135,16 @@ const b3 = net.scb.length;
 await night('2026-12-22T23:05:00Z', 6);
 eq(net.scb.length, b3, 'factor 1: 40 waiting >= 30 (minTarget): no more SCB calls');
 ok(/väntar på första mejlet/.test(state().why), 'reason saved: ' + state().why);
+
+// "No website" from an older version of the check is checked again at night, once, best score first; opted-out companies are left alone.
+db.prepare("UPDATE leads SET web_info = '{}' WHERE name IN ('Klar 1 AB', 'Klar 2 AB')").run();
+db.prepare("UPDATE leads SET web_info = '{}', do_not_call = 1 WHERE name = 'Klar 3 AB'").run();
+const infoOf = n => db.prepare('SELECT web_info FROM leads WHERE name = ?').get(n).web_info;
+await night('2026-12-22T23:40:00Z', 1);
+ok([1, 2].every(i => /"v":2/.test(infoOf(`Klar ${i} AB`))), 'old verdicts checked again in one tick');
+eq(infoOf('Klar 3 AB'), '{}', 'a blocked company is not checked again');
+const s4 = net.sites; await night('2026-12-22T23:45:00Z', 2);
+eq(net.sites, s4, 'and only once');
 
 // SCB answers 429: stop for the night, try again the next night.
 db.prepare("DELETE FROM leads WHERE name LIKE 'Klar %'").run();

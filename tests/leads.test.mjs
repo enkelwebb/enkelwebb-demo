@@ -41,7 +41,53 @@ eq(L.judgeLead({ name: 'Hår & Naglar Lisa' }).unsure, null);
 // Domängissningar
 ok(L.guessDomains('Salong Hårfin').includes('salongharfin.se'));
 ok(L.guessDomains('Salong Hårfin').includes('harfin.se'));
-ok(L.guessDomains('Frisör Anna & Co').length <= 4);
+ok(L.guessDomains('Frisör Anna & Co').length <= 10);
+ok(L.guessDomains('Creative Cuts Sweden AB').includes('creativecuts.se'), 'landet i namnet utelämnas ofta');
+ok(L.guessDomains('STIL Frisör Gävle AB', { city: 'Gävle' }).includes('stilgavle.com'));
+ok(!L.guessDomains('Lekri Aktiebolag').some(d => d.includes('aktiebolag')), 'bolagsformen hör inte till domänen');
+ok(L.guessDomains('Salong Popp i Topp AB').includes('poppitopp.se'), 'småord räknas i domänen');
+ok(L.guessDomains('Studio Trend Gävle AB', { city: 'Gävle' }).includes('studiotrend.se'), 'orten i namnet utelämnas ofta');
+ok(L.guessDomains('Sakhorns Salong AB').includes('sakhornssalong.com'));
+ok(L.guessDomains('Freddes VVS AB', { email: 'freddes.vvs.gavle@gmail.com' }).includes('freddesvvsgavle.se'), 'namnet i gratisadressen');
+ok(!L.guessDomains('Freddes VVS AB', { email: 'kalle77@gmail.com' }).some(d => d.includes('kalle77')), 'en adress utan firmanamnet är ingen gissning');
+
+// Hemsidekontroll v2 (Atlas W1, 2026-12-21): sidor som den gamla kontrollen missade på riktiga företag
+{
+  const page = (title, text) => `<html><head><title>${title}</title></head><body>${text}</body></html>`;
+  const web = {
+    'https://www.barawww.se/': page('Bara WWW', 'Vi hjälper dig med allt inom VVS. '.repeat(6)),
+    'https://skript.se/': page('Skript Måleri i Gävle', ''),
+    'https://tomhotell.se/': page('Hosted By One.com | Webhosting made simple', 'Welcome to one.com, a web host. '.repeat(10)),
+    'https://norrbo.com/': page('Welcome', 'Norrbo in Canada sells things to people. '.repeat(6)),
+    'https://sakrahus.com/': page('Säkrahus', 'Säkrahus finns i Gävle och hjälper dig. '.repeat(6)),
+  };
+  web['https://poppitopp.se/'] = page('Salong Poppitopp', 'Popp i Topp, välkommen till oss. '.repeat(6));
+  web['https://berglofelochror.se/'] = page('Hem - Berglöf El &amp; Rör AB', 'Berglöf El och Rör hjälper dig. '.repeat(6));
+  web['https://dhfasad.se/'] = page('DH Fasad i Stockholm', 'DH Fasad i Stockholm hjälper dig. '.repeat(6));
+  const f = async u => {
+    if (u.includes('seg.se')) throw Object.assign(new Error('t'), { name: 'TimeoutError' });
+    if (u.includes('trasig.se')) return { ok: false, status: 503, url: u, headers: new Headers({ 'content-type': 'text/html' }), text: async () => 'fel' };
+    if (u.includes('finnsinte.se')) return { ok: false, status: 530, url: u, headers: new Headers({ 'content-type': 'text/html' }), text: async () => 'error code: 1016' };
+    if (!web[u]) throw new TypeError('fetch failed');
+    return { ok: true, status: 200, url: u, headers: new Headers({ 'content-type': 'text/html' }), text: async () => web[u] };
+  };
+  const st = async l => { const x = await L.checkLead({ city: 'Gävle', ...l }, f); return x.web_status; };
+  eq(await st({ name: 'Annat Namn AB', email: 'info@barawww.se' }), 'possible', 'sidan svarar bara med www');
+  eq(await st({ name: 'Skript Måleri AB', email: 'info@skript.se' }), 'possible', 'sida byggd av skript: titeln räcker');
+  eq(await st({ name: 'Tomhotell AB', email: 'info@tomhotell.se' }), 'none', 'webbhotellets tomma sida är ingen hemsida');
+  eq(await st({ name: 'Seg AB', email: 'info@seg.se' }), 'possible', 'servern hann inte svara: aldrig "ingen hemsida"');
+  eq(await st({ name: 'Trasig AB', email: 'info@trasig.se' }), 'possible', 'tillfälligt fel på egna domänen: aldrig "ingen hemsida"');
+  eq(await st({ name: 'Borta AB', email: 'info@finnsinte.se' }), 'none', 'Cloudflares 530 = domänen finns inte');
+  eq(await st({ name: 'Norrbo Trollhättan AB', city: 'Trollhättan' }), 'none', '.com utan orten och utan namnet som titel');
+  eq(await st({ name: 'Salong Popp i Topp AB' }), 'possible', 'hela namnet som domän och titel räcker utan ort');
+  eq(await st({ name: 'Salong Popp i Topp AB', email: 'poppitopp@gmail.com' }), 'possible');
+  eq(await st({ name: 'Berglöf El & Rör AB' }), 'possible', '&amp; i titeln');
+  eq(await st({ name: 'DH Fasad Gävle AB' }), 'none', 'namne i en annan stad är inte företagets sida');
+  eq(await st({ name: 'Norrbo AB' }), 'none', '.com-gissning utan rätt ort räknas inte');
+  eq(await st({ name: 'Säkrahus AB' }), 'ok', '.com-gissning med namn och ort');
+  const none = await L.checkLead({ name: 'Finns Ej AB', city: 'Gävle' }, f);
+  eq([none.web_status, none.info.v], ['none', L.CHECK_V], '"ingen hemsida" sparar kontrollens version');
+}
 
 // Låtsade hemsidor
 const sites = {

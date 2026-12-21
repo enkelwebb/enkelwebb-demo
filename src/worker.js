@@ -294,7 +294,7 @@ async function verifyLeads(env, ids, limit) {
     : (await env.DB.prepare("SELECT * FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google' ORDER BY id LIMIT ?").bind(limit).all()).results;
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
-  await Promise.all(rows.map(async row => {
+  for (const row of rows) {   // ett företag i taget: varje kontroll använder upp till 5 av de 6 anslutningar som får vara öppna samtidigt
     let r;
     try { r = await L.checkLead(row, fetch); } catch (e) { r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } }; }
     let chain = row.chain, chainReason = row.chain_reason;
@@ -314,7 +314,7 @@ async function verifyLeads(env, ids, limit) {
     await env.DB.prepare(`UPDATE leads SET web_status = ?, web_url = ?, web_host = ?, web_info = ?, web_checked_at = datetime('now'),
         has_bokadirekt = ?, bokadirekt_url = COALESCE(bokadirekt_url, ?), chain = ?, chain_reason = ?, score = ?, why = ?, updated_at = datetime('now') WHERE id = ?`)
       .bind(r.web_status, r.web_url || null, r.web_host || null, merged.web_info, hasBd, r.bokadirekt_url || null, chain, chainReason, score, why, row.id).run();
-  }));
+  }
   const remaining = await env.DB.prepare("SELECT COUNT(*) AS n FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google'").first('n');
   return { checked: rows.length, remaining };
 }
@@ -1079,14 +1079,17 @@ async function refillTick(env, now = new Date()) {
   const { date, time } = SC.stockholmParts(now);
   if (!s.on || !R.inWindow(time, s)) return { action: 'idle' };
   let st = R.startNight(await refillState(env), date);
-  const unverified = (await env.DB.prepare("SELECT id FROM leads WHERE source = 'scb' AND web_checked_at IS NULL AND chain = 0 ORDER BY id LIMIT 4").all()).results.map(r => r.id);
+  // Nya företag först, sedan de som en äldre version av kontrollen kallade "ingen hemsida" (L.CHECK_V), bästa först.
+  const unverified = (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND (web_checked_at IS NULL
+    OR (web_status = 'none' AND coalesce(wrong_reason, '') = '' AND coalesce(do_not_call, 0) = 0 AND instr(coalesce(web_info, ''), ?) = 0))
+    ORDER BY web_checked_at IS NOT NULL, coalesce(score, 0) DESC, id LIMIT 3`).bind('"v":' + L.CHECK_V).all()).results.map(r => r.id);
   const googleTodo = env.GOOGLE_MAPS_KEY ? (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
     AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 3`).all()).results.map(r => r.id) : [];
   const waiting = await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).first('n');
   const next = nextSendDayUnpaused(date, os), goal = R.target(next ? SC.dayLimit(next, unpaused(os)) : 0, s);
   const act = R.nextAction(st, { time, date, waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
   const out = { action: act.action, why: act.why || null, waiting, target: goal };
-  if (act.action === 'verify') { await verifyLeads(env, unverified, 4); st.verified += unverified.length; }
+  if (act.action === 'verify') { await verifyLeads(env, unverified, 3); st.verified += unverified.length; }
   else if (act.action === 'google') {
     try {
       const r = await googleFindSite(env, { ids: googleTodo });
@@ -1300,8 +1303,8 @@ async function api(req, env, path) {
   }
   if (path === 'import' && req.method === 'POST') return json(await importLeads(env, body));
   if (path === 'verify' && req.method === 'POST') {
-    const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger).slice(0, 5) : null;
-    return json(await verifyLeads(env, ids, Math.min(Math.max(Number(body.limit) || 4, 1), 5)));
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger).slice(0, 3) : null;
+    return json(await verifyLeads(env, ids, Math.min(Math.max(Number(body.limit) || 3, 1), 3)));   // högst 3: 50 anrop per begäran
   }
   if ((m = path.match(/^leads\/(\d+)$/)) && req.method === 'POST') return updateLead(env, Number(m[1]), body);
   if ((m = path.match(/^leads\/(\d+)\/call$/)) && req.method === 'POST') return logCall(env, Number(m[1]), body);

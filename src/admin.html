@@ -1844,7 +1844,7 @@ function osmToLead(e, barbers) {
 async function verifyLoop(barSel, textSel, from = 0) {
   let total = null, done = 0;
   while (!stopFlag) {
-    const d = await api('verify', { limit: 4 });
+    const d = await api('verify', { limit: 3 });
     done += d.checked;
     if (total == null) total = d.remaining + d.checked;
     setProg(barSel, textSel, from + (1 - from) * (total ? done / total : 1), `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);

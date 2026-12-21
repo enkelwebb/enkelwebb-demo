@@ -9,18 +9,20 @@ export const KNOWN_CHAINS = [
 // Ord som inte säger något om vilken salong det är (används vid kedje- och domänkontroll).
 const GENERIC = new Set(['salong', 'salon', 'frisor', 'frisör', 'frisören', 'frisoren', 'har', 'hår', 'hair', 'harsalong',
   'hårsalong', 'studio', 'barber', 'barbershop', 'barbers', 'shop', 'klipp', 'klippet', 'och', 'the', 'by', 'design',
-  'beauty', 'hairdesign', 'hårdesign', 'harvard', 'hårvård', 'ab', 'hb', 'i', 'pa', 'på', 'de', 'la', 'le', 'for', 'för']);
+  'beauty', 'hairdesign', 'hårdesign', 'harvard', 'hårvård', 'ab', 'hb', 'aktiebolag', 'handelsbolag', 'kommanditbolag', 'i', 'pa', 'på', 'de', 'la', 'le', 'for', 'för']);
 
 // Plattformar som betyder "ingen egen hemsida".
 const BOOKING_HOSTS = {
   'bokadirekt.se': 'Bokadirekt', 'timma.se': 'Timma', 'fresha.com': 'Fresha', 'treatwell.se': 'Treatwell',
   'vagaro.com': 'Vagaro', 'bokamera.se': 'BokaMera', 'boka.se': 'Boka.se', 'planway.com': 'Planway',
-  'bokning.nu': 'Bokning.nu', 'zoezi.se': 'Zoezi', 'cliento.com': 'Cliento', 'booksy.com': 'Booksy',
+  'bokning.nu': 'Bokning.nu', 'zoezi.se': 'Zoezi', 'cliento.com': 'Cliento', 'booksy.com': 'Booksy', 'voady.se': 'Voady',
 };
 const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com'];
 const NOT_HAIR = /(nagel|naglar|nail|frans|lash|brow|\bspa\b|skönhet|skonhet|massage|tatuer|tattoo|hudvård|hudvard|klinik|solarium|piercing)/i;
 const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff)/i;
 const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
+// Webbhotellens egna "tom domän"-sidor, känns igen på titeln (deras text är lång nog att annars se ut som en riktig sida).
+const PARKED_TITLE = /(parkerad hos|domain reserved|hosted by one\.com|^internet\.se$)/i;
 const BUILDERS = [[/wixstatic\.com|wix\.com/i, 'Wix'], [/squarespace/i, 'Squarespace'], [/wp-content|wordpress/i, 'WordPress'],
   [/one\.com/i, 'One.com'], [/jimdo/i, 'Jimdo'], [/webnode/i, 'Webnode'], [/hemsida24/i, 'Hemsida24'], [/strikingly/i, 'Strikingly'],
   [/shopify/i, 'Shopify'], [/sites\.google\.com/i, 'Google Sites']];
@@ -155,7 +157,7 @@ export async function fetchSite(url, fetchFn, timeoutMs = 8000) {
 export function analyzeHtml(html, now = new Date()) {
   const info = {};
   const t = html.match(/<title[^>]*>([^<]{0,200})/i);
-  info.title = t ? t[1].replace(/\s+/g, ' ').trim() : '';
+  info.title = t ? t[1].replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim() : '';
   info.viewport = /<meta[^>]+name=["']?viewport/i.test(html);
   const years = [...html.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)]
     .flatMap(m => [m[1], m[2]]).filter(Boolean).map(Number).filter(y => y > 1995 && y <= now.getFullYear() + 1);
@@ -167,24 +169,41 @@ export function analyzeHtml(html, now = new Date()) {
   info.booking = other ? other[1] : null;
   const b = BUILDERS.find(([re]) => re.test(html));
   info.builder = b ? b[1] : null;
-  info.parked = PARKED.test(html.slice(0, 60000)) && html.length < 60000;
+  info.parked = (PARKED.test(html.slice(0, 60000)) && html.length < 60000) || PARKED_TITLE.test(info.title);
   info.textLength = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ').replace(/\s+/g, ' ').trim().length;
   return info;
 }
 
-// Möjliga domäner för en salong utan angiven hemsida.
-export function guessDomains(name) {
-  const words = fold(name).split(' ').filter(Boolean);
+// Möjliga domäner för ett företag utan angiven hemsida, troligast först. strict = gissningen är så lös att sidan måste
+// visa både namnet och orten (eller telefonnumret), eller ha namnet som titel, för att räknas; annars skulle en namne någon annanstans räcka.
+const LEGAL = new Set(['ab', 'hb', 'kb', 'aktiebolag', 'handelsbolag', 'kommanditbolag', 'publ']);
+const SMALL = new Set(['och', 'i', 'pa', 'by', 'the']);
+const COUNTRY = ['sverige', 'sweden', 'svenska', 'scandinavia', 'norden'];
+const MAX_GUESSES = 10;
+function guessList(name, lead = {}) {
+  const words = fold(name).split(' ').filter(w => w && !LEGAL.has(w));
   if (!words.length) return [];
-  const core = words.filter(w => !['ab', 'hb', 'och', 'i', 'pa', 'by', 'the'].includes(w));
+  const core = words.filter(w => !SMALL.has(w)), joined = core.join('');
+  const places = new Set([...COUNTRY, lead.city, lead.area].flatMap(p => fold(p).split(' ')).filter(p => p.length >= 3));
+  const out = new Map();
+  const add = (base, tld, strict = false, min = 4, as = name, byTitle = false) => { const d = base + tld; if (base.length >= min && d.length <= 63 && !out.has(d)) out.set(d, { d, strict, name: as, byTitle: byTitle && base.length >= 9 }); };
   const distinct = core.filter(w => !GENERIC.has(w));
-  const joined = core.join('');
-  const out = new Set();
-  if (joined.length >= 4) { out.add(joined + '.se'); out.add(joined + '.nu'); }
-  if (core.length > 1) out.add(core.join('-') + '.se');
-  if (distinct.length && distinct.join('') !== joined && distinct.join('').length >= 5) out.add(distinct.join('') + '.se');
-  return [...out].filter(d => d.length <= 63).slice(0, 4);
+  add(joined, '.se'); add(joined, '.nu');
+  if (core.length > 1) add(core.join('-'), '.se');
+  if (distinct.join('') !== joined) add(distinct.join(''), '.se', false, 5);
+  const local = freeMailName(lead.email);                                     // salongx@gmail.com -> salongx.se
+  if (local && words.some(w => w.length >= 4 && !GENERIC.has(w) && !places.has(w) && local.includes(w))) { add(local, '.se', true, 5, name, true); add(local, '.com', true, 5, name, true); }
+  if (words.length > core.length) {                                           // "Popp i Topp" -> poppitopp.se
+    add(words.join(''), '.se', true, 4, name, true);
+    add(words.filter(w => SMALL.has(w) || !GENERIC.has(w)).join(''), '.se', true, 5, name, true);
+  }
+  add(joined, '.com', true, 4, name, true);
+  const noPlace = words.filter((w, i) => !places.has(w) && !(w === 'i' && places.has(words[i + 1]))).filter(w => !SMALL.has(w));
+  if (noPlace.length < core.length) { add(noPlace.join(''), '.se', true, 5, noPlace.join(' ')); add(noPlace.join(''), '.com', true, 5, noPlace.join(' ')); }   // "Elfirman X i Gävle" -> elfirmanx.se
+  if (distinct.join('') !== joined) add(distinct.join(''), '.com', true, 5);
+  return [...out.values()].slice(0, MAX_GUESSES);
 }
+export function guessDomains(name, lead) { return guessList(name, lead).map(g => g.d); }
 
 function pageMatches(html, lead) {
   const text = fold(html.slice(0, 250000));
@@ -196,6 +215,9 @@ function pageMatches(html, lead) {
   const nameHit = toks.length ? toks.every(t => text.includes(t)) : text.includes(fold(lead.name));
   return strong && nameHit ? 'strong' : nameHit ? 'weak' : null;
 }
+
+// Version av den gratis kontrollen. Höjs när den blir bättre: "ingen hemsida" från en äldre version kontrolleras om på natten.
+export const CHECK_V = 2;
 
 // Bedöm hemsidesläget för en salong. fetchFn = fetch (injiceras för tester).
 export async function checkLead(lead, fetchFn, now = new Date()) {
@@ -227,28 +249,68 @@ export async function checkLead(lead, fetchFn, now = new Date()) {
   if (g) return g;
   const social = fixUrl(lead.facebook) || fixUrl(lead.instagram);
   if (social) return { ...res, web_status: 'social', web_url: social };
-  return { ...res, info: { guessed: guessDomains(lead.name) } };
+  return { ...res, info: { guessed: guessDomains(lead.name, lead), v: CHECK_V } };
 }
 
+// Cloudflare tillåter 6 samtidiga anslutningar per anrop; fler köar medan tidsgränsen tickar. Därför högst 5 åt gången.
 async function guessSite(lead, fetchFn, now) {
-  // Domänen i salongens egen e-post (info@salongx.se) provas först: den är nästan alltid deras.
+  // Domänen i företagets egen e-post (info@salongx.se) provas först och grundligt: den är nästan alltid deras.
   const mailDomain = emailDomain(lead.email);
-  const cands = [...new Set([mailDomain, ...guessDomains(lead.name)].filter(Boolean))].slice(0, 5);
-  if (!cands.length) return null;
-  const results = await Promise.all(cands.map(d => fetchSite('https://' + d + '/', fetchFn, 6000).then(r => ({ d, r }))));
+  if (mailDomain) {
+    const own = await ownDomainSite(mailDomain, lead, fetchFn, now);
+    if (own) return own;
+  }
+  const guesses = guessList(lead.name, lead).filter(g => g.d !== mailDomain);
   let best = null;
-  for (const { d, r } of results) {
-    if (!r.ok || !r.html) continue;
-    const fc = classifyUrl(r.finalUrl);
-    if (fc.kind !== 'site') continue;
-    const info = analyzeHtml(r.html, now);
-    if (info.parked || info.textLength < 80) continue;
-    const m = pageMatches(r.html, lead) || (d === mailDomain ? 'weak' : null);
-    if (!m) continue;
-    const cand = { web_status: m === 'strong' ? 'ok' : 'possible', web_url: r.finalUrl, web_host: fc.host, info: { ...info, guessedFrom: d }, bokadirekt_url: info.bokadirekt };
-    if (!best || (best.web_status === 'possible' && cand.web_status === 'ok')) best = cand;
+  for (let i = 0; i < guesses.length; i += 5) {
+    const results = await Promise.all(guesses.slice(i, i + 5).map(g => fetchSite('https://' + g.d + '/', fetchFn, 6000).then(r => ({ ...g, r }))));
+    for (const { d, strict, name, byTitle, r } of results) {
+      const page = usablePage(r, now);
+      if (!page || page.info.textLength < 80) continue;
+      const m = pageMatches(r.html, { ...lead, name });
+      // Hela namnet som domän men orten saknas på sidan: "möjlig" när titeln också är namnet (poppitopp.se, "Salong Poppitopp").
+      // Gäller inte kortare gissningar: på 250 riktiga företag gav det 7 namnar i andra städer mot 1 rätt (2026-12-21).
+      const titled = byTitle && fold(page.info.title).replace(/ /g, '').includes(d.replace(/\.[a-z]+$/, '').replace(/-/g, ''));
+      if (!m || (strict && m !== 'strong' && !titled)) continue;
+      const cand = siteResult(m === 'strong' ? 'ok' : 'possible', r, page, d);
+      if (!best || (best.web_status === 'possible' && cand.web_status === 'ok')) best = cand;
+    }
+    if (best && best.web_status === 'ok') break;
   }
   return best;
+}
+
+function usablePage(r, now) {
+  if (!r.ok || !r.html) return null;
+  const fc = classifyUrl(r.finalUrl);
+  if (fc.kind !== 'site') return null;
+  const info = analyzeHtml(r.html, now);
+  return info.parked ? null : { host: fc.host, info };
+}
+function siteResult(status, r, page, d) {
+  return { web_status: status, web_url: r.finalUrl, web_host: page.host, info: { ...page.info, guessedFrom: d }, bokadirekt_url: page.info.bokadirekt };
+}
+
+// Egen e-postdomän: många äldre sidor svarar bara med www eller utan https, och långsamma sidor får längre tid.
+// En sida som byggs av skript har nästan ingen text i koden: då räcker det att titeln nämner företaget.
+async function ownDomainSite(domain, lead, fetchFn, now) {
+  const tries = [await fetchSite('https://' + domain + '/', fetchFn, 10000)];
+  if (!tries[0].ok) tries.push(...await Promise.all(['https://www.', 'http://www.'].map(p => fetchSite(p + domain + '/', fetchFn, 10000))));
+  for (const r of tries) {
+    const page = usablePage(r, now);
+    if (!page) continue;
+    if (page.info.textLength >= 80) return siteResult(pageMatches(r.html, lead) === 'strong' ? 'ok' : 'possible', r, page, domain);
+    const title = fold(page.info.title);
+    if (tokens(lead.name).some(t => title.includes(t))) return siteResult('possible', r, page, domain);
+  }
+  // Servern finns men hann inte svara, spärrar vår kontroll eller är tillfälligt trasig: hellre "kolla" än ett mejl som
+  // säger att de saknar hemsida. 404 och domäner som inte finns räknas fortfarande som ingen hemsida.
+  // I Workers svarar en domän som inte finns med 530 (och 521/523/525/526 när servern inte går att nå), inte med ett fel:
+  // de räknas alltså som ingen hemsida. 522 och 524 är Cloudflares tidsgränser.
+  const busy = tries.find(r => [401, 403, 429].includes(r.status) || (r.status >= 500 && r.status <= 511));
+  if (busy || tries.every(r => r.error === 'TimeoutError' || r.status === 522 || r.status === 524)) return { web_status: 'possible', web_url: 'https://' + domain + '/', web_host: domain,
+    info: { guessedFrom: domain, http: busy ? busy.status : 0, error: busy ? null : 'TimeoutError' }, bokadirekt_url: null };
+  return null;
 }
 
 // Poäng 0–100: hur bra kandidat salongen är att ringa.
@@ -382,7 +444,14 @@ export function googleTypeNote(p) {
 // E-post hos stora e-posttjänster säger inget om salongens egen domän.
 const FREE_MAIL = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
   'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'yahoo.se', 'telia.com', 'spray.se', 'bredband.net', 'bahnhof.se',
-  'comhem.se', 'tele2.se', 'glocalnet.net', 'passagen.se', 'home.se', 'protonmail.com', 'proton.me', 'gmx.com', 'aol.com'];
+  'comhem.se', 'tele2.se', 'post.com', 'mail.com', 'glocalnet.net', 'passagen.se', 'home.se', 'protonmail.com', 'proton.me', 'gmx.com', 'aol.com'];
+
+// Namnet i en gratis e-postadress (salong.x@gmail.com -> salongx), eller null när adressen har egen domän eller saknas.
+function freeMailName(email) {
+  const s = String(email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+$/.test(s) || emailDomain(s)) return null;
+  return fold(s.split('@')[0]).replace(/ /g, '') || null;
+}
 
 // Domänen i en e-postadress (info@salongx.se -> salongx.se), eller null för gratis e-post och skräp.
 export function emailDomain(email) {
