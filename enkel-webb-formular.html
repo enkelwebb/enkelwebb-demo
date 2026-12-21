@@ -155,6 +155,21 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .success-box h2{font-family:'Syne',sans-serif;font-size:1.4rem;font-weight:800;letter-spacing:-0.02em;margin-bottom:10px;}
 .success-box p{font-size:0.9rem;color:var(--mid);line-height:1.7;margin-top:6px;}
 .success-box a{color:var(--green);}
+.receipt-actions{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 6px;}
+.receipt{margin-top:22px;border-top:1px solid var(--rule);padding-top:18px;}
+.receipt h3{font-family:'Syne',sans-serif;font-size:0.92rem;font-weight:700;margin:20px 0 6px;}
+.receipt h3:first-child{margin-top:0;}
+.receipt dl{margin:0;}
+.receipt dl div{display:grid;grid-template-columns:minmax(110px,34%) 1fr;gap:12px;padding:7px 0;border-bottom:1px solid var(--rule);font-size:0.85rem;line-height:1.5;}
+.receipt dt{color:var(--mid);}
+.receipt dd{margin:0;white-space:pre-line;overflow-wrap:anywhere;}
+.receipt p{white-space:pre-line;font-size:0.82rem;}
+@media print{
+  .topbar,.receipt-actions,.success-icon,.preview-panel{display:none !important;}
+  .page-layout{display:block;}
+  .page-layout > *{border:none !important;}
+  .success-box{border:none;padding:0;}
+}
 
 /* ══ PREVIEW PANEL ══ */
 .preview-panel{position:sticky;top:46px;height:calc(100vh - 46px);background:#0A0A0A;display:flex;flex-direction:column;overflow:hidden;}
@@ -548,6 +563,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="hp-field" aria-hidden="true"><label>Lämna tomt<input type="text" name="_gotcha" tabindex="-1" autocomplete="off"/></label></div>
       <button type="submit" class="btn-submit" >Skicka beställning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
       <div class="form-status" id="form-status" role="alert"></div>
+      <p style="font-size:0.7rem;color:var(--mid);margin-top:10px;text-align:center">Du kan ändra allt i formuläret fram till att du skickar. Avtalet ingås på svenska. Vi sparar beställningen, och du får en egen kopia att spara när den är skickad.</p>
       <p style="font-size:0.7rem;color:var(--mid);margin-top:10px;text-align:center">Din beställning skickas direkt till Enkel Webb. Vi återkommer via e-post.</p>
     </div>
 
@@ -556,8 +572,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
   <div id="form-success" class="success-box" role="status" style="display:none">
     <div class="success-icon">✓</div>
     <h2>Tack för din beställning!</h2>
-    <p>Vi har mottagit dina uppgifter och återkommer via e-post eller telefon.</p>
+    <p>Vi har mottagit din beställning och återkommer via e-post eller telefon. Här är din kopia med det du beställde och villkoren. Spara den, för den går inte att öppna igen när du har stängt sidan.</p>
     <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
+    <div class="receipt-actions">
+      <button type="button" class="btn-add" id="receipt-save" onclick="saveReceipt()">Spara kopian</button>
+      <button type="button" class="btn-add" onclick="window.print()">Skriv ut eller spara som PDF</button>
+    </div>
+    <div class="receipt" id="receipt"></div>
   </div>
 </div>
 
@@ -1149,7 +1170,76 @@ function showStatus(html) {
   if (html) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function showSuccess() {
+// Kundens kopia av beställningen: visas på tacksidan, går att spara och skriva ut (e-handelslagen 12 och 13 §§). 2026-12-21
+let RECEIPT = [];
+function receiptSections(payload) {
+  const val = k => String(payload.get(k) || '').trim();
+  const txt = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim();
+  const label = k => {
+    const el = document.querySelector('#orderForm [name="' + k + '"]');
+    return (el && el.id ? txt(document.querySelector('label[for="' + el.id + '"]')) : '').replace(/ \*$/, '').replace(/ \(valfritt\)$/, '') || k;
+  };
+  const order = [['Mottagen', new Date().toLocaleString('sv-SE', { dateStyle: 'long', timeStyle: 'short' })]];
+  document.querySelectorAll('.order-box .order-row').forEach(r => {
+    if (r.style.display !== 'none') order.push([txt(r.children[0]), txt(r.children[1])]);
+  });
+  order.push(['Totalt', txt(document.getElementById('legal-price'))]);
+  order.push(['Beställt av', [val('godkannare_namn'), val('godkannare_foretag')].filter(Boolean).join(', ')]);
+
+  const hours = [], services = [], team = [], own = [];
+  DAYS.forEach((d, i) => {
+    const k = DAY_KEYS[i], from = val('oppnar_' + k), to = val('stanger_' + k);
+    if (payload.get('stangt_' + k)) hours.push([d, 'Stängt']);
+    else if (from || to) hours.push([d, from + '–' + to]);
+  });
+  for (const [k, v] of payload.entries()) {
+    let m;
+    if ((m = k.match(/^tjanst_(\d+)$/)) && String(v).trim()) services.push([String(v).trim(), [val('pris_' + m[1]), val('tid_' + m[1])].filter(Boolean).join(', ')]);
+    if ((m = k.match(/^team_namn_(\d+)$/)) && String(v).trim()) team.push([String(v).trim(), val('team_roll_' + m[1])]);
+  }
+  ['foretagsnamn','telefon','epost','adress','instagram','facebook','bokningslank','omrade','beskrivning','kansla','viktig_info','om_oss','behandlingar','bildlank','bildonskemal','referens','omdomen','ovrigt']
+    .forEach(k => { if (val(k)) own.push([label(k), val(k)]); });
+  if (val('bilder')) own.push(['Bilder', val('bilder')]);
+  [['stil', 'Stil'], ['farg', 'Färg'], ['font', 'Textstil']].forEach(([k, name]) => {
+    const c = document.querySelector('input[name="' + k + '"]:checked');
+    if (c) own.push([name, txt(document.querySelector('label[for="' + c.id + '"]')).replace(/^(Aa — |[^A-Za-zÅÄÖåäö]+)/, '')]);
+  });
+  const terms = document.querySelector('.legal-text').innerText.trim().replace(/^Villkor[^\n]*\n+/, '');
+  return [
+    { title: 'Din beställning', rows: order },
+    { title: 'Dina uppgifter', rows: own },
+    { title: 'Tjänster och priser', rows: services },
+    { title: 'Medarbetare', rows: team },
+    { title: 'Öppettider', rows: hours },
+    { title: 'Villkor ' + val('villkorsversion'), text: terms },
+    { title: 'Säljare', text: 'Enkel Webb, Oliver Norr Wass (enskild firma)\nMjölnaregatan 16 lgh 2407, 461 32 Trollhättan\noliver@enkelwebben.se, +46 72 213 26 87' }
+  ].filter(s => s.text || s.rows.length);
+}
+function showReceipt(payload) {
+  RECEIPT = receiptSections(payload);
+  document.getElementById('receipt').innerHTML = RECEIPT.map(s => '<h3>' + esc(s.title) + '</h3>' + (s.text
+    ? '<p>' + esc(s.text) + '</p>'
+    : '<dl>' + s.rows.map(([a, b]) => '<div><dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd></div>').join('') + '</dl>')).join('');
+}
+function saveReceipt() {
+  const lines = ['Kopia av beställning hos Enkel Webb', ''];
+  RECEIPT.forEach(s => {
+    lines.push(s.title.toUpperCase());
+    if (s.text) lines.push(s.text); else s.rows.forEach(([a, b]) => lines.push(a + (b ? ': ' + b : '')));
+    lines.push('');
+  });
+  // BOM först, så att å, ä och ö blir rätt även i äldre program
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n').replace(/\r?\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'bestallning-enkel-webb-' + new Date().toLocaleDateString('sv-SE') + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function showSuccess(payload) {
+  try { showReceipt(payload); }          // före display:none, annars läses villkoren utan radbrytningar
+  catch (err) { console.error('Kopian kunde inte visas:', err); document.querySelector('.receipt-actions').style.display = 'none'; }
   if (window.ewTrack) window.ewTrack('order');
   const egnaBilder = document.querySelector('input[name="bilder"]:checked')?.value.startsWith('Egna');
   document.getElementById('orderForm').style.display = 'none';
@@ -1190,7 +1280,7 @@ async function submitOrder(e) {
     });
     let data = {};
     try { data = await res.json(); } catch (_) {}
-    if (res.ok) { showSuccess(); return; }
+    if (res.ok) { showSuccess(payload); return; }
 
     const err = new Error(data.error || `HTTP ${res.status}`);
     err.fromServer = true;
@@ -1237,13 +1327,13 @@ document.addEventListener('DOMContentLoaded', () => {
     addService('Fade','400 kr','45min');
     addService('Skägg','250 kr','20min');
   } else if (new URLSearchParams(location.search).get('tjanster') === 'beauty') {   // från en skönhetsdemo, 2026-12-20
-    addService('Ansiktsbehandling','795 kr','60min');
+    addService('Ansiktsbehandling','795 kr','1h');
     addService('Manikyr','450 kr','45min');
     addService('Bryn & fransar','350 kr','30min');
   } else {
     addService('Klippning','350 kr','30min');
-    addService('Färgning','799 kr','60min');
-    addService('Klippning & Färg','1 099 kr','90min');
+    addService('Färgning','799 kr','1h');
+    addService('Klippning & Färg','1 099 kr','1h 30min');
   }
 
   // förval av paket via länk, t.ex. ?paket=premium

@@ -96,7 +96,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 @media(max-width:600px){
   .providers{table-layout:fixed;}
   .providers th{letter-spacing:0.06em;padding:8px 4px;}
-  .providers th:nth-child(2),.providers td:nth-child(2){width:72px;}
+  .providers th:nth-child(2),.providers td:nth-child(2){width:50%;}
   .providers td{padding:10px 4px;overflow-wrap:anywhere;}
 }
 .contact-item-val a{display:inline-block;padding:10px 0;margin:-10px 0;}
@@ -114,7 +114,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 
   <!-- INTRO -->
   <div class="intro-box">
-    <p>I den här mappen finns din färdiga hemsida som <strong>HTML/CSS-filer</strong>. För att den ska synas på internet behöver du ett <strong>webbhotell</strong> och en <strong>domän</strong> (t.ex. dinsalong.se). Det tar ungefär 15–30 minuter att komma igång — vi guidar dig steg för steg nedan.</p>
+    <p>I den här mappen finns din färdiga hemsida som <strong>HTML/CSS-filer</strong>. För att den ska synas på internet behöver du ett <strong>webbhotell</strong> och en <strong>domän</strong> (t.ex. dinsalong.se). Vi guidar dig steg för steg nedan.</p>
   </div>
 
   <!-- SECTION: FILER -->
@@ -150,26 +150,26 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Steg 2</div>
     <h2>Välj webbhotell &amp; domän</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Du behöver betala för ett webbhotell (ungefär 30–60 kr/månad) och en domän (ungefär 100–150 kr/år). Nedan är tre bra alternativ för nybörjare:</p>
+    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Du behöver ett webbhotell och en domän, och betalar båda direkt till leverantören. Första året är ofta kraftigt rabatterat, så jämför priset <strong>efter</strong> rabatten. Nedan är tre alternativ. Priserna läste vi på deras sidor den 21 december 2026 och de kan ha ändrats:</p>
     <table class="providers">
       <thead>
-        <tr><th>Leverantör</th><th>Pris ca</th><th>Kommentar</th></tr>
+        <tr><th>Leverantör</th><th>Pris</th><th>Kommentar</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td>Loopia.se <span class="badge">Rekommenderas</span></td>
-          <td>~40 kr/mån</td>
-          <td>Svensk support, enkelt gränssnitt, bra för nybörjare</td>
+          <td>Loopia.se <span class="badge">Vårt tips</span></td>
+          <td>Webbhotell Privat: 49 kr/mån första året, sedan 159 kr/mån. Domän .se: 9 kr första året, sedan 289 kr/år. Utan moms.</td>
+          <td>Svensk sida och svensk support</td>
         </tr>
         <tr>
           <td>One.com</td>
-          <td>~35 kr/mån</td>
-          <td>Enkelt att använda, bra pris, populärt i Sverige</td>
+          <td>Webbhotell: se one.com. Domän .se: 9 kr första året, sedan 269 kr/år. Utan moms.</td>
+          <td>Svensk sida och support på svenska</td>
         </tr>
         <tr>
           <td>Hostinger</td>
-          <td>~25 kr/mån</td>
-          <td>Billigaste alternativet, engelskspråkigt gränssnitt</td>
+          <td>Premium: 35,90 kr/mån om du betalar 48 månader i förskott, sedan 117,90 kr/mån. Domän .se: 258,90 kr/år.</td>
+          <td>Svensk sida, support på flera språk</td>
         </tr>
       </tbody>
     </table>
@@ -192,14 +192,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <div class="step-content">
           <h3>Öppna filhanteraren</h3>
           <p>Hitta "Filhanterare", "File Manager" eller "cPanel" i kontrollpanelen. Det är här du laddar upp filer.</p>
-          <div class="tip">Hos Loopia heter det "Filhanteraren". Hos One.com heter det "File Manager".</div>
+          <div class="tip">Hos One.com och Hostinger heter det "File Manager". Loopias egna guider visar hur du laddar upp med FTP, till exempel med gratisprogrammet FileZilla.</div>
         </div>
       </div>
       <div class="step">
         <span class="step-num">03</span>
         <div class="step-content">
           <h3>Navigera till rätt mapp</h3>
-          <p>Gå till mappen som heter <code>public_html</code>, <code>www</code> eller <code>htdocs</code>. Det är i den mappen din hemsida ska ligga.</p>
+          <p>Hos Loopia och Hostinger heter mappen <code>public_html</code>. Hos One.com är det den översta mappen för din domän (<code>httpd.www</code>, eller en mapp under <code>webroots</code>). Hos andra kan den heta <code>www</code> eller <code>htdocs</code>. Det är i den mappen din hemsida ska ligga.</p>
         </div>
       </div>
       <div class="step">
