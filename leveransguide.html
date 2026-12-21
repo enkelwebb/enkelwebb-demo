@@ -150,15 +150,20 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Steg 2</div>
     <h2>Välj webbhotell &amp; domän</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Du behöver ett webbhotell och en domän, och betalar båda direkt till leverantören. Första året är ofta kraftigt rabatterat, så jämför priset <strong>efter</strong> rabatten. Nedan är tre alternativ. Priserna läste vi på deras sidor den 21 december 2026 och de kan ha ändrats:</p>
+    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Du behöver ett webbhotell och en domän, och betalar båda direkt till leverantören. Första året är ofta kraftigt rabatterat, så jämför priset <strong>efter</strong> rabatten. Nedan är fyra alternativ. Priserna läste vi på deras sidor den 21 december 2026 och de kan ha ändrats:</p>
     <table class="providers">
       <thead>
         <tr><th>Leverantör</th><th>Pris</th><th>Kommentar</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td>Loopia.se <span class="badge">Vårt tips</span></td>
-          <td>Webbhotell Privat: 49 kr/mån första året, sedan 159 kr/mån. Domän .se: 9 kr första året, sedan 289 kr/år. Utan moms.</td>
+          <td>STRATO.se <span class="badge">Lågt pris</span></td>
+          <td>Webbhotell Starter, 12 månader: 19 kr/mån första halvåret, sedan 29 kr/mån. En domän ingår. Ungefär 350 kr/år efter rabatten. Utan moms.</td>
+          <td>Tyskt företag med svensk sida och kundtjänst på svenska. Avtalet gäller ett år och förlängs om du inte säger upp det minst en månad innan. Betalas med kort.</td>
+        </tr>
+        <tr>
+          <td>Loopia.se</td>
+          <td>Webbhotell Privat: 49 kr/mån första året, sedan 159 kr/mån. Domän .se: 9 kr första året, sedan 289 kr/år. Ungefär 2 200 kr/år efter rabatten. Utan moms.</td>
           <td>Svensk sida och svensk support</td>
         </tr>
         <tr>
@@ -168,7 +173,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         </tr>
         <tr>
           <td>Hostinger</td>
-          <td>Premium: 35,90 kr/mån om du betalar 48 månader i förskott, sedan 117,90 kr/mån. Domän .se: 258,90 kr/år.</td>
+          <td>Premium: 35,90 kr/mån om du betalar 48 månader i förskott, sedan 117,90 kr/mån. Domän .se: 258,90 kr/år. Ungefär 1 700 kr/år efter rabatten.</td>
           <td>Svensk sida, support på flera språk</td>
         </tr>
       </tbody>
@@ -184,7 +189,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <span class="step-num">01</span>
         <div class="step-content">
           <h3>Logga in på ditt webbhotell</h3>
-          <p>Gå till din leverantörs webbplats och logga in på ditt konto (Loopia, One.com, Hostinger etc.).</p>
+          <p>Gå till din leverantörs webbplats och logga in på ditt konto (STRATO, Loopia, One.com, Hostinger etc.).</p>
         </div>
       </div>
       <div class="step">
@@ -192,14 +197,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <div class="step-content">
           <h3>Öppna filhanteraren</h3>
           <p>Hitta "Filhanterare", "File Manager" eller "cPanel" i kontrollpanelen. Det är här du laddar upp filer.</p>
-          <div class="tip">Hos One.com och Hostinger heter det "File Manager". Loopias egna guider visar hur du laddar upp med FTP, till exempel med gratisprogrammet FileZilla.</div>
+          <div class="tip">Hos STRATO: välj ditt paket, sedan "Databaser och webbutrymme" och "Hantera webbutrymme". Där går det också att ladda upp ett arkiv och packa upp det på plats. Hos One.com och Hostinger heter det "File Manager". Loopias egna guider visar hur du laddar upp med FTP, till exempel med gratisprogrammet FileZilla.</div>
         </div>
       </div>
       <div class="step">
         <span class="step-num">03</span>
         <div class="step-content">
           <h3>Navigera till rätt mapp</h3>
-          <p>Hos Loopia och Hostinger heter mappen <code>public_html</code>. Hos One.com är det den översta mappen för din domän (<code>httpd.www</code>, eller en mapp under <code>webroots</code>). Hos andra kan den heta <code>www</code> eller <code>htdocs</code>. Det är i den mappen din hemsida ska ligga.</p>
+          <p>Hos STRATO är det den översta mappen, om du inte har ställt in något annat för domänen. Hos Loopia och Hostinger heter mappen <code>public_html</code>. Hos One.com är det den översta mappen för din domän (<code>httpd.www</code>, eller en mapp under <code>webroots</code>). Hos andra kan den heta <code>www</code> eller <code>htdocs</code>. Det är i den mappen din hemsida ska ligga.</p>
         </div>
       </div>
       <div class="step">
@@ -215,6 +220,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <div class="step-content">
           <h3>Koppla din domän</h3>
           <p>Om du köpt domänen hos samma leverantör som webbhotellet kopplas den oftast automatiskt. Annars finns guider på respektive webbhotells supportsidor.</p>
+          <div class="tip">Slå också på det kostnadsfria SSL-certifikatet i kontrollpanelen, om det inte redan är på. Då börjar adressen med https och webbläsaren visar inte att sidan är osäker.</div>
         </div>
       </div>
       <div class="step">
