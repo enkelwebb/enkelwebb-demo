@@ -303,6 +303,12 @@ async function ownDomainSite(domain, lead, fetchFn, now) {
     const title = fold(page.info.title);
     if (tokens(lead.name).some(t => title.includes(t))) return siteResult('possible', r, page, domain);
   }
+  // Nästan ingen text men skript: ett robotskydd ("Laddar…") eller en sida som byggs i webbläsaren. Vi vet inte vad en
+  // besökare ser, så en människa får titta (2026-12-21: en målarfirma med riktig sida räknades som "ingen hemsida").
+  for (const r of tries) {
+    const page = usablePage(r, now);
+    if (page && /<script/i.test(r.html)) return siteResult('possible', r, page, domain);
+  }
   // Servern finns men hann inte svara, spärrar vår kontroll eller är tillfälligt trasig: hellre "kolla" än ett mejl som
   // säger att de saknar hemsida. 404 och domäner som inte finns räknas fortfarande som ingen hemsida.
   // I Workers svarar en domän som inte finns med 530 (och 521/523/525/526 när servern inte går att nå), inte med ett fel:

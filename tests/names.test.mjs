@@ -19,7 +19,7 @@ test('streets: normal case, no apartment number, never an invoice robot\'s addre
   for (const [from, to] of [
     ['STORGATAN 26', 'Storgatan 26'], ['OLOF PALMES GATA 18', 'Olof Palmes gata 18'], ['SÖDRA VÄGEN 18', 'Södra vägen 18'],
     ['DREJARGATAN 15 D', 'Drejargatan 15 D'], ['PROVVÄGEN 25 AJ', 'Provvägen 25 AJ'], ['S:T PERSGATAN 3', 'S:t Persgatan 3'], ['BOX 279', 'Box 279'],
-    ['PROVGATAN 3 A LGH 1101', 'Provgatan 3 A'], ['Provgatan 3, lgh 1101', 'Provgatan 3'], ['INBOX.LEV.1@ARKIV.EXEMPEL.SE', ''], ['Storgatan 5', 'Storgatan 5'], [null, '']])
+    ['PROVGATAN 3 A LGH 1101', 'Provgatan 3 A'], ['Provgatan 3, lgh 1101', 'Provgatan 3'], ['PROVGATAN 3 B LLGH 1101', 'Provgatan 3 B'], ['INBOX.LEV.1@ARKIV.EXEMPEL.SE', ''], ['Storgatan 5', 'Storgatan 5'], [null, '']])
     assert.equal(displayStreet(from), to);
 });
 

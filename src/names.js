@@ -32,7 +32,7 @@ export function displayName(raw) {
 const STREET_WORDS = new Set(['GATA', 'VÄG', 'GRÄND', 'STIG', 'TORG', 'PLATS', 'ALLÉ', 'BACKE', 'GÅRD', 'VÅN', 'VÄGEN', 'GATAN', 'TORGET']);
 export function displayStreet(raw) {
   // An apartment number points at somebody's home door: never on a public page.
-  const s = String(raw ?? '').replace(/[\s,]*(?<!\p{L})lgh\.?\s*\d+/giu, '').replace(/\s+/g, ' ').trim();
+  const s = String(raw ?? '').replace(/[\s,]*(?<!\p{L})l+gh\.?\s*\d+/giu, '').replace(/\s+/g, ' ').trim();
   if (s.includes('@')) return '';                              // an invoice robot's address in the street field: show the town only
   if (!allCaps(s) && !/^BOX \d/.test(s)) return s;
   return s.replace(LETTERS, (w, at) => {

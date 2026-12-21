@@ -310,6 +310,13 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   eq([r.web_status, r.info.guessedFrom], ['possible', 'klippverket.se'], 'egen e-postdomän hittar sidan även när firmanamnet inte står där');
   r = await L.checkLead({ ...l, email: 'lb@gmail.com' }, fakeFetch, now);
   eq(r.web_status, 'none', 'gratis e-post ger ingen gissning');
+  const own = { ...l, email: 'info@robotskydd.example' };
+  sites['https://robotskydd.example/'] = { status: 200, html: '<html><head><title>Laddar…</title><script>check()</script></head><body>Vänta</body></html>' };
+  eq((await L.checkLead(own, fakeFetch, now)).web_status, 'possible', 'robotskydd på egen domän: titta för hand, inte "ingen hemsida"');
+  sites['https://robotskydd.example/'] = { status: 200, html: '<html><head><title></title></head><body></body></html>' };
+  eq((await L.checkLead(own, fakeFetch, now)).web_status, 'none', 'helt tom sida på egen domän är ingen hemsida');
+  sites['https://robotskydd.example/'] = { status: 200, html: '<html><head><title>Hosted by one.com</title><script>x()</script></head><body>Hej</body></html>' };
+  eq((await L.checkLead(own, fakeFetch, now)).web_status, 'none', 'webbhotellets platshållare med skript är ingen hemsida');
   const withMail = L.scoreLead({ ...l, web_status: 'none' }, now), noMail = L.scoreLead({ ...l, email: null, web_status: 'none' }, now);
   eq(withMail.score - noMail.score, 5); ok(/e-post utan spärr/.test(withMail.why));
   eq(L.scoreLead({ source: 'osm', email: 'a@b.se', phone: '+4626123456', web_status: 'none' }, now).score, 85, 'bonusen gäller bara SCB-poster');
