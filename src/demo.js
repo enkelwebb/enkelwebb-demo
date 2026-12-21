@@ -3,6 +3,8 @@
 // Same rules as the vault's scripts/demo-lead.mjs (mall1 branch). Every rule must match: a changed template
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
+import { displayName, displayStreet } from './names.js';
+
 export const DEMO_DAYS = 30;
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -111,7 +113,8 @@ function servicesHtml(list) {
 function barberServicesHtml() { return servicesHtml(BARBER_SERVICES); }
 
 // Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
-export function renderDemo(template, { name: company, city, street, postcode, phone, phone_display, website, slug, kind }) {
+export function renderDemo(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, website, slug, kind }) {
+  const company = displayName(rawName), street = displayStreet(rawStreet);   // SCB writes in capitals (2026-12-21)
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
   const sub = (re, to, what) => {
@@ -176,7 +179,8 @@ export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1';
 export function renderDemoFor(template, row) {
   return row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
 }
-export function renderTradesDemo(template, { name: company, city, street, postcode, phone, phone_display, slug, kind = 'trades' }) {
+export function renderTradesDemo(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, slug, kind = 'trades' }) {
+  const company = displayName(rawName), street = displayStreet(rawStreet);
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
   const sub = (re, to, what) => {

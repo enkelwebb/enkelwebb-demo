@@ -4,6 +4,8 @@
 // 2 weeks of Trial with no wrong pick before the real sender (step 5: mail account + his OK on the text) is switched on.
 // The pick rule and the text are the same as the admin's 'Nya att mejla' list (admin.html firstMail / firstMailFor).
 
+import { displayName } from './names.js';
+
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
 // Stricter than the admin's EMAIL_RE on purpose: no quotes, commas or brackets in an address a machine sends to.
@@ -42,7 +44,7 @@ export const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html'
 
 // Word for word the admin's firstMailFor (approved template, outbox/enkelwebben-outreach-template.md).
 export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
-  const name = lead.name || 'er salong';
+  const name = displayName(lead.name) || 'er salong';
   const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
   const body = ['Hej!', '',
     `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${lead.city || lead.area || 'er kommun'}. Jag hittade ingen hemsida`,
@@ -85,7 +87,7 @@ export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, d.slug F
   ORDER BY l.emailed ASC, l.id ASC LIMIT ?`;
 
 export function followUpText(lead, demoUrl) {
-  const name = lead.name || 'er salong';
+  const name = displayName(lead.name) || 'er salong';
   const subject = `Sv: Gjorde ett förslag på hemsida åt ${name}`;
   const body = ['Hej igen!', '',
     `Jag skickade ett förslag på hemsida för ${name} förra veckan och ville bara höra att det kom fram:`, '',
