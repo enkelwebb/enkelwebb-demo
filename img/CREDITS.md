@@ -37,3 +37,5 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `painter-facade-900.webp` | https://images.unsplash.com/photo-1742900280864-bcc27353ceba?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Savannah du Toit, Unsplash License) |
 | `painter-prep-900.webp` | https://images.unsplash.com/photo-1768839725085-829e6ac7ac26?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Sasun Bughdaryan, Unsplash License) |
 | `painter-window-900.webp` | https://images.unsplash.com/photo-1734475318787-b2b737296469?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Patrick, Unsplash License) |
+
+The `dela-*.jpg` files (preview when a demo link is shared) are 1200:630 crops of photos above: salong = salon-interior-1200, barber = barber-haircut-600, skonhet = makeup-portrait-600, el = electrician-socket-1000, vvs = plumber-pipe-1000, maleri = painter-roller-900.

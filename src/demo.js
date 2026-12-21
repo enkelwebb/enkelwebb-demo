@@ -176,9 +176,20 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
 // so a changed template throws instead of leaving Norrbergs El's invented facts on a real company's demo.
 export const TEMPLATE_FOR_KIND = { trades: '/mall3', plumbing: '/mall3-vvs', painting: '/mall3-maleri' };   // mall3-vvs = mall3 rewritten for plumbers (plan C4)
 export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1'; }
+// ── The preview when the owner forwards the demo (Messenger, WhatsApp, iMessage ...) ── 2026-12-21 (W30)
+// Without it a shared link shows bare text or nothing. The page stays noindex: that stops search engines, not previews.
+// JPG on purpose: some message apps don't show WebP previews. The picture is the trade's own, never one of the company.
+const SHARE_PHOTO = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
+export function shareTags({ name, kind } = {}) {
+  const photo = SHARE_PHOTO[kind] || (isBarber({ name, kind }) ? 'barber' : isBeauty({ name, kind }) ? 'skonhet' : 'salong');
+  return [['og:type', 'website'], ['og:locale', 'sv_SE'], ['og:site_name', 'Enkel Webb'], ['og:title', `Förslag på hemsida till ${displayName(name)}`],
+    ['og:description', 'Så kan er hemsida se ut. Texter, priser och bilder är exempel. Inte företagets officiella sida.'],
+    ['og:image', `https://enkelwebben.se/img/dela-${photo}.jpg`]].map(([k, v]) => `  <meta property="${k}" content="${esc(v)}"/>`).join('\n');
+}
 export function renderDemoFor(template, row) {
   const h = row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
-  return row && row.delivery ? h : markExamples(h, row);   // delivery: ew-deliver.mjs builds the paid page from it
+  if (row && row.delivery) return h;
+  return markExamples(h, row).replace('</title>', () => '</title>\n' + shareTags(row));   // delivery: ew-deliver.mjs builds the paid page from it
 }
 // ── What a demo may say about a real company ── 2026-12-21 (W12)
 // The demo carries a real company's name, so nothing on it may read as a fact we have not checked (marknadsföringslagen

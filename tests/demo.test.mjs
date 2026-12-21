@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { renderDemo, renderDemoFor, templatePath, demoSlug, bookingUrl, orderLink, DEMO_DAYS } from '../src/demo.js';
+import { shareTags, renderDemo, renderDemoFor, templatePath, demoSlug, bookingUrl, orderLink, DEMO_DAYS } from '../src/demo.js';
 
 const mall1 = fs.readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
 
@@ -146,6 +146,26 @@ test('trades demo (mall3): company, town, address and phone in; Norrbergs El and
   assert.ok(!/(href|src)="(img|fonts)\//.test(h), 'asset paths start at the root');
   assert.equal((h.match(/<\/body>/g) || []).length, 1);
   assert.match(h, /<ul class="places" aria-label="Orter där vi arbetar"><li>Gävle<\/li><\/ul>/, 'service area keeps its label (no literal $1)');
+});
+test('demo link preview: own name, says example, right trade picture that exists, not on the paid page (W30)', () => {
+  const page = (file, row) => renderDemoFor(fs.readFileSync(new URL(`../${file}.html`, import.meta.url), 'utf8'), { city: 'Falun', slug: 'x', ...row });
+  for (const [file, kind, name, photo] of [['mall1', 'salon', 'HÅR & FÄRG "SAX" AB', 'salong'], ['mall1', 'salon', 'Falu Barbershop AB', 'barber'], ['mall1', 'beauty', 'Falu Hud AB', 'skonhet'],
+    ['mall3', 'trades', 'X El AB', 'el'], ['mall3-vvs', 'plumbing', 'X Rör AB', 'vvs'], ['mall3-maleri', 'painting', 'X Måleri AB', 'maleri']]) {
+    const h = page(file, { kind, name }), og = Object.fromEntries([...h.matchAll(/<meta property="og:(\w+)" content="([^"]*)"\/>/g)].map(m => [m[1], m[2]]));
+    assert.equal(og.image, `https://enkelwebben.se/img/dela-${photo}.jpg`, name);
+    assert.ok(fs.existsSync(new URL(`../img/dela-${photo}.jpg`, import.meta.url)), photo);
+    assert.match(og.title, /^Förslag på hemsida till ./); assert.match(og.description, /exempel.*Inte företagets officiella sida/);
+    assert.match(h, /<meta name="robots" content="noindex, nofollow"\/>/);
+    assert.ok(!/og:/.test(page(file, { kind, name, delivery: true })), 'the paid page gets its own from ew-extras.mjs');
+  }
+  assert.match(shareTags({ name: 'HÅR & FÄRG "SAX" AB' }), /till Hår &amp; Färg &quot;Sax&quot; AB"/);
+});
+test('salon pages: nothing stays invisible when the script fails or the page is printed (W31)', () => {
+  for (const f of ['mall1', 'mall2']) {
+    const h = fs.readFileSync(new URL(`../${f}.html`, import.meta.url), 'utf8');
+    assert.match(h, /<noscript><style>\.reveal\{opacity:1!important/); assert.match(h, /@media print\{\.reveal\{opacity:1!important/);
+    assert.ok(h.includes('html:not(.reveal-ready) .reveal{animation:reveal-anyway') && h.indexOf("classList.add('reveal-ready')") > h.indexOf('observer.observe(el)'), f);
+  }
 });
 test('no template and no demo loads a map by itself: address, button and link first, one map per page (W29)', () => {
   for (const [file, kind, n] of [['mall1', null, 0], ['mall2', null, 1], ['mall3', 'trades', 1], ['mall3-vvs', 'plumbing', 1], ['mall3-maleri', 'painting', 1]]) {
