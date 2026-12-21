@@ -52,6 +52,9 @@ eq(Q.staticGate(lead(), { contacted: new Set(['info@salongett.se']) }), 'företa
 eq(Q.staticGate(lead(), { contacted: new Set(['5591234567']), step: 1 }), null, 'follow-ups to the same company are fine');
 eq(Q.staticGate(lead({ chain: 1 })), 'kedja');
 for (const e of ['anna.svensson@salong.se', 'a_b@x.se'.replace('a_b', 'per_olsson'), 'karin-lund@gmail.com']) eq(Q.staticGate(lead({ email: e })), 'personlig e-postadress (bara allmänna företagsadresser)', e);
+// 2026-12-21: also without a separator, with digits, or only a first name; a word about the work makes it a company address again.
+for (const e of ['annasvensson@gmail.com', 'anna.svensson1@gmail.com', 'anna@salong.se', 'peter72@hotmail.com', 'johansson.exempel@x.se']) eq(Q.staticGate(lead({ email: e })), 'personlig e-postadress (bara allmänna företagsadresser)', e);
+for (const e of ['mariashar@gmail.com', 'peters.maleri@x.se', 'kentsror@x.se', 'jan@info.x.se'.replace('jan', 'jan.info'), 'elinstallation@x.se', 'exempelab@gmail.com']) eq(Q.staticGate(lead({ email: e })), null, e + ' is a company address');
 for (const e of ['info@salong.se', 'salong.ett@gmail.com', 'hej@x.se', 'bokning.gavle@x.se', 'annasalong@gmail.com', 'kontakt-el@x.se']) eq(Q.staticGate(lead({ email: e })), null, e + ' is a company address');
 
 // ---- every mail carries sender, opt-out and the SCB line ----

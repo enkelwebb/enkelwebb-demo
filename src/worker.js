@@ -1065,11 +1065,16 @@ async function outreachTick(env, now = new Date(), deps = {}) {
 // utskicken aldrig tar slut utan att någon klickar "Hämta från SCB": (1) gratis hemsidekontroll av nya SCB-företag,
 // (2) Googles hemsidekontroll inom gratisgränserna, (3) en SCB-sida, bara så länge färre än factor x nästa sändags
 // gräns väntar på första mejlet. Läget sparas i meta 'refill_state' (visas i admin och i statistik-API:t).
-const REFILL_WAITING_SQL = `SELECT count(*) AS n FROM (${O.FIRST_MAIL_SQL}) f WHERE NOT EXISTS (SELECT 1 FROM outreach_queue q
+const REFILL_WAITING_SQL = `SELECT f.email FROM (${O.FIRST_MAIL_SQL}) f WHERE NOT EXISTS (SELECT 1 FROM outreach_queue q
   WHERE q.lead_id = f.id AND q.step = 0 AND q.status IN ('sent', 'pending', 'failed', 'planned'))`;
 // Nästa sändag som om utskicken inte var pausade (pausat = alla dagar 0, då finns ingen 'nästa'); null om ingen finns.
 const unpaused = st => ({ ...st, paused: false, emergencyStop: false });
 const nextSendDayUnpaused = (date, st) => SC.nextSendDay(date, unpaused(st));
+// Bara företag vi får mejla räknas som väntande: personliga adresser (sequence.js) stoppas ändå alltid i spärren. Förut
+// räknades de med, så poolen såg full ut medan det dagliga urvalet blev för litet (Atlas W5, 2026-12-21).
+async function waitingCount(env) {
+  return (await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).all()).results.filter(r => !Q.personalAddress(r.email)).length;
+}
 async function refillState(env) {
   const raw = await env.DB.prepare("SELECT v FROM meta WHERE k = 'refill_state'").first('v').catch(() => null);
   try { return raw ? JSON.parse(raw) : null; } catch { return null; }
@@ -1083,9 +1088,10 @@ async function refillTick(env, now = new Date()) {
   const unverified = (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND (web_checked_at IS NULL
     OR (web_status = 'none' AND coalesce(wrong_reason, '') = '' AND coalesce(do_not_call, 0) = 0 AND instr(coalesce(web_info, ''), ?) = 0))
     ORDER BY web_checked_at IS NOT NULL, coalesce(score, 0) DESC, id LIMIT 3`).bind('"v":' + L.CHECK_V).all()).results.map(r => r.id);
-  const googleTodo = env.GOOGLE_MAPS_KEY ? (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
-    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 3`).all()).results.map(r => r.id) : [];
-  const waiting = await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).first('n');
+  // Google-kontrollerna är få (gratistaket): lägg dem inte på företag vars adress vi ändå aldrig mejlar.
+  const googleTodo = env.GOOGLE_MAPS_KEY ? (await env.DB.prepare(`SELECT id, email FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
+    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 2000`).all()).results.filter(r => !Q.personalAddress(r.email)).slice(0, 3).map(r => r.id) : [];
+  const waiting = await waitingCount(env);
   const next = nextSendDayUnpaused(date, os), goal = R.target(next ? SC.dayLimit(next, unpaused(os)) : 0, s);
   const act = R.nextAction(st, { time, date, waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
   const out = { action: act.action, why: act.why || null, waiting, target: goal };
@@ -1125,7 +1131,7 @@ async function outreachOverview(env, now = new Date()) {
   const done = (status.sent || 0) + (status.trial || 0);
   const nextRow = queue.find(r => r.status === 'planned' && r.planned_at >= now.toISOString()) || null;
   const nextDay = limit > 0 && nextRow ? today : nextSendDayUnpaused(today, st);
-  const waiting = await env.DB.prepare(REFILL_WAITING_SQL).bind(100000).first('n');
+  const waiting = await waitingCount(env);
   const followUps = await env.DB.prepare("SELECT count(*) AS n FROM outreach_queue WHERE step > 0 AND status = 'planned' AND day >= ?").bind(today).first('n');
   const hist = (await env.DB.prepare(`SELECT e.kind, e.step, e.detail, e.at, l.kind AS industry FROM outreach_events e LEFT JOIN leads l ON l.id = e.lead_id
     WHERE e.at >= datetime('now', '-30 days')`).all()).results;
@@ -1193,7 +1199,8 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   }
   if (picks.length >= n) return { picks, skipped, day };
   const contacted = await contactedSet(env);
-  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(HANDSEND_MAX * 6).all()).results;
+  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(2000).all()).results
+    .filter(r => !Q.personalAddress(r.email)).slice(0, HANDSEND_MAX * 6);   // annars kan personliga adresser fylla hela listan
   let scbChecks = 0;
   for (const r of rows) {
     if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers: 50 anrop per begäran)

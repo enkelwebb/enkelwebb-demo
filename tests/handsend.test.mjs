@@ -153,4 +153,12 @@ d = await (await gcall('/api/stats/handsend?n=10&unchecked=1')).json();
 ok(!d.picks.some(p => p.id === idOf(11)), 'a company with a website never comes back');
 eq((await gcall(`/api/stats/handsend/${idOf(11)}/hassite`, 'POST')).status, 404, 'no open draft: 404');
 
+// 8. Many companies with a person's address and the highest score must not crowd out the ones we may mail (2026-12-21).
+const many = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, org_nr) VALUES ('scb', ?, ?, ?, ?, 'Gävle', 'salon', 'none', ?, ?)`);
+for (let i = 0; i < 70; i++) { const o = '55930' + String(10000 + i); many.run(o, `Person ${i} AB`, `person ${i}`, `anna.svensson@p${i}.se`, 500, o); }
+many.run('5594000001', 'Längst Ner AB', 'langst ner', 'info@langstner.se', 1, '5594000001');
+d = await (await call('/api/stats/handsend?n=10')).json();
+ok(d.picks.some(p => p.name === 'Längst Ner AB'), 'the company below 70 personal addresses is still picked');
+ok(!d.picks.some(p => /^anna\./.test(p.to)), 'and no personal address is');
+
 console.log(`handsend: ${n} checks passed`);

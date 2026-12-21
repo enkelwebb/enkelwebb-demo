@@ -1,6 +1,7 @@
 // Nightly lead refill (E7) through the real Worker: SQLite as D1, a fake SCB (two pages for hair salons, one for
 // electricians), fake websites and a fake Google. Nothing goes to the net.
 // Run: node tests/refill.test.mjs
+import { CHECK_V } from '../src/leads.js';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -201,4 +202,14 @@ await night('2026-12-27T23:00:00Z', 8);
 ok(net.scb.length > b6, 'paused: the pool is still refilled');
 eq(state().night, '2026-12-28');
 ok(!logged.some(a => /lead refill/.test(String(a[0]))), 'no crash in the refill job: ' + JSON.stringify(logged.filter(a => /lead refill/.test(String(a[0])))).slice(0, 300));
+// Companies with a person's address can never be mailed, so they don't count as waiting (2026-12-21). Control first: 40 mailable = full.
+const fresh = personal => { db.prepare("DELETE FROM meta WHERE k = 'refill_state'").run(); db.prepare("DELETE FROM leads WHERE source = 'scb'").run();
+  for (let i = 0; i < 40; i++) { const o = '55920' + String(10000 + i); ins.run(o, o, `Klar ${i} AB`, `klar ${i}`, `${i < personal ? 'anna.svensson' : 'hej'}@klar${i}.se`); }
+  db.prepare(`UPDATE leads SET web_info = '{"v":${CHECK_V}}'`).run(); return net.scb.length; };
+db.prepare("UPDATE outreach_settings SET json = ? WHERE id = 1").run(JSON.stringify({ paused: true, refill: { niches: ['96210'], groups: [{ '2181': 'Sandviken' }], factor: 1 } }));
+let calls = fresh(0); await tick('2026-12-29T23:00:00Z');
+eq(net.scb.length, calls, '40 that may be mailed >= 30: no fetch');
+calls = fresh(20); await tick('2026-12-29T23:00:00Z');
+ok(net.scb.length > calls, 'only 20 of 40 may be mailed: fetches');
+
 console.log(`refill: ${n} checks passed`);

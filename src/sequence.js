@@ -75,9 +75,28 @@ export function staticGate(lead, ctx = {}) {
 // General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
 // e.g. anna.svensson@ or a_svensson@, unless one part is a generic word [Atlas's rule, 2026-12-18].
 const GENERIC = /^(info|kontakt|hej|hello|mail|post|order|bokning|boka|salong|salongen|frisor|frisör|studio|office|kansli|admin|kund|kundtjanst|service|ekonomi|faktura|firma|foretag|företag|el|vvs|maleri|måleri|bygg|ab|hb)$/i;
+// 2026-12-21 (Atlas W5): the two-part rule missed annasvensson@, anna@ and anna.svensson1@. On 119 real companies that passed,
+// 37 addresses started with a common Swedish first name and held no word about the work. Those are skipped now too.
+const FIRST_NAMES = ('adam agneta albin alexander alex ali amanda anders andreas anette angelica anita anna anneli annika anton arvid axel bengt '
+  + 'birgitta björn bjorn camilla carina carl caroline cecilia charlotte christer christian christina christoffer conny daniel david dennis elin elias '
+  + 'elisabeth ella emelie emil emma erik erika eva felix filip fredrik frida gabriel gunilla gunnar gustav hanna hans helen helena henrik hugo ida '
+  + 'ingrid isabelle jakob jan jennifer jenny jens jerry jessica jessika jimmy joakim joel johan johanna johannes john johnny jonas jonathan josefin '
+  + 'josefine julia kajsa kalle karin karl katarina kenneth kent kerstin kevin kim kjell kristian kristin kristina lars lena leif lennart liam lina '
+  + 'linda linn linnea lisa louise lovisa lucas ludvig madeleine magnus malin marcus margareta maria marie markus martin martina mathias mats '
+  + 'mattias max mia michael mikael mohamed mohammad monica monika nathalie niclas niklas nils nina ola olof oscar oskar patrik paul per pernilla '
+  + 'peter petra pia pontus rasmus rebecca rebecka richard rickard robert robin roger roland rolf sandra sara sebastian simon sofia sofie sophia '
+  + 'stefan sten stig susanne sven therese thomas tilda tim tobias tomas tommy tony torbjörn torbjorn tove ulf ulla ulrika vanessa victor victoria '
+  + 'viktor viktoria vilma william').split(' ');
+const WORK_WORD = /salong|salon|h[aå]r|hair|fris|klipp|cut|barber|sax|studio|styl|beauty|sk[oö]n|nail|nagel|hud|skin|spa|estet|clinic|klinik|brow|lash|elektr|elteknik|elservice|elmont|elinst|elkraft|elfirma|energi|kraft|vvs|r[oö]r|kyl|v[aä]rme|vent|service|teknik|install|mont|bygg|m[aå]l[ae]r|tapet|f[aä]rg|golv|bolag|firma|konsult|group|company/;
+function firstNameAddress(parts) {
+  const first = parts[0] ? parts[0].replace(/\d+/g, '') : '', all = parts.join('');
+  if (!first || WORK_WORD.test(all)) return false;
+  return FIRST_NAMES.some(n => first === n || (n.length > 3 && first.startsWith(n)));
+}
 export function personalAddress(email) {
   const local = String(email || '').split('@')[0].toLowerCase();
   const parts = local.split(/[._-]/).filter(Boolean);
+  if (!parts.some(p => GENERIC.test(p)) && firstNameAddress(parts)) return true;
   return parts.length === 2 && parts.every(p => /^[a-zåäöéü]{2,}$/.test(p)) && !parts.some(p => GENERIC.test(p));
 }
 
