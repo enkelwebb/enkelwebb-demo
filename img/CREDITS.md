@@ -45,3 +45,9 @@ templates (mall1, mall2, mall3, mall3-vvs, mall3-maleri), so they carry the phot
 is the older single-size version. Re-shoot after a template change: serve this folder locally (e.g. on port 8891), then
 `node <vault>/projects/enkelwebben/shots/w50/shoot-previews.mjs <this repo> http://127.0.0.1:8891`
 (1280x800 at 2x, demo banner and end button removed, reduced motion; Pillow WebP q80 at 480x300 and 960x600).
+
+W53 (2026-12-22): `electrician-socket-500.webp`, `plumber-pipe-500.webp` and `painter-wall-500.webp` are 500 px wide copies of the
+900/1000 px photos above (same sources), for the small phone picture on the front page in trade mode.
+`dela-enkelwebben.jpg` (1200x630, the front page's share picture) is our own card: EnkelWebben text on the site's colours
+plus the mall2 and mall3 template previews (so the credits of those photos apply). `logo-512.png` is the EW mark from the
+favicon, drawn in Arial Bold on the site's green.

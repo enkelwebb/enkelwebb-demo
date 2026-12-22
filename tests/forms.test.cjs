@@ -131,7 +131,11 @@ function makeContext(file, search = '') {
   }
   for(const file of fs.readdirSync(root).filter(f=>f.endsWith('.html'))){
     const text=fs.readFileSync(path.join(root,file),'utf8');
-    for(const match of text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) new vm.Script(match[1],{filename:file});
+    // Structured data (W53) is JSON, not script: it must parse as JSON instead.
+    for(const match of text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)){
+      if(/type="application\/ld\+json"/.test(match[1])) JSON.parse(match[2]);
+      else new vm.Script(match[2],{filename:file});
+    }
   }
   // The front page's trades mode and both forms use the same words for what a trades order includes
   const words=['Karta som visar var ni finns','Era egna bilder som referensjobb','Omdömen från era kunder','Längre texter om företaget och tjänsterna'];
