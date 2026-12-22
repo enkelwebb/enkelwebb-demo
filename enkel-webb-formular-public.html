@@ -442,6 +442,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
         <label class="radio-opt"><input type="radio" name="bilder" value="Egna bilder skickas via e-post eller länk"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag skickar egna bilder och/eller logotyp</span></label>
         <label class="radio-opt"><input type="radio" name="bilder" value="Exempelbilder" checked/><div class="rdot"></div><span class="radio-opt-text">Nej — använd neutrala exempelbilder tills vidare</span></label>
       </div>
+      <p id="img-count-note" style="font-size:0.78rem;color:var(--mid);margin-top:10px">Bildgalleriet i Premiumpaketet visar bara era egna bilder och behöver minst 7. Med exempelbilder blir det inget galleri.</p>
       <div class="fg w1" style="margin-top:14px">
         <div class="field"><label for="f-bildlank">Länk till bildmaterial (valfritt)</label><input id="f-bildlank" type="text" name="bildlank" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Länk till Google Drive eller Dropbox"/></div>
       </div>
@@ -1080,6 +1081,7 @@ function applyTrade() {
   ph('f-behandlingar', 'Beskriv tjänsterna och hur ni arbetar mer ingående...');
   const imgNote = document.querySelector('#sec-imgs .fsec-note');
   imgNote.innerHTML = imgNote.innerHTML.replace('salongens namn', 'företagets namn');
+  text('img-count-note', 'Referensjobben på sidan visar bara era egna bilder och behöver minst 3. Med exempelbilder blir det inga referensjobb.');   // ew-deliver.mjs: galleri >= 7, referensjobb >= 3 egna bilder (W49d)
   ph('f-bildonskemal', 'T.ex. ljust och rent, bilder från riktiga jobb...');
   ph('f-omdomen', 'Namn: Anna K.\nOmdöme: Snabbt och noggrant jobb...\n\nNamn: Erik S.\nOmdöme: ...');
   ph('f-godkannare-foretag', 'Företagets officiella namn');
