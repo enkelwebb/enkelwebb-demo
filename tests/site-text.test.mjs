@@ -30,7 +30,7 @@ test('item 7 and 13: answer time 24 hours on the front page and both forms', () 
   assert.ok(!idx.includes('inom kort'), 'no "inom kort" left');
   for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html']) {
     const h = read(f), ok = h.match(/<div id="form-success"[\s\S]*?<\/div>\s*<\/main>/)[0];
-    assert.ok(ok.includes('Jag hör av mig inom 24 timmar med en förhandsvisning.'), f + ': thank-you page says what happens next');
+    assert.ok(ok.includes('Jag hör av mig inom 24 timmar, och förhandsvisningen kommer inom 48 timmar från att jag har allt underlag.'), f + ': thank-you page says what happens next');
     assert.ok(/återkommer via e-post eller telefon inom 24 timmar\./.test(h), f + ': form says 24 hours');
   }
 });
