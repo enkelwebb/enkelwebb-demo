@@ -125,5 +125,5 @@ test('landing pages open their examples in the same tab', () => {
 
 test('the front page footer trade links have a tap area wider than their word', () => {
   const css = styleOf(index);
-  assert.ok(/\.footer-trades a\s*\{[^}]*padding-inline:\s*8px/.test(css), '.footer-trades a has padding-inline 8px');
+  assert.ok(/\.footer-trades a\s*\{[^}]*padding-inline:\s*(1\d|[2-9]\d)px/.test(css), '.footer-trades a has padding-inline >= 10px (VVS is 25 px wide)');
 });
