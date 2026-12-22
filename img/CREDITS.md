@@ -39,3 +39,9 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `painter-window-900.webp` | https://images.unsplash.com/photo-1734475318787-b2b737296469?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Patrick, Unsplash License) |
 
 The `dela-*.jpg` files (preview when a demo link is shared) are 1200:630 crops of photos above: salong = salon-interior-1200, barber = barber-haircut-600, skonhet = makeup-portrait-600, el = electrician-socket-1000, vvs = plumber-pipe-1000, maleri = painter-roller-900.
+
+The `mall*-preview-480.webp` / `-960.webp` files (front page template cards, W50 2026-12-22) are screenshots of our own
+templates (mall1, mall2, mall3, mall3-vvs, mall3-maleri), so they carry the photo credits above. `mall3-preview-800.webp`
+is the older single-size version. Re-shoot after a template change: serve this folder locally (e.g. on port 8891), then
+`node <vault>/projects/enkelwebben/shots/w50/shoot-previews.mjs <this repo> http://127.0.0.1:8891`
+(1280x800 at 2x, demo banner and end button removed, reduced motion; Pillow WebP q80 at 480x300 and 960x600).
