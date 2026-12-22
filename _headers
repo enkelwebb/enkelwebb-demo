@@ -4,6 +4,16 @@
 # Only fonts and images get a lifetime; their names do not change between versions, so it is days, not a year, and no
 # "immutable". HTML, fonts.css, /api and /demo keep the default (always checked), so a new page text shows at once.
 # Compression (gzip/brotli) is already done by Cloudflare; nothing to add for it here. Tested in tests/static-headers.test.mjs.
+# Safety headers for every static file (EW-SEC, 2026-12-23): no other site may frame the pages (the order forms could be put
+# under a fake page and clicked through), no MIME sniffing, only the origin goes to other sites as referrer, and browsers keep
+# to https for 180 days (no includeSubDomains, no preload, so it is easy to take back). Matching rules add up in Cloudflare.
+# A full Content-Security-Policy is left out: the pages have inline scripts and styles, and a wrong policy breaks them silently.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=15552000
 /fonts/*/*
   Cache-Control: public, max-age=2592000
 /img/*

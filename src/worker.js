@@ -97,7 +97,38 @@ function stockholmDay(d = new Date()) {
 }
 function daysAgo(n) { return stockholmDay(new Date(Date.now() - n * 86400000)); }
 function json(data, status = 200, extra = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...extra } });
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', ...extra } });
+}
+// Läser högst max byte av en request-kropp; null om den är längre. Content-Length kan saknas (chunked), så den räknas här.
+// Säkerhetsgenomgång EW-SEC 2026-12-23: förut lästes hela kroppen in i minnet innan storleken kontrollerades.
+async function readCapped(req, max) {
+  if (Number(req.headers.get('content-length') || 0) > max) return null;
+  if (!req.body) return '';
+  const reader = req.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+// Spärrarna räknar per uppkoppling. En IPv6-uppkoppling har ett helt /64-nät (2^64 adresser), så IPv6 räknas per /64,
+// annars kan en och samma angripare byta adress för varje försök (EW-SEC 2026-12-23). IPv4 och okända värden som de är.
+function ipBucket(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  if (!s.includes(':')) return s;
+  const v4 = /^::(?:ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s);
+  if (v4) return v4[1];
+  const [head, tail] = s.split('::');
+  const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return groups.slice(0, 4).map(g => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
 }
 function getCookie(req, name) {
   const c = req.headers.get('cookie') || '';
@@ -144,12 +175,13 @@ async function login(req, env) {
   const nonce = newNonce();
   const page = (msg) => htmlPage(LOGIN_HTML.replace('<!--MSG-->', msg ? `<p class="msg" role="alert">${msg}</p>` : ''), nonce, msg ? 401 : 200);
   if (!sameOrigin(req)) return page('Ogiltig förfrågan.');
-  const ipHash = (await sha256('ew-login|' + clientIp(req))).slice(0, 24);
+  const ipHash = (await sha256('ew-login|' + ipBucket(clientIp(req)))).slice(0, 24);
   const since = Date.now() - 15 * 60000;
   const fails = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_fail WHERE ip = ? AND ts > ?').bind(ipHash, since).first('n');
   if (fails >= 8) return page('För många försök. Vänta 15 minuter och försök igen.');
-  const form = await req.formData().catch(() => null);
-  const pw = String(form?.get('password') || '');
+  const text = await readCapped(req, 4096).catch(() => null);   // inloggningsformuläret är under 1 kB
+  if (text == null) return page('Ogiltig förfrågan.');
+  const pw = String(new URLSearchParams(text).get('password') || '');
   const ok = safeEqual(await hmac('ew-pw-compare', pw), await hmac('ew-pw-compare', env.ADMIN_PASSWORD));
   if (!ok) {
     await env.DB.prepare('INSERT INTO login_fail (ip, ts) VALUES (?, ?)').bind(ipHash, Date.now()).run();
@@ -181,6 +213,18 @@ async function daySalt(env, day) {
     s = await env.DB.prepare('SELECT salt FROM salts WHERE day = ?').bind(day).first('salt');
   }
   return s;
+}
+
+// Högst HIT_PER_MIN besök per uppkoppling och minut i den här Worker-instansen. Utan spärr kunde ett skript fylla hits och
+// äta upp D1:s dagliga skrivningar, som beställningsformuläret och adminen delar (EW-SEC 2026-12-23). Minnet är per
+// instans, så det stoppar en uppkoppling, inte ett nät av datorer; en Cloudflare-regel för hastighetsbegränsning stoppar mer.
+const HIT_PER_MIN = 30, hitSeen = new Map();
+function hitAllowed(ip, now = Date.now()) {
+  const minute = Math.floor(now / 60000), key = ipBucket(ip);
+  if (hitSeen.size > 5000) hitSeen.clear();
+  const e = hitSeen.get(key);
+  if (!e || e.m !== minute) { hitSeen.set(key, { m: minute, n: 1 }); return true; }
+  return ++e.n <= HIT_PER_MIN;
 }
 
 async function recordHit(req, env, text) {
@@ -430,7 +474,9 @@ async function summary(env, days) {
 function csvCell(v) {
   if (v == null) return '';
   const s = String(v);
-  return /[;"\n\r]/.test(s) || /^[=+\-@]/.test(s) ? '"' + (/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"' : s;
+  // Formler oskadliggörs: också tabb eller vagnretur före formeln (OWASP CSV injection), EW-SEC 2026-12-23.
+  const formula = /^[=+\-@\t\r]/.test(s);
+  return /[;"\n\r\t]/.test(s) || formula ? '"' + (formula ? "'" : '') + s.replace(/"/g, '""') + '"' : s;
 }
 async function exportCsv(env) {
   const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY area, name`).all()).results;
@@ -733,9 +779,11 @@ async function demoTemplate(req, env, kind) {
   if (!r.ok) throw new HttpError(500, 'Grundmallen kunde inte läsas.');
   return r.text();
 }
+// Demosidor bär ett riktigt företags namn: de får inte ramas in av en annan webbplats (clickjacking). EW-SEC 2026-12-23
+const DEMO_SAFETY = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff' };
 // Samma svar för utgångna, raderade, avböjda och okända demosidor, så att det inte säger något om ett företag. 2026-12-21
 function demoGone(req) {
-  return new Response(req.method === 'HEAD' ? null : DEMO_GONE_HTML, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+  return new Response(req.method === 'HEAD' ? null : DEMO_GONE_HTML, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', ...DEMO_SAFETY } });
 }
 // Öppettider och betyg för en demosida, hämtade från Google när sidan visas och aldrig sparade (Googles villkor
 // tillåter bara att plats-ID sparas). 204 = inget att visa (ingen plats, ingen nyckel, gränsen nådd, Google svarar inte).
@@ -765,7 +813,7 @@ async function demoPage(req, env, p) {
   const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
-    'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
+    'referrer-policy': 'same-origin', ...DEMO_SAFETY,
   } });
 }
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
@@ -1292,8 +1340,9 @@ async function demoAgain(env, body, site) {
 async function receiveOrder(req, env) {
   if (!sameOrigin(req)) return json({ error: 'Ogiltig förfrågan.' }, 403);
   if (!/application\/x-www-form-urlencoded/i.test(req.headers.get('content-type') || '')) return json({ error: 'Fel format.' }, 415);
-  if (Number(req.headers.get('content-length') || 0) > ORD.MAX_BYTES) return json({ error: 'Inskicket är för stort.' }, 413);
-  const r = ORD.parseOrder(await req.text());
+  const text = await readCapped(req, ORD.MAX_BYTES);
+  if (text == null) return json({ error: 'Inskicket är för stort.' }, 413);
+  const r = ORD.parseOrder(text);
   if (r.spam) return json({ ok: true });                       // låtsas att det gick bra, spara inget
   if (r.error) return json({ error: r.error }, r.status);
   // Exakt samma beställning igen inom ett dygn = kunden fick inget svar första gången och skickade om. Räknas en gång. 2026-12-21
@@ -1301,7 +1350,7 @@ async function receiveOrder(req, env) {
   const same = await env.DB.prepare("SELECT id FROM orders WHERE fields = ? AND created >= datetime('now', '-1 day') ORDER BY id LIMIT 1").bind(fields).first('id');
   if (same) return json({ ok: true, id: same });
   // Spärr mot massinskick: nyckel = HMAC(dagens salt, IP). Saltet raderas efter ett dygn, sedan går nyckeln inte att koppla till IP.
-  const ipKey = (await hmac(await daySalt(env, stockholmDay()), 'order|' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
+  const ipKey = (await hmac(await daySalt(env, stockholmDay()), 'order|' + ipBucket(req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE ip_key = ? AND created >= datetime('now', '-1 day')").bind(ipKey).first('n');
   if (n >= ORD.PER_IP_PER_DAY) return json({ error: 'Många beställningar från samma uppkoppling i dag.' }, 429);
   const res = await env.DB.prepare('INSERT INTO orders (company, email, phone, package, fields, ip_key) VALUES (?, ?, ?, ?, ?, ?)')
@@ -1445,8 +1494,8 @@ export default {
     if (!isAdminPath && !isApi) return env.ASSETS.fetch(req);
 
     if (p === '/api/hit') {
-      if (req.method === 'POST' && env.DB) {
-        const text = await req.text().catch(() => '');
+      if (req.method === 'POST' && env.DB && hitAllowed(clientIp(req))) {
+        const text = (await readCapped(req, 4096).catch(() => null)) || '';   // ett besök är under 300 byte
         ctx.waitUntil(ensureSchema(env).then(() => recordHit(req, env, text)).catch(() => { /* statistik får aldrig störa sidan */ }));
       }
       return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
@@ -1459,6 +1508,7 @@ export default {
       await ensureSchema(env);
       if (p === '/admin/login' && req.method === 'POST') return login(req, env);
       if (p === '/admin/logout' && req.method === 'POST') {
+        if (!sameOrigin(req)) return new Response('Ogiltig förfrågan.', { status: 403, headers: { 'cache-control': 'no-store' } });   // EW-SEC: ingen utloggning från andra sidor
         return new Response(null, { status: 303, headers: { location: '/admin', 'set-cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
       }
       // Beställningsformulären (offentligt, bara POST). Ersätter Formspree.

@@ -40,3 +40,18 @@ test('_headers is not published as a file and the asset rules still serve fonts 
   assert.ok(!/^!\/?_headers/m.test(ignore), '_headers must not be allow-listed as a public file');
   assert.ok(/^!\/fonts\/$/m.test(ignore) && /^!\/img\/$/m.test(ignore));
 });
+
+// EW-SEC (2026-12-23): every static page and file gets the basic safety headers. Before, the order forms could be framed
+// by any other site (clickjacking) and browsers were never told to stay on https.
+const allHeaders = (all, path) => Object.assign({}, ...all.filter(r => toRegex(r.pattern).test(path)).map(r => r.headers));
+test('static pages and files carry the safety headers', () => {
+  const all = rules(read('_headers'));
+  for (const path of ['/', '/enkel-webb-formular', '/enkel-webb-formular-public.html', '/integritet', '/mall1.html', '/404.html', '/img/dela-el.jpg', '/fonts/fonts.css']) {
+    const h = allHeaders(all, path);
+    assert.equal(h['x-content-type-options'], 'nosniff', path);
+    assert.equal(h['x-frame-options'], 'SAMEORIGIN', path);
+    assert.match(h['content-security-policy'] || '', /frame-ancestors 'self'/, path);
+    assert.equal(h['referrer-policy'], 'strict-origin-when-cross-origin', path);
+    assert.ok(maxAge(h['strict-transport-security']) >= 86400 * 180 && !/preload/.test(h['strict-transport-security']), path + ' HSTS, no preload');
+  }
+});
