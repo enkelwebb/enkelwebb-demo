@@ -54,6 +54,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 | `src/scb.js` | SCB business register import: one page of 1000 companies per call, filtered in memory (`scbKeep`), only AB/HB/KB salons without opt-out blocks are stored |
 | `tests/demo-views.test.mjs` | `node tests/demo-views.test.mjs` — demo pages keep the cookie-free counter (path `/demo/<slug>`): views per lead in the admin, left out of the site's own visitor numbers, deleted with the demo |
 | `tests/scb.test.mjs` | `node tests/scb.test.mjs` — the real Worker router on in-memory SQLite with a fake SCB/Google server: `scb/page` filters, duplicates, opt-outs after import, `google/findsite` (ID-only mask, caps) |
+| `tests/security.test.mjs` | `node tests/security.test.mjs` — security review EW-SEC (2026-12-23): login and order limits count IPv6 per /64, public request bodies are read only up to their cap, the visitor counter takes at most 30 a minute per connection, logout only from the site, demo pages can't be framed, CSV formulas after a tab are defused |
 
 ## Order form behaviour (both versions share the code)
 
