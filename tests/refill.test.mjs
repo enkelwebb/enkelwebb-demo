@@ -47,6 +47,34 @@ eq([restarted.doneAt, restarted.pos, restarted.cursor], [null, 0, 5], 'restart b
 const later = R.startNight({ ...st0, pos: 4, cursor: 2, pages: 9, stop: 'x', googleStop: 'y' }, '2026-12-22');
 eq([later.pos, later.cursor, later.pages, later.stop, later.googleStop], [4, 2, 0, null, null], 'a new night keeps the rotation, resets the counters');
 
+// A passing SCB failure (2026-12-22: the register was reloaded at 03:03Z and one unreadable page stopped the whole night):
+// same page again in 15 minutes, stop only at the third failure in a row. Key and request errors still stop at once.
+const { ScbError } = await import('../src/scb.js');
+const t1 = Date.parse('2026-12-21T00:00:00Z');   // 01:00 Stockholm
+const passing = new ScbError(502, 'SCB skickade ett svar som inte gick att läsa (status 200, application/json, 50 tecken, avbruten JSON).', true);
+const e1 = R.afterScbError({ ...st0, pos: 2, cursor: 7 }, passing, t1, s);
+eq([e1.stop, e1.scbFails, e1.scbRetryAt, e1.pos, e1.cursor], [null, 1, '2026-12-21T00:15:00.000Z', 2, 7], 'passing failure: retry time, no stop, same page');
+ok(/avbruten JSON/.test(e1.scbError), 'the error is kept for the admin view');
+const wait = R.nextAction(e1, f({ time: '01:05', now: t1 + 5 * 60000 }), s);
+eq(wait, { action: 'idle', why: 'SCB svarade inte som det skulle, försöker igen kl 01:15' }, 'idle until the retry time');
+eq(R.nextAction(e1, f({ time: '01:05', now: t1 + 5 * 60000, unverified: 2 }), s).action, 'verify', 'the website check goes on meanwhile');
+eq(R.nextAction(e1, f({ time: '01:15', now: t1 + 15 * 60000 }), s).action, 'scb', 'at the retry time: SCB again');
+const e2 = R.afterScbError(e1, passing, t1 + 15 * 60000, s);
+eq([e2.stop, e2.scbFails], [null, 2], 'second failure in a row: still waiting');
+const e3 = R.afterScbError(e2, passing, t1 + 30 * 60000, s);
+eq([e3.scbFails, e3.scbRetryAt, e3.pos, e3.cursor], [3, null, 2, 7], 'third failure in a row: rotation kept');
+ok(/^SCB: SCB skickade/.test(e3.stop), 'third failure in a row stops for the night: ' + e3.stop);
+eq(R.nextAction(e3, f(), s).why, e3.stop);
+const good = R.afterPage(e2, { hasMore: true, nextCursor: 9 }, { date: 'x' }, s);
+eq([good.scbFails, good.scbRetryAt, good.scbError, good.cursor], [0, null, null, 9], 'a good page resets the count');
+const nextNight = R.startNight(e3, '2026-12-22');
+eq([nextNight.stop, nextNight.scbFails, nextNight.scbRetryAt, nextNight.scbError, nextNight.pos, nextNight.cursor], [null, 0, null, null, 2, 7], 'a new night resets the failures');
+for (const [err, what] of [[new ScbError(502, 'SCB godkände inte nyckeln.'), '401'], [new ScbError(502, 'SCB säger att nyckeln inte får använda API:t.'), '403'],
+  [new ScbError(400, 'Ogiltig sidmarkör.'), '400'], [new ScbError(429, 'för många anrop'), '429'], [new Error('D1 nere'), 'other error']]) {
+  const x = R.afterScbError({ ...st0, pos: 2, cursor: 7 }, err, t1, s);
+  ok(x.stop && x.stop.startsWith('SCB: ') && !x.scbRetryAt, what + ' stops at once, as before');
+}
+
 // ── 2. Through the Worker ──
 const db = new DatabaseSync(':memory:');
 function stmt(sql, args = []) {
@@ -75,7 +103,7 @@ const PAGES = {
   '96210:1000': { jes: [row('2180'), row('2180')], pagination: { hasMore: false, nextCursorId: null } },
   '43210:': { jes: [row('2181', el), row('2181', el)], pagination: { hasMore: false, nextCursorId: null } },
 };
-const net = { scb: [], scbStatus: 200, google: [], sites: 0 };
+const net = { scb: [], scbStatus: 200, google: [], sites: 0, pageMode: 'ok' };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   if (u.host === 'scb.test') {
@@ -84,6 +112,10 @@ globalThis.fetch = async (url, init = {}) => {
     if (u.pathname.endsWith('/jurformkoder')) return Response.json([{ kod: '10', klartext: 'Fysiska personer' }, { kod: '31', klartext: 'Handelsbolag, kommanditbolag' }, { kod: '49', klartext: 'Övriga aktiebolag' }]);
     if (u.pathname.endsWith('/anstklkoder')) return Response.json([{ kod: 0, klartext: '0 anställda' }, { kod: 1, klartext: '1-4 anställda' }, { kod: 3, klartext: '10-19 anställda' }]);
     const m = u.pathname.match(/naringsgren\/(\d+)\/full/);
+    if (net.pageMode === 'cut') return new Response('{"jes":[{"orgNr":"5591', { status: 200, headers: { 'content-type': 'application/json' } });
+    if (net.pageMode === '500') return Response.json({ title: 'fel' }, { status: 500 });
+    if (net.pageMode === '401') return Response.json({ title: 'fel' }, { status: 401 });
+    if (net.pageMode === 'down') throw new TypeError('fetch failed');
     return Response.json(PAGES[m[1] + ':' + (u.searchParams.get('cursorId') || '')] || { jes: [], pagination: { hasMore: false } });
   }
   if (u.host === 'google.test') { net.google.push(u.pathname); return Response.json({ places: [] }); }
@@ -211,5 +243,44 @@ let calls = fresh(0); await tick('2026-12-29T23:00:00Z');
 eq(net.scb.length, calls, '40 that may be mailed >= 30: no fetch');
 calls = fresh(20); await tick('2026-12-29T23:00:00Z');
 ok(net.scb.length > calls, 'only 20 of 40 may be mailed: fetches');
+
+
+// A passing SCB failure through the Worker: retry the same page in 15 minutes, stop at the third failure in a row.
+// Night of Tue 5 Jan 2027 (Stockholm = UTC+1). Ticks that verify new leads in between are fine: count SCB page calls.
+const pageCount = () => net.scb.filter(p => p.includes('/naringsgren/')).length;
+const at = m => new Date(Date.parse('2027-01-04T23:00:00Z') + m * 60000).toISOString();
+fresh(20); net.pageMode = 'cut';
+let pc = pageCount(); await tick(at(0));
+eq(pageCount(), pc + 1, 'one page asked');
+let sr = state();
+eq([sr.stop, sr.scbFails, sr.scbRetryAt, sr.pos, sr.cursor], [null, 1, at(15), 0, null], 'cut-off page: retry in 15 min, no stop');
+await tick(at(5)); await tick(at(10));
+eq(pageCount(), pc + 1, 'no SCB call before the retry time');
+eq(state().why, 'SCB svarade inte som det skulle, försöker igen kl 00:15');
+net.pageMode = 'ok'; await tick(at(15));
+sr = state();
+eq(pageCount(), pc + 2, 'retried at 00:15');
+eq([sr.stop, sr.scbFails, sr.scbRetryAt, sr.pos, sr.cursor, sr.pages], [null, 0, null, 0, 1000, 1], 'the good page moved on and reset the count');
+// Three failures in a row (unreadable, 5xx, no answer): stop for the night, rotation kept.
+const until = async (from, mode) => { net.pageMode = mode; const c = pageCount(); let m = from; while (pageCount() === c && m < from + 60) { await tick(at(m)); m += 5; } return m; };
+let m = await until(20, 'cut'); ok(state().scbFails === 1 && !state().stop, 'failure 1');
+m = await until(m + 10, '500'); ok(state().scbFails === 2 && !state().stop && /fel 500/.test(state().scbError), 'failure 2 (5xx) is passing too');
+m = await until(m + 10, 'down'); sr = state();
+eq([sr.scbFails, sr.pos, sr.cursor], [3, 0, 1000], 'failure 3: rotation kept');
+ok(/^SCB: Kunde inte nå SCB/.test(sr.stop), 'third failure in a row stops: ' + sr.stop);
+net.pageMode = 'ok'; pc = pageCount();
+await tick(at(m + 15)); await tick(at(m + 20));
+eq(pageCount(), pc, 'stopped: no more calls this night');
+await tick('2027-01-05T23:00:00Z');
+eq(pageCount(), pc + 1, 'the next night tries again'); ok(net.scb.at(-1).includes('cursorId=1000'), 'from the same page');
+eq([state().stop, state().scbFails], [null, 0]);
+// A key error still stops at once.
+fresh(20); net.pageMode = '401'; pc = pageCount();
+await tick('2027-01-06T23:00:00Z');
+ok(/nyckeln/.test(state().stop || ''), '401 stops at once: ' + state().stop);
+await tick('2027-01-06T23:15:00Z'); await tick('2027-01-06T23:30:00Z');
+eq(pageCount(), pc + 1, 'no retry after a key error');
+net.pageMode = 'ok';
+ok(!logged.some(a => /lead refill/.test(String(a[0]))), 'no crash in the refill job (retry)');
 
 console.log(`refill: ${n} checks passed`);
