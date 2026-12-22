@@ -140,6 +140,15 @@
         linear-gradient(to right, rgba(10,10,10,0.92) 40%, rgba(10,10,10,0.4) 100%),
         url('img/salon-interior-1600.webp') center/cover no-repeat;
     }
+    /* Phones get the middle of the same photo (900x1200, 60 kB instead of 140 kB): cover shows the same part.
+       A customer's own photo replaces both urls (ew-deliver withPhotos). */
+    @media (max-width: 600px) and (max-aspect-ratio: 3/4) {
+      .hero-bg {
+        background-image:
+          linear-gradient(to right, rgba(10,10,10,0.92) 40%, rgba(10,10,10,0.4) 100%),
+          url('img/salon-interior-phone.webp');
+      }
+    }
 
     .hero-bg::after {
       content: '';

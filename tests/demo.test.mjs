@@ -27,6 +27,19 @@ test('demo page: asset paths start at the site root (page lives at /demo/<slug>)
   assert.match(h, /url\(['"]?\/img\//);
 });
 
+test('salon hero on phones: a small crop of the same photo in every salon demo, both urls at the site root (W53b)', () => {
+  // mall1's hero is a CSS background: phones get salon-interior-phone (60 kB) in a media query instead of the 1600 (140 kB).
+  assert.match(mall1, /@media \(max-width: 600px\) and \(max-aspect-ratio: 3\/4\) \{\s*\.hero-bg \{[^}]*url\('img\/salon-interior-phone\.webp'\)/);
+  const phone = fs.statSync(new URL('../img/salon-interior-phone.webp', import.meta.url)).size;
+  const big = fs.statSync(new URL('../img/salon-interior-1600.webp', import.meta.url)).size;
+  assert.ok(phone < big / 2, `phone photo ${phone} bytes, 1600 ${big}`);
+  for (const [what, row] of [['salon', { name: 'Hårstudio Åsa', city: 'Gävle' }], ['barber', { name: 'Provs Barbershop', city: 'Gävle' }],
+    ['beauty', { name: 'Hudstudion Prov', city: 'Gävle', kind: 'beauty' }]]) {
+    const h = renderDemoFor(mall1, row);
+    assert.ok(h.includes("url('/img/salon-interior-1600.webp')") && h.includes("url('/img/salon-interior-phone.webp')"), what);
+  }
+});
+
 test('demo page: company names are escaped, never HTML', () => {
   const h = renderDemo(mall1, { name: 'Klipp & <b>"Färg"</b>', city: 'Ö<script>' });
   assert.ok(!h.includes('<b>"Färg"</b>'));

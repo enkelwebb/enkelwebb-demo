@@ -13,6 +13,7 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `long-hair-900.webp` | https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=900&q=80 |
 | `salon-interior-1200.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1200&q=80 |
 | `salon-interior-1600.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1600&q=80 |
+| `salon-interior-phone.webp` | middle 900x1200 of `salon-interior-1600.webp` (same source; W53b 2026-12-22, Pillow WebP q75): the mall1 hero on phones |
 | `salon-interior-500.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500&q=60 |
 | `salon-interior-800.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=60 |
 | `hair-styling-800.webp` | https://images.unsplash.com/photo-1562322140-8baeececf3df?w=800&q=80 |
