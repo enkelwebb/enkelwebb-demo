@@ -461,8 +461,11 @@
   
     /* ── MOBIL ── */
     html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    /* ankarlänkar hamnar inte under den fasta menyn (demo-banner + meny: 107px på dator, upp till 130px i mobil) */
+    html { scroll-padding-top: 120px; }
     .hero { height: 100vh; height: 100svh; }
     @media (max-width: 768px) {
+      html { scroll-padding-top: 140px; }
       .hero { min-height: 560px; }
       .section-label, .info-block-label { font-size: 0.75rem; }
       .demo-banner { font-size: 0.68rem; letter-spacing: 0.06em; }
