@@ -1,4 +1,4 @@
-// Enkel Webb – Worker för /admin (inloggning, säljlista, statistik) och /api/hit (besöksstatistik).
+// EnkelWebben – Worker för /admin (inloggning, säljlista, statistik) och /api/hit (besöksstatistik).
 // Allt annat serveras som statiska filer direkt av Cloudflare.
 
 import ADMIN_HTML from './admin.html';

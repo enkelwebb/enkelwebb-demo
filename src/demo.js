@@ -28,7 +28,7 @@ export function bookingUrl(website) {
 
 // One-click order (2026-12-17): the existing order form, pre-filled through its URL parameters (namn, telefon, adress, paket).
 const BRANSCH_FOR_KIND = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
-// The demo banner's 'Enkel Webb' link: trades leads land on the front page in their own trade's words (plan C5, 2026-12-17)
+// The demo banner's 'EnkelWebben' link: trades leads land on the front page in their own trade's words (plan C5, 2026-12-17)
 export function homeLink(kind) {
   return BRANSCH_FOR_KIND[kind] ? `https://enkelwebben.se/?bransch=${BRANSCH_FOR_KIND[kind]}` : 'https://enkelwebben.se';
 }
@@ -136,7 +136,7 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:#111;color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
@@ -189,7 +189,7 @@ export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1';
 const SHARE_PHOTO = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
 export function shareTags({ name, kind } = {}) {
   const photo = SHARE_PHOTO[kind] || (isBarber({ name, kind }) ? 'barber' : isBeauty({ name, kind }) ? 'skonhet' : 'salong');
-  return [['og:type', 'website'], ['og:locale', 'sv_SE'], ['og:site_name', 'Enkel Webb'], ['og:title', `Förslag på hemsida till ${displayName(name)}`],
+  return [['og:type', 'website'], ['og:locale', 'sv_SE'], ['og:site_name', 'EnkelWebben'], ['og:title', `Förslag på hemsida till ${displayName(name)}`],
     ['og:description', 'Så kan er hemsida se ut. Texter, priser och bilder är exempel. Inte företagets officiella sida.'],
     ['og:image', `https://enkelwebben.se/img/dela-${photo}.jpg`]].map(([k, v]) => `  <meta property="${k}" content="${esc(v)}"/>`).join('\n');
 }
@@ -227,8 +227,8 @@ export function markExamples(html, { kind, website } = {}) {
   const trades = !!TEMPLATE_FOR_KIND[kind];
   mark(/<p id="demo-note"/, () => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
   // The page is not the company's own, so its footer does not claim their copyright (legal row 19). Delivery keeps it.
-  if (trades) mark(/(<p class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*<br>(Förslag från Enkel Webb)/, (m, a, b) => a + b, 'footer');
-  else mark(/(<span class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*\. Alla rättigheter förbehållna\.(<\/span>)/, (m, a, b) => `${a}Förslag från Enkel Webb${b}`, 'footer');
+  if (trades) mark(/(<p class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*<br>(Förslag från EnkelWebben)/, (m, a, b) => a + b, 'footer');
+  else mark(/(<span class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*\. Alla rättigheter förbehållna\.(<\/span>)/, (m, a, b) => `${a}Förslag från EnkelWebben${b}`, 'footer');
   if (!trades) {
     // The banner is one line with '…' above a fixed menu: on phones the note would push 'Beställ sidan' out of view, so it
     // gets two lines there and the menu moves down with it
@@ -277,7 +277,7 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:var(--navy);color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}.call-bar{transition:transform .25s,visibility .25s}.call-bar.is-away{transform:translateY(110%);visibility:hidden}</style>\n</head>', 'head');
   // W49b (2026-12-22): on a phone the fixed Ring/Offert bar covered the hero's own Ring button on the first screen;
   // it now steps aside while the hero's buttons are in view (no script = the bar just stays, as before)
@@ -298,7 +298,7 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/maps\/search\/\?api=1&amp;query=[^"]*"/, `maps/search/?api=1&amp;query=${mapQ}"`, 'map link');
   sub(/\s*<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, '', 'map caption');
   sub(/<p class="note">Demotext:[^<]*<\/p>/, '<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter innan sidan publiceras.</p>', 'about note');
-  sub(/Org\.nr 556xxx-xxxx · Påhittat demoföretag/, 'Förslag från Enkel Webb · Inte företagets officiella sida', 'footer line');
+  sub(/Org\.nr 556xxx-xxxx · Påhittat demoföretag/, 'Förslag från EnkelWebben · Inte företagets officiella sida', 'footer line');
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
   if (tel) {
     sub(/tel:\+46000000000/g, `tel:${tel}`, 'phone links');

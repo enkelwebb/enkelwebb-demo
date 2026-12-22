@@ -229,8 +229,8 @@ test('template per kind: trades -> mall3, everything else -> mall1; salons still
 });
 
 // Plan C5 (2026-12-17): trades leads land on the front page in their own trade's words.
-test("demo banner 'Enkel Webb' link: trades demos open the front page in trade mode, salon demos the plain front page", () => {
-  const home = h => h.match(/Förslag från <a href="([^"]*)">Enkel Webb<\/a>/)[1].replace(/&amp;/g, '&');
+test("demo banner 'EnkelWebben' link: trades demos open the front page in trade mode, salon demos the plain front page", () => {
+  const home = h => h.match(/Förslag från <a href="([^"]*)">EnkelWebben<\/a>/)[1].replace(/&amp;/g, '&');
   const mall3vvsFile = fs.readFileSync(new URL('../mall3-vvs.html', import.meta.url), 'utf8');
   const mall3maleri = fs.readFileSync(new URL('../mall3-maleri.html', import.meta.url), 'utf8');
   assert.equal(home(renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=el');
@@ -359,7 +359,7 @@ test('every demo ends with the banner\'s order link and a footer that is not the
     assert.equal(end[2], 'Beställ den här sidan', kind + ': the banner\'s words, no price');
     const foot = h.match(/class="footer-copy">([^]*?)<\/(?:span|p)>/)[1];
     assert.ok(!/förbehållna|©|Provström/.test(foot), kind + ': footer claims nothing for the company: ' + foot);
-    assert.match(foot, /^Förslag från Enkel Webb/, kind);
+    assert.match(foot, /^Förslag från EnkelWebben/, kind);
     const d = renderDemoFor(file(kind), { ...lead, kind, delivery: true });
     assert.ok(!d.includes('demo-order'), kind + ': no order button on a delivered page');
     assert.match(d, /class="footer-copy">© <span class="js-year">2026<\/span> Provström El AB/, kind + ': delivery keeps the company footer');

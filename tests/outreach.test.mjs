@@ -66,6 +66,15 @@ ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('enkelwebben.se/inte
     const b = O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, 'https://enkelwebben.se/demo/x-ab').body.replace(/\r\n/g, ' ');
     ok(b.includes('från ungefär 350 kr om året utan moms.'), 'hosting price without VAT, like the site: ' + k);
   }
+  // Card ew-mail-vs-site items 1, 3, 4 (2026-12-22): upload help priced like the site, no VAT on top, no claim to live in their town
+  for (const [k, demo] of [['salon', 'https://enkelwebben.se/demo/x-ab'], ['trades', null]]) {
+    const b = O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, demo).body.replace(/\r\n/g, ' ');
+    ok(b.includes('och lägga upp den åt er för 500 kr om ni vill.'), 'upload help 500 kr: ' + k);
+    ok(b.includes('Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer.'), 'no VAT on top: ' + k);
+    ok(b.includes('Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för X AB i Gävle, så '), 'town only as theirs: ' + k);
+    ok(!/åt småföretag i |hjälpa till att lägga upp|Enkel Webb\b/.test(b), 'old wording gone: ' + k);
+  }
+  ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('hemsida för\r\ner salong i er kommun, så här skulle en kunna se ut:'), 'no name, no town: still reads');
   const { textGate } = await import('../src/sequence.js');
   for (const k of ['salon', 'beauty', 'trades', 'plumbing', 'painting'])
     eq(textGate(O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, 'https://enkelwebben.se/demo/x-ab')), null, 'textGate passes: ' + k);
