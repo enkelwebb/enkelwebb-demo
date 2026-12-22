@@ -364,4 +364,32 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   eq(L.scoreLead({ source: 'osm', email: 'a@b.se', phone: '+4626123456', web_status: 'none' }, now).score, 85, 'bonusen gäller bara SCB-poster');
 }
 
+// W44 (2026-12-22): robotskydd som stänger anslutningen för varje "Mozilla"-agent men svarar en enkel agent.
+{
+  const calls = [];
+  const salon = `<html><head><title>Korp VVS</title></head><body>${'Korp VVS i Ljungskile, rörmokare. Ring oss. '.repeat(4)}</body></html>`;
+  const resp = (u, status, h = salon) => { const r = new Response(h, { status, headers: { 'content-type': 'text/html; charset=utf-8' } }); Object.defineProperty(r, 'url', { value: u }); return r; };
+  const shield = async (u, o) => {
+    const ua = o.headers['user-agent'], moz = /^Mozilla/.test(ua); calls.push(ua);
+    if (u === 'https://korpvvs.se/') { if (moz) throw new TypeError('fetch failed'); return resp(u, 200); }
+    if (u === 'https://cf520.se/') return moz ? resp(u, 520, '') : resp(u, 200);
+    if (u === 'https://finnsinte.se/') return resp(u, 530, '');
+    if (u === 'https://seg.se/') { const e = new Error('t'); e.name = 'TimeoutError'; throw e; }
+    if (u === 'https://vanlig.se/') return resp(u, 200);
+    throw new TypeError('fetch failed');
+  };
+  const one = async u => { calls.length = 0; const r = await L.fetchSite(u, shield); return [r.ok, r.status, calls.map(c => c === L.UA ? 'ua' : c === L.PLAIN_UA ? 'plain' : c)]; };
+  eq(await one('https://korpvvs.se/'), [true, 200, ['ua', 'plain']], 'anslutningen bryts för Mozilla-agenten: nytt försök med enkel agent');
+  eq(await one('https://allaagenter.se/'), [false, 0, ['ua', 'plain']], 'bryts för båda: samma svar som förut');
+  eq(await one('https://cf520.se/'), [true, 200, ['ua', 'plain']], 'Cloudflares 520 i Workers räknas som bruten anslutning');
+  eq(await one('https://finnsinte.se/'), [false, 530, ['ua']], 'domän som inte finns: bara ett försök');
+  eq(await one('https://seg.se/'), [false, 0, ['ua']], 'tidsgräns: inget nytt försök');
+  eq(await one('https://vanlig.se/'), [true, 200, ['ua']], 'en sida som svarar hämtas en gång');
+  ok(!/^Mozilla/.test(L.PLAIN_UA) && /EnkelWebbCheck/.test(L.PLAIN_UA), 'den enkla agenten säger fortfarande vem vi är');
+  const korp = { name: 'Korp VVS AB', city: 'Ljungskile', email: 'info@korpvvs.se' };
+  eq((await L.checkLead(korp, shield)).web_status, 'ok', 'egen domän bakom robotskyddet hittas');
+  eq((await L.checkLead({ ...korp, email: 'korp@gmail.com' }, shield)).web_status, 'ok', 'gissad domän bakom robotskyddet hittas');
+  eq((await L.checkLead({ ...korp, name: 'Alla Agenter AB', email: 'info@allaagenter.se' }, shield)).web_status, 'none', 'stängt för alla agenter: fortfarande ingen hemsida');
+}
+
 console.log(`${n} kontroller av säljverktyget gick igenom.`);

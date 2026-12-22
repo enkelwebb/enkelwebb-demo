@@ -36,6 +36,10 @@ const SHARED_HOSTS = ['sites.google.com', 'google.com', 'business.site', 'wordpr
 export function isSharedHost(host) { return !host || SHARED_HOSTS.includes(host); }
 
 export const UA = 'Mozilla/5.0 (compatible; EnkelWebbCheck/1.0; +https://enkelwebben.se)';
+// Vissa webbhotells robotskydd stänger anslutningen för varje "Mozilla"-agent som inte kommer från en riktig webbläsare
+// (även Chromes egen), men svarar en enkel agent. Därför ett nytt försök med den här efter ett anslutningsfel
+// (W44, 2026-12-22: 3 riktiga egna sidor bland ~1000 företag, annars "ingen hemsida").
+export const PLAIN_UA = 'EnkelWebbCheck/1.0 (+https://enkelwebben.se)';
 
 export const WEB_LABEL = {
   unchecked: 'Ej kontrollerad',
@@ -140,11 +144,21 @@ async function readLimited(res, limit) {
   return new TextDecoder('utf-8', { fatal: false }).decode(buf);
 }
 
+// Nytt försök bara när anslutningen bröts (kastat fel som inte är tidsgränsen, eller Cloudflares 520 i Workers):
+// en sida som svarar, en tidsgräns och en domän som inte finns (530 i Workers) hämtas fortfarande en gång.
 export async function fetchSite(url, fetchFn, timeoutMs = 8000) {
+  const r = await fetchOnce(url, fetchFn, timeoutMs, UA);
+  if ((r.status === 0 && r.error !== 'TimeoutError') || r.status === 520) {
+    const r2 = await fetchOnce(url, fetchFn, timeoutMs, PLAIN_UA);
+    if (r2.ok) return r2;
+  }
+  return r;
+}
+async function fetchOnce(url, fetchFn, timeoutMs, ua) {
   try {
     const res = await fetchFn(url, {
       redirect: 'follow',
-      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml', 'accept-language': 'sv,en;q=0.5' },
+      headers: { 'user-agent': ua, accept: 'text/html,application/xhtml+xml', 'accept-language': 'sv,en;q=0.5' },
       signal: AbortSignal.timeout(timeoutMs),
     });
     const ct = res.headers.get('content-type') || '';
@@ -221,7 +235,7 @@ function pageMatches(html, lead) {
 }
 
 // Version av den gratis kontrollen. Höjs när den blir bättre: "ingen hemsida" från en äldre version kontrolleras om på natten.
-export const CHECK_V = 2;
+export const CHECK_V = 3;   // 3: nytt försök med enkel agent (W44)
 
 // Bedöm hemsidesläget för en salong. fetchFn = fetch (injiceras för tester).
 export async function checkLead(lead, fetchFn, now = new Date()) {
