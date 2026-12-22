@@ -24,6 +24,22 @@ test('item 3: no VAT on top, next to the price cards and in both order summaries
     assert.ok(/<div class="order-row"><span>Moms<\/span><strong>Ingen moms tillkommer<\/strong><\/div>\s*<div class="order-total">/.test(read(f)), f);
 });
 
+test('item 5: changes after delivery cost 300 kr per occasion, our mistakes stay free', () => {
+  const price = 'Ändringar efter leverans kostar 300 kr per tillfälle.';
+  const correction = 'Fel som vi har gjort rättar vi utan kostnad.';
+  const pricing = read('index.html').match(/<section class="pricing"[^>]*>([\s\S]*?)<\/section>/)[1];
+  assert.ok(pricing.includes(price) && pricing.includes(correction), 'front page');
+  for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html']) {
+    const html = read(f);
+    const terms = html.match(/<div class="legal-text">([\s\S]*?)<\/div>/)[1];
+    assert.ok(terms.includes(price) && terms.includes(correction), f + ' terms');
+    assert.ok(terms.includes('Grundpaket inkluderar 1 ändringsrunda och Premiumpaket 2 ändringsrundor'), f);
+    assert.ok(html.includes('name="villkorsversion" value="v1.4 — 2026-12-22"'), f + ' receipt version');
+  }
+  // The delivery guide the customer gets with the files says the same price.
+  assert.ok(read('leveransguide.html').includes('ändringar efter leverans — en ändring kostar 300 kr per tillfälle, fel som vi har gjort rättar vi utan kostnad'), 'leveransguide');
+});
+
 test('item 7 and 13: answer time 24 hours on the front page and both forms', () => {
   const idx = read('index.html');
   assert.ok(idx.includes('fyll i vårt beställningsformulär direkt så återkommer vi inom 24 timmar.'), 'contact section');
