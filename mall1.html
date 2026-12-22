@@ -57,7 +57,7 @@
     /* När demo-bannern tas bort hamnar menyn automatiskt högst upp */
     .demo-banner + nav { top: 29px; }
     /* demo-banner: beställningsknappen (ew-mail-vs-site punkt 10). På telefon får bannern två rader så att knappen syns. */
-    .demo-banner a.example-order { display: inline-block; margin-left: 2px; padding: 1px 8px; border-radius: 3px; background: #111; color: #fff; text-decoration: none; }
+    .demo-banner a.example-order { display: inline-block; margin-left: 2px; padding: 1px 10px; border-radius: 3px; background: #111; color: #fff; text-decoration: none; }
     @media (max-width: 560px) { .demo-banner { white-space: normal; height: 44px; line-height: 16px; padding: 6px; } .demo-banner + nav { top: 44px; } }
 
     /* ── NAV ── */
@@ -88,7 +88,28 @@
       text-decoration: none;
     }
 
+    .nav-links { display: flex; align-items: center; gap: 32px; }
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .nav-link:hover { color: var(--gold); }
+    .nav-link[hidden] { display: none; }
+
     .nav-book {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      white-space: nowrap;
       font-family: 'Barlow Condensed', sans-serif;
       font-size: 0.75rem;
       font-weight: 700;
@@ -96,7 +117,7 @@
       text-transform: uppercase;
       color: var(--black);
       background: var(--gold);
-      padding: 10px 24px;
+      padding: 0 24px;
       text-decoration: none;
       transition: background 0.2s;
     }
@@ -280,7 +301,6 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 1px;
-      background: var(--grey);
       max-width: 900px;
       margin: 0 auto;
     }
@@ -288,8 +308,11 @@
     .service-item {
       background: var(--dark);
       padding: 40px 36px;
+      box-shadow: 0 0 0 1px var(--grey);
       transition: background 0.2s;
     }
+    /* Prislistan syns direkt, även när man skrollar snabbt */
+    .service-item.reveal { opacity: 1; transform: none; }
     .service-item:hover { background: var(--dark2); }
 
     .service-name {
@@ -435,8 +458,8 @@
     /* ── SCROLL ANIMATIONS ── */
     .reveal {
       opacity: 0;
-      transform: translateY(32px);
-      transition: opacity 0.8s ease, transform 0.8s ease;
+      transform: translateY(16px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
     }
     .reveal.visible {
       opacity: 1;
@@ -485,8 +508,16 @@
       .section-label, .info-block-label { font-size: 0.75rem; }
       .demo-banner { font-size: 0.68rem; letter-spacing: 0.06em; }
       .nav-logo { font-size: 1.15rem; }
-      .nav-book { padding: 12px 18px; }
-      .info-block-value a { display: inline-block; padding: 8px 0; }
+      .nav-book { padding: 0 18px; }
+      .nav-link { display: none; }
+      .services-grid { max-width: 560px; gap: 0; border-top: 1px solid var(--grey); }
+      .service-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; align-items: baseline; padding: 20px 0; background: none; box-shadow: none; border-bottom: 1px solid var(--grey); }
+      .service-item:hover { background: none; }
+      .service-name { grid-column: 1; margin-bottom: 4px; }
+      .service-price { grid-column: 2; grid-row: 1; max-width: 12em; text-align: right; font-size: 1.25rem; }
+      .service-desc { grid-column: 1 / -1; margin-bottom: 0; font-size: 0.875rem; }
+      .services-header { margin-bottom: 40px; }
+      .info-block-value a { display: inline-flex; align-items: center; min-height: 44px; }
       .info-block-value { line-height: 1.6; }
       .hero-cta, .btn-gold { padding: 18px 28px; }
     }
@@ -518,7 +549,11 @@ html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
   <!-- NAV -->
   <nav>
     <a href="#top" class="nav-logo">Salongen Strand</a>
-    <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka nu</a>
+    <div class="nav-links">
+      <a href="#priser" class="nav-link">Prislista</a>
+      <a href="#kontakt" class="nav-link">Kontakta oss</a>
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka tid</a>
+    </div>
   </nav>
 
   <main>
@@ -552,7 +587,7 @@ html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
 
   <!-- SERVICES -->
   <section class="services">
-    <div class="services-header reveal">
+    <div class="services-header reveal" id="priser">
       <p class="section-label">Våra tjänster</p>
       <h2 class="section-title">Det vi erbjuder</h2>
     </div>
@@ -589,7 +624,7 @@ html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
   </section>
 
   <!-- INFO -->
-  <section class="info-section">
+  <section class="info-section" id="kontakt">
     <div style="text-align:center" class="reveal">
       <p class="section-label">Hitta oss</p>
       <h2 class="section-title">Besök oss</h2>
@@ -632,6 +667,7 @@ html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
 
   <script>
     document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    document.querySelectorAll('.nav-link').forEach(a => { if (!document.getElementById(a.hash.slice(1))) a.hidden = true; });
     const nav = document.querySelector('nav');
     const navSolid = () => nav.classList.toggle('scrolled', window.scrollY > nav.offsetHeight);
     window.addEventListener('scroll', navSolid, { passive: true });
@@ -644,7 +680,7 @@ html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
           observer.unobserve(e.target);
         }
       });
-    }, { threshold: 0.12 });
+    }, { threshold: 0, rootMargin: '0px 0px -8% 0px' });
     reveals.forEach(el => observer.observe(el));
     document.documentElement.classList.add('reveal-ready');
   </script>
