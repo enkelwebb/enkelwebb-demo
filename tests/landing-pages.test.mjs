@@ -100,9 +100,8 @@ test('the five pages share one stylesheet and differ in their copy', () => {
   for (const h of pages) assert.ok(h.includes('href="/fonts/fonts.css"') && !/src="img\//.test(h) && !/href="img\//.test(h), 'root-absolute asset paths');
 });
 
-// Atlas adds the .assetsignore and sitemap lines when W55 is merged into the release (another task owned those files
-// while the pages were built). Remove { todo } then, so a page that is not deployed or not in the sitemap fails the suite.
-test('every landing page is deployed (.assetsignore) and in the sitemap', { todo: 'W55 merge: add the lines, then remove this todo' }, () => {
+// A page that is not deployed or not in the sitemap fails the suite (lines added at the W55 merge, 2026-12-22).
+test('every landing page is deployed (.assetsignore) and in the sitemap', () => {
   const ignore = read('.assetsignore'), sitemap = read('sitemap.xml');
   for (const p of PAGES) {
     assert.ok(ignore.split(/\r?\n/).includes(`!/${p.slug}.html`), '.assetsignore allows ' + p.slug);
