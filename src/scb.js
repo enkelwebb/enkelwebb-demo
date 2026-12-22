@@ -41,7 +41,21 @@ async function scbGet(env, fetchFn, path) {
   if (res.status === 403) throw new ScbError(502, 'SCB säger att nyckeln inte får använda API:t (villkoren godkända?).');
   if (res.status === 429) throw new ScbError(429, 'SCB säger att det blev för många anrop. Vänta en minut och fortsätt.');
   if (!res.ok) throw new ScbError(502, 'SCB svarade med fel ' + res.status + '. Försök igen om en stund.');
-  return res.json().catch(() => { throw new ScbError(502, 'SCB skickade ett svar som inte gick att läsa.'); });
+  return readScbJson(res);
+}
+
+// SCB's answer as JSON. When it isn't JSON, the error says what came instead (status, type, size, first character),
+// never the text itself: a register page can hold sole traders' personal identity numbers.
+// (2026-12-22: the first night on electricians stopped with only 'svar som inte gick att läsa'.)
+export async function readScbJson(res) {
+  let text;
+  try { text = await res.text(); } catch { throw new ScbError(502, 'SCB:s svar bröts innan det kom fram (status ' + res.status + ').'); }
+  try { return JSON.parse(text); } catch {
+    const type = String(res.headers.get('content-type') || 'okänd typ').split(';')[0].trim().slice(0, 40);
+    const first = text.trimStart().charAt(0);
+    const kind = !first ? 'tomt' : first === '<' ? 'HTML' : (first === '{' || first === '[') ? 'avbruten JSON' : 'okänt format';
+    throw new ScbError(502, `SCB skickade ett svar som inte gick att läsa (status ${res.status}, ${type}, ${text.length} tecken, ${kind}).`);
+  }
 }
 
 async function codes(env, fetchFn) {
