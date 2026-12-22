@@ -370,6 +370,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <!-- ÖPPETTIDER -->
       <div style="margin-top:16px">
         <div class="hours-title" style="font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);margin-bottom:10px">Öppettider</div>
+        <p class="fsec-note" id="hours-note" style="margin:0 0 10px">Tiderna nedan är exempel. Ändra dem till era egna.</p>
         <table class="hours-table" id="hours-table">
           <thead>
             <tr>
@@ -387,7 +388,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <!-- ── 3. TJÄNSTER & PRISER ── -->
     <div class="fsec" id="sec-svcs">
       <h2 class="fsec-title">Tjänster &amp; priser</h2>
-      <p class="fsec-note">Lägg till, ta bort eller justera. Jag kan fylla i det jag hittar på Bokadirekt i förväg.</p>
+      <p class="fsec-note">Raderna nedan är exempel. Byt till era egna tjänster och priser. Jag kan fylla i det jag hittar på Bokadirekt i förväg.</p>
       <div class="svc-header">
         <span>Tjänst</span>
         <span>Pris</span>
@@ -482,9 +483,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <!-- PREMIUM: TEAM -->
       <div class="locked-sec" id="lock-team" inert>
         <div class="locked-badge" id="badge-team">🔒 Ingår i Premiumpaket — Teamet</div>
-        <div style="font-size:0.76rem;color:var(--mid);margin-bottom:10px">Lägg till salongens frisörer. Namn och roll räcker. Bilder på personalen skickar du via e-post eller länk tillsammans med övriga bilder.</div>
+        <div style="font-size:0.76rem;color:var(--mid);margin-bottom:10px" id="team-note">Lägg till salongens frisörer. Namn och roll räcker. Bilder på personalen skickar du via e-post eller länk tillsammans med övriga bilder.</div>
         <div id="team-list"></div>
-        <button type="button" class="btn-add" onclick="addTeam()" style="margin-top:4px">+ Lägg till frisör</button>
+        <button type="button" class="btn-add" onclick="addTeam()" style="margin-top:4px" id="team-add">+ Lägg till frisör</button>
       </div>
 
       <!-- PREMIUM: REVIEWS -->
@@ -1077,7 +1078,7 @@ function applyTrade() {
   bk.type = 'text'; bk.name = 'omrade'; bk.placeholder = 'T.ex. Uppsala med omnejd'; bk.removeAttribute('aria-describedby');
   document.querySelector('label[for="f-bokning"]').textContent = 'Område ni jobbar i (valfritt)';
   $('booking-help').hidden = true;
-  document.querySelector('#sec-svcs .fsec-note').textContent = 'Lägg till, ta bort eller justera. Pris och tid är valfria — lämna tomt om ni lämnar offert.';
+  document.querySelector('#sec-svcs .fsec-note').textContent = 'Raderna nedan är exempel. Byt till era egna tjänster. Pris och tid är valfria — lämna tomt om ni lämnar offert.';
   ph('f-beskrivning', 'Berätta kort om företaget — vad ni gör, var ni jobbar och vad som gör er unika.');
   ph('f-viktig-info', 'T.ex. behörighet, jour, ROT-avdrag...');
   ph('f-om-oss', 'Företagets historia, värderingar och erfarenhet...');
@@ -1406,6 +1407,9 @@ document.addEventListener('DOMContentLoaded', () => {
     addService('Ansiktsbehandling','795 kr','1h');
     addService('Manikyr','450 kr','45min');
     addService('Bryn & fransar','350 kr','30min');
+    // en skönhetssalong har inga frisörer (W49, 2026-12-22)
+    document.getElementById('team-note').textContent = document.getElementById('team-note').textContent.replace('salongens frisörer', 'de som jobbar hos er');
+    document.getElementById('team-add').textContent = '+ Lägg till medarbetare';
   } else {
     addService('Klippning','350 kr','30min');
     addService('Färgning','799 kr','1h');
