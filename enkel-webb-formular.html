@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex, nofollow"/>
 <meta name="referrer" content="no-referrer"/>
+<meta name="theme-color" content="#141210"/>
 <title>EnkelWebben — Beställningsformulär</title>
 <link href="fonts/fonts.css" rel="stylesheet"/>
 <style>
@@ -279,12 +280,51 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 .order-row strong{text-align:right;}
 @media(max-width:860px){.order-box{padding:24px 20px;}}
 
+/* ── W52 (2026-12-22): lugnare och tydligare på mobilen ── */
+.topbar{padding-top:1px;padding-bottom:1px;}
+.topbar-logo a{display:inline-flex;align-items:center;min-height:44px;}
+.summary-chip{color:rgba(255,255,255,0.62);}
+.progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.08);}
+.progress span{display:block;height:100%;background:#C9A84C;transform:scaleX(0);transform-origin:left center;}
+.req-note{font-size:0.82rem;color:var(--mid);line-height:1.6;margin:-28px 0 32px;}
+.req-note b{color:var(--ink);font-weight:600;}
+#orderForm{counter-reset:fsec;}
+.fsec-title{display:flex;align-items:center;gap:10px;}
+.fsec-title::before{counter-increment:fsec;content:counter(fsec);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--white);font-family:'Epilogue',sans-serif;font-size:0.75rem;font-weight:600;letter-spacing:0;}
+.field label{font-size:0.8rem;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink);}
+.field input::placeholder,.field textarea::placeholder,.svc-row input::placeholder,.team-member-header input::placeholder{color:#8A8279;opacity:1;}
+.btn-add{min-height:44px;}
+#draft-reset{min-height:44px;}
+.design-opt label,.color-opt label{min-height:48px;display:flex;align-items:center;justify-content:center;}
+.color-opt label{flex-direction:column;}
+.field-error{margin-top:4px;font-size:0.8rem;font-weight:500;line-height:1.45;color:#A12A1E;}
+.cb-row + .field-error{margin:-6px 0 12px 32px;}
+[aria-invalid="true"]{border-color:#A12A1E !important;background:#FFF7F5 !important;}
+.cb-row input[aria-invalid="true"]{outline:2px solid #A12A1E;outline-offset:2px;}
+.error-summary{margin-top:20px;padding:14px 16px;border:1.5px solid #A12A1E;background:#FFF7F5;font-size:0.85rem;line-height:1.6;color:var(--ink);}
+.error-summary:focus{outline:none;}
+.error-summary ul{margin:6px 0 0 18px;}
+.error-summary li{padding:3px 0;}
+.error-summary a{color:#A12A1E;}
+.success-box h2:focus{outline:none;}
+@media(max-width:860px){
+  .topbar{padding-top:2px;padding-bottom:2px;}
+  .req-note{margin:-28px 0 28px;}
+  .field label{font-size:0.9rem;}
+  .legal-text{font-size:0.82rem;}
+  .cb-row input[type=checkbox]{width:24px;height:24px;}
+  .cb-row label{padding:2px 0;}
+  .cb-row + .field-error{margin-left:36px;}
+  .field input,.field select,.svc-row input,.svc-row select,.team-member-header input{min-height:44px;}
+  .hours-closed-cb{padding:12px 0 12px 4px;}
+}
+@media print{.progress{display:none !important;}}
 </style>
 </head>
 <body>
 
 <!-- TOPBAR -->
-<div class="topbar">
+<header class="topbar">
   <div class="topbar-logo"><a href="/">EnkelWebben — Beställningsformulär</a></div>
   <div class="topbar-right">
     <div class="summary-chip">Paket: <span id="sp-pkg">Grundpaket</span></div>
@@ -292,7 +332,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="summary-chip chip-mid">Betalning: <span>Faktura 14 dagar</span></div>
     <div class="summary-price" id="sp-price">3 000 kr</div>
   </div>
-</div>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
 
 <div class="page-layout">
 
@@ -300,15 +341,17 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 <main class="form-wrap">
   <h1 class="form-title">Din beställning</h1>
   <p class="form-subtitle">Fyll i uppgifterna nedan. Förhandsifyllt material — kontrollera och justera vid behov.</p>
+  <p class="req-note">Fält märkta <b>*</b> måste fyllas i, och telefon eller e-post så att vi kan nå dig. Resten kan du lämna tomt och komplettera senare. Du ser pris och villkor längst ner innan du skickar.</p>
+  <noscript><p class="fsec-note">Formuläret behöver JavaScript för att fungera. Du kan också mejla din beställning till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p></noscript>
 
   <p class="fsec-note" id="draft-note" role="status" hidden>Vi har fyllt i det du skrev förut. Det ligger bara i den här fliken i din webbläsare och försvinner när du skickar eller stänger den. <button type="button" id="draft-reset">Töm och börja om</button></p>
 
-  <form id="orderForm" action="/api/order" method="POST">
+  <form id="orderForm" action="/api/order" method="POST" novalidate>
 
     <!-- ── 1. PAKETVAL ── -->
     <div class="fsec" id="sec-pkg">
-      <h2 class="fsec-title">Välj paket</h2>
-      <div class="pkg-cards">
+      <h2 class="fsec-title" id="h-pkg">Välj paket</h2>
+      <div class="pkg-cards" role="radiogroup" aria-labelledby="h-pkg">
         <div class="pkg-card">
           <input type="radio" name="paket" id="pkg1" value="Grundpaket — 3 000 kr" checked/>
           <label for="pkg1">
@@ -369,9 +412,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
       <!-- ÖPPETTIDER -->
       <div style="margin-top:16px">
-        <div class="hours-title" style="font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);margin-bottom:10px">Öppettider</div>
+        <div class="hours-title" id="hours-title" style="font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);margin-bottom:10px">Öppettider</div>
         <p class="fsec-note" id="hours-note" style="margin:0 0 10px">Tiderna nedan är exempel. Ändra dem till era egna.</p>
-        <table class="hours-table" id="hours-table">
+        <table class="hours-table" id="hours-table" aria-labelledby="hours-title">
           <thead>
             <tr>
               <th>Dag</th>
@@ -419,7 +462,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       </div>
       <!-- PREMIUM LOCKED -->
       <div class="locked-sec" id="lock-text" inert>
-        <div class="locked-badge" id="badge-text">🔒 Ingår i Premiumpaket</div>
+        <div class="locked-badge" id="badge-text">Ingår i Premiumpaket</div>
         <div class="fg w1" style="margin-top:0">
           <div class="field"><label for="f-om-oss">Om oss — längre beskrivning</label>
             <textarea id="f-om-oss" name="om_oss" rows="3" placeholder="Salongens historia, värderingar och vision..."></textarea>
@@ -437,8 +480,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="fsec" id="sec-imgs">
       <h2 class="fsec-title">Bilder och logotyp</h2>
       <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>oliver@enkelwebben.se</strong> och skriv salongens namn i ämnesraden.</p>
-      <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px">Vill du använda egna bilder?</div>
-      <div class="radio-opts">
+      <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px" id="q-bilder">Vill du använda egna bilder?</div>
+      <div class="radio-opts" role="radiogroup" aria-labelledby="q-bilder">
         <label class="radio-opt"><input type="radio" name="bilder" value="Egna bilder skickas via e-post eller länk"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag skickar egna bilder och/eller logotyp</span></label>
         <label class="radio-opt"><input type="radio" name="bilder" value="Exempelbilder" checked/><div class="rdot"></div><span class="radio-opt-text">Nej — använd neutrala exempelbilder tills vidare</span></label>
       </div>
@@ -455,23 +498,23 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="fsec" id="sec-design">
       <h2 class="fsec-title">Designval</h2>
 
-      <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px">Vilken stil passar bäst?</div>
-      <div class="design-grid">
-        <div class="design-opt"><input type="radio" name="stil" id="stil1" value="light" onchange="updatePreview()"/><label for="stil1">☀️ Ljus och enkel</label></div>
-        <div class="design-opt"><input type="radio" name="stil" id="stil2" value="soft" onchange="updatePreview()"/><label for="stil2">🌿 Mjuk och modern</label></div>
-        <div class="design-opt"><input type="radio" name="stil" id="stil3" value="dark" onchange="updatePreview()" checked/><label for="stil3">🌑 Mörk och elegant</label></div>
+      <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px" id="q-stil">Vilken stil passar bäst?</div>
+      <div class="design-grid" role="radiogroup" aria-labelledby="q-stil">
+        <div class="design-opt"><input type="radio" name="stil" id="stil1" value="light" onchange="updatePreview()"/><label for="stil1">Ljus och enkel</label></div>
+        <div class="design-opt"><input type="radio" name="stil" id="stil2" value="soft" onchange="updatePreview()"/><label for="stil2">Mjuk och modern</label></div>
+        <div class="design-opt"><input type="radio" name="stil" id="stil3" value="dark" onchange="updatePreview()" checked/><label for="stil3">Mörk och elegant</label></div>
       </div>
 
-      <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px">Vilken färgkänsla passar bäst?</div>
-      <div class="color-grid">
+      <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px" id="q-farg">Vilken färgkänsla passar bäst?</div>
+      <div class="color-grid" role="radiogroup" aria-labelledby="q-farg">
         <div class="color-opt"><input type="radio" name="farg" id="farg1" value="sand" onchange="updatePreview()"/><label for="farg1"><div class="cswatch" style="background:linear-gradient(135deg,#F5F0E8,#E8DDD0)"></div>Ljus beige / sand</label></div>
         <div class="color-opt"><input type="radio" name="farg" id="farg2" value="pink" onchange="updatePreview()"/><label for="farg2"><div class="cswatch" style="background:linear-gradient(135deg,#F0E6F6,#D4B8E0)"></div>Mjuk rosa / lila</label></div>
         <div class="color-opt"><input type="radio" name="farg" id="farg3" value="gold" onchange="updatePreview()" checked/><label for="farg3"><div class="cswatch" style="background:linear-gradient(135deg,#1A1A1A,#C9A84C)"></div>Svart &amp; guld</label></div>
         <div class="color-opt"><input type="radio" name="farg" id="farg4" value="forest" onchange="updatePreview()"/><label for="farg4"><div class="cswatch" style="background:linear-gradient(135deg,#2C3E35,#8B9E95)"></div>Mörkgrön / natur</label></div>
       </div>
 
-      <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px">Vilken textstil passar bäst?</div>
-      <div class="design-grid">
+      <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px" id="q-font">Vilken textstil passar bäst?</div>
+      <div class="design-grid" role="radiogroup" aria-labelledby="q-font">
         <div class="design-opt"><input type="radio" name="font" id="font1" value="condensed" onchange="updatePreview()"/><label for="font1" style="font-family:'Barlow Condensed',sans-serif;letter-spacing:0.05em">Aa — Ren och enkel</label></div>
         <div class="design-opt"><input type="radio" name="font" id="font2" value="modern" onchange="updatePreview()" checked/><label for="font2" style="font-family:'Jost',sans-serif">Aa — Mjuk och modern</label></div>
         <div class="design-opt"><input type="radio" name="font" id="font3" value="elegant" onchange="updatePreview()"/><label for="font3" style="font-family:'Playfair Display',serif;font-style:italic">Aa — Mer elegant</label></div>
@@ -483,7 +526,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
       <!-- PREMIUM: TEAM -->
       <div class="locked-sec" id="lock-team" inert>
-        <div class="locked-badge" id="badge-team">🔒 Ingår i Premiumpaket — Teamet</div>
+        <div class="locked-badge" id="badge-team">Ingår i Premiumpaket — Teamet</div>
         <div style="font-size:0.76rem;color:var(--mid);margin-bottom:10px" id="team-note">Lägg till salongens frisörer. Namn och roll räcker. Bilder på personalen skickar du via e-post eller länk tillsammans med övriga bilder.</div>
         <div id="team-list"></div>
         <button type="button" class="btn-add" onclick="addTeam()" style="margin-top:4px" id="team-add">+ Lägg till frisör</button>
@@ -491,7 +534,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
       <!-- PREMIUM: REVIEWS -->
       <div class="locked-sec" id="lock-reviews" inert>
-        <div class="locked-badge" id="badge-reviews">🔒 Ingår i Premiumpaket — Omdömen</div>
+        <div class="locked-badge" id="badge-reviews">Ingår i Premiumpaket — Omdömen</div>
         <div class="fg w1" style="margin-top:0">
           <div class="field"><label for="f-omdomen">Kundomdömen att visa på sidan (valfritt)</label>
             <textarea id="f-omdomen" name="omdomen" rows="4" placeholder="Namn: Anna K.&#10;Omdöme: Bästa salongen...&#10;&#10;Namn: Erik S.&#10;Omdöme: ..."></textarea>
@@ -512,9 +555,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
     <!-- ── 8. TILLVAL: PUBLICERING ── -->
     <div class="fsec" id="sec-pub">
-      <h2 class="fsec-title">Tillval — Publiceringshjälp</h2>
+      <h2 class="fsec-title" id="h-pub">Tillval — Publiceringshjälp</h2>
       <p class="fsec-note">Du får färdiga HTML/CSS-filer i en .zip-fil. Domän, webbhotell och uppladdning ordnar du själv, och eventuella kostnader för dem ingår inte i engångspriset. Vill du ha hjälp med uppladdningen kan du välja publiceringshjälp.</p>
-      <div class="radio-opts">
+      <div class="radio-opts" role="radiogroup" aria-labelledby="h-pub">
         <label class="radio-opt"><input type="radio" name="publicering" value="nej" checked onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Nej tack — jag laddar upp själv</span></label>
         <label class="radio-opt"><input type="radio" name="publicering" value="ja" onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Ja tack — Publiceringshjälp (+500 kr) &nbsp;<span style="font-size:0.72rem;color:var(--mid)">EnkelWebben laddar upp sidan på ditt webbhotell</span></span></label>
       </div>
@@ -567,6 +610,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <input type="hidden" name="_subject" value="Ny beställning — EnkelWebben"/>
       <!-- Spamskydd (honeypot): fältet är dolt för människor, servern sparar inte inskick där det är ifyllt -->
       <div class="hp-field" aria-hidden="true"><label>Lämna tomt<input type="text" name="_gotcha" tabindex="-1" autocomplete="off"/></label></div>
+      <div class="error-summary" id="form-errors" tabindex="-1" role="alert" hidden></div>
       <button type="submit" class="btn-submit" >Skicka beställning <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
       <div class="form-status" id="form-status" role="alert"></div>
       <p style="font-size:0.7rem;color:var(--mid);margin-top:10px;text-align:center">Du kan ändra allt i formuläret fram till att du skickar. Avtalet ingås på svenska. Vi sparar beställningen, och du får en egen kopia att spara när den är skickad.</p>
@@ -577,7 +621,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
   <div id="form-success" class="success-box" role="status" style="display:none">
     <div class="success-icon">✓</div>
-    <h2>Tack för din beställning!</h2>
+    <h2 id="success-title" tabindex="-1">Tack för din beställning!</h2>
     <p>Vi har mottagit din beställning. Jag hör av mig inom 24 timmar, och förhandsvisningen kommer inom 48 timmar från att jag har allt underlag. Här är din kopia med det du beställde och villkoren. Spara den, för den går inte att öppna igen när du har stängt sidan.</p>
     <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
     <div class="receipt-actions">
@@ -589,7 +633,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 </main>
 
 <!-- ══════════════════ PREVIEW ══════════════════ -->
-<div class="preview-panel" id="preview-panel">
+<div class="preview-panel" id="preview-panel" aria-hidden="true">
   <div class="preview-top-bar">Live-förhandsvisning — uppdateras i realtid</div>
   <div class="preview-scroll" id="mini-site">
     <!-- nav -->
@@ -1010,9 +1054,9 @@ function applyPackage() {
     });
 
     const badges = {
-      'badge-text':    isPremium ? '✓ Ingår i ditt Premiumpaket'           : '🔒 Ingår i Premiumpaket',
-      'badge-team':    isPremium ? '✓ Ingår i ditt Premiumpaket — Teamet'  : '🔒 Ingår i Premiumpaket — Teamet',
-      'badge-reviews': isPremium ? '✓ Ingår i ditt Premiumpaket — Omdömen': TRADE ? '✓ Ingår i ditt Grundpaket — Omdömen' : '🔒 Ingår i Premiumpaket — Omdömen'
+      'badge-text':    isPremium ? '✓ Ingår i ditt Premiumpaket'           : 'Ingår i Premiumpaket',
+      'badge-team':    isPremium ? '✓ Ingår i ditt Premiumpaket — Teamet'  : 'Ingår i Premiumpaket — Teamet',
+      'badge-reviews': isPremium ? '✓ Ingår i ditt Premiumpaket — Omdömen': TRADE ? '✓ Ingår i ditt Grundpaket — Omdömen' : 'Ingår i Premiumpaket — Omdömen'
     };
     Object.entries(badges).forEach(([id,txt]) => { document.getElementById(id).textContent = txt; });
 
@@ -1125,52 +1169,135 @@ function updateTotalPrice() {
 // ══════════════════════════════════════════
 // FORM VALIDATION
 // ══════════════════════════════════════════
+// ══════════════════════════════════════════
+// KONTROLL FÖRE INSKICK (W52, 2026-12-22): det som saknas står under fältet, på svenska och kopplat till fältet med
+// aria-describedby, i stället för en alert-ruta. Första felet får fokus; en lista vid knappen säger vad som är kvar.
+// Felen försvinner medan kunden rättar dem. Webbläsarens egen kontroll (reportValidity) körs efteråt som reserv.
+// ══════════════════════════════════════════
+const okPhone = s => /^[+\d\s()\-–.\/]+$/.test(s) && s.replace(/\D/g, '').length >= 7;
+const okMail = s => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(s);
+// "bokadirekt.se/places/x" blir "https://bokadirekt.se/places/x" (annars stoppar webbläsaren adressen)
+function normaliseLink(el) {
+  if (!el || el.name !== 'bokningslank') return;
+  const s = el.value.trim();
+  if (s && !/^[a-z][a-z0-9+.-]*:/i.test(s) && /^[^\s\/]+\.[^\s\/]+/.test(s)) el.value = 'https://' + s.replace(/^\/+/, '');
+}
+function okLink(s) {
+  try { const u = new URL(s); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/\s/.test(s); } catch (_) { return false; }
+}
+function formChecks() {
+  const $ = id => document.getElementById(id), byName = n => document.querySelector('[name="' + n + '"]');
+  const v = el => String((el && el.value) || '').trim();
+  const tel = $('f-telefon'), mail = $('f-epost');
+  const need = msg => el => v(el) ? '' : msg;
+  const tick = msg => el => el.checked ? '' : msg;
+  const reach = 'Fyll i telefonnummer eller e-post så att vi kan nå dig.';
+  return [
+    [$('f-namn'), need('Fyll i företagsnamn.')],
+    [tel, el => !v(tel) && !v(mail) ? reach : v(el) && !okPhone(v(el)) ? 'Telefonnumret ser inte rätt ut. Skriv det med siffror, t.ex. 070-123 45 67.' : ''],
+    [mail, el => !v(tel) && !v(mail) ? reach : v(el) && !okMail(v(el)) ? 'E-postadressen ser inte rätt ut. Den ska se ut som namn@foretag.se.' : ''],
+    [$('f-bokning'), el => el.name === 'bokningslank' && v(el) && !okLink(v(el)) ? 'Skriv hela adressen till bokningssidan, t.ex. https://www.bokadirekt.se/places/…' : ''],
+    [$('f-beskrivning'), need('Fyll i en kort beskrivning av verksamheten.')],
+    [byName('godkannare_namn'), need('Fyll i ditt namn.')],
+    [byName('godkannare_foretag'), need('Fyll i företagets namn.')],
+    [$('cb1'), tick('Kryssa i rutan om du godkänner villkoren.')],
+    [$('cb2'), tick('Kryssa i rutan för att bekräfta beställningen.')],
+    [$('cb3'), tick('Kryssa i rutan om du har läst hur vi hanterar personuppgifter.')],
+  ].filter(([el]) => el);
+}
+function fieldError(el, msg) {
+  if (!el || typeof el.closest !== 'function') return;   // (testernas låtsasnoder har inga DOM-metoder)
+  const id = 'err-' + (el.id || el.name);
+  const others = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== id);
+  let box = document.getElementById(id);
+  if (!msg) {
+    if (box) box.remove();
+    el.removeAttribute('aria-invalid');
+    if (others.length) el.setAttribute('aria-describedby', others.join(' ')); else el.removeAttribute('aria-describedby');
+    return;
+  }
+  if (!box) {
+    box = document.createElement('p');
+    box.className = 'field-error'; box.id = id;
+    const row = el.closest('.cb-row');
+    if (row) row.after(box); else (el.closest('.field') || el.parentNode).appendChild(box);
+  }
+  box.textContent = msg;
+  el.setAttribute('aria-invalid', 'true');
+  el.setAttribute('aria-describedby', [id, ...others].join(' '));
+}
+function showSummary(all) {
+  const box = document.getElementById('form-errors');
+  if (!box) return;
+  const problems = all.filter(([, msg], i) => all.findIndex(p => p[1] === msg) === i);   // telefon/e-post: samma rad en gång
+  box.hidden = !problems.length;
+  box.innerHTML = problems.length ? '<strong>' + (problems.length === 1 ? 'En sak' : problems.length + ' saker') + ' kvar innan du kan skicka:</strong><ul>'
+    + problems.map(([el, msg]) => '<li><a href="#' + esc(el.id) + '" data-field="' + esc(el.id) + '">' + esc(msg) + '</a></li>').join('') + '</ul>' : '';
+}
+let checkedOnce = false;
+function recheck() {
+  const problems = [];
+  formChecks().forEach(([el, rule]) => { const msg = rule(el); if (msg) problems.push([el, msg]); fieldError(el, msg); });
+  return problems;
+}
 function validateForm() {
-  const required = [
-    { id: 'f-namn',             msg: 'Fyll i företagsnamn.' },
-    { id: 'f-beskrivning',      msg: 'Fyll i en kort beskrivning av verksamheten.' },
-    { id: 'godkannare_namn',    msg: 'Fyll i ditt namn.' },
-    { id: 'godkannare_foretag', msg: 'Fyll i företagets namn.' },
-  ];
-
-  for (const f of required) {
-    const el = document.getElementById(f.id) || document.querySelector(`[name="${f.id}"]`);
-    if (el && !el.value.trim()) {
-      el.style.borderColor = '#C0392B';
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.focus();
-      alert(f.msg);
-      return false;
-    }
-  }
-
-  const tel  = document.getElementById('f-telefon');
-  const mail = document.getElementById('f-epost');
-  if (!tel.value.trim() && !mail.value.trim()) {
-    tel.style.borderColor = '#C0392B';
-    mail.style.borderColor = '#C0392B';
-    tel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    tel.focus();
-    alert('Fyll i telefonnummer eller e-post så att vi kan nå dig.');
-    return false;
-  }
-
-  const checkboxes = [
-    { id: 'cb1', msg: 'Du måste godkänna villkoren för att fortsätta.' },
-    { id: 'cb2', msg: 'Du måste bekräfta beställningen för att fortsätta.' },
-    { id: 'cb3', msg: 'Du måste bekräfta att du har läst GDPR-texten för att fortsätta.' },
-  ];
-
-  for (const cb of checkboxes) {
-    const el = document.getElementById(cb.id);
-    if (el && !el.checked) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      alert(cb.msg);
-      return false;
-    }
-  }
-
-  return true;
+  normaliseLink(document.getElementById('f-bokning'));
+  const problems = recheck();
+  checkedOnce = true;
+  showSummary(problems);
+  if (!problems.length) return true;
+  const first = problems[0][0];
+  first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  first.focus({ preventScroll: true });
+  return false;
+}
+function setupChecks() {
+  const form = document.getElementById('orderForm');
+  // Rättar kunden ett fält försvinner felet direkt; ett nytt fel visas först när fältet lämnas eller vid inskick
+  const live = () => {
+    const left = [];
+    formChecks().forEach(([el, rule]) => {
+      if (el.getAttribute('aria-invalid') !== 'true') return;
+      const msg = rule(el); fieldError(el, msg); if (msg) left.push([el, msg]);
+    });
+    if (checkedOnce) showSummary(left);
+  };
+  form.addEventListener('input', live);
+  form.addEventListener('change', live);
+  // Lämnat fält med felaktig e-post, telefon eller länk: säg till direkt (inte medan kunden skriver)
+  ['f-telefon', 'f-epost', 'f-bokning'].forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener('blur', () => {
+      if (id === 'f-bokning') normaliseLink(el);
+      if (!el.value.trim()) return;
+      const hit = formChecks().find(([x]) => x === el);
+      if (hit) fieldError(el, hit[1](el));
+    });
+  });
+  document.getElementById('form-errors').addEventListener('click', e => {
+    const a = e.target.closest('a[data-field]');
+    if (!a) return;
+    e.preventDefault();
+    const el = document.getElementById(a.dataset.field);
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
+  });
+  // Företagets namn i godkännandet är oftast samma som företagsnamnet överst: fylls i tills kunden skriver ett eget
+  const name = document.getElementById('f-namn'), signCo = document.getElementById('f-godkannare-foretag');
+  if (!signCo.value.trim()) signCo.value = name.value;
+  name.addEventListener('input', () => { if (signCo.dataset.own !== '1') signCo.value = name.value; });
+  signCo.addEventListener('input', () => { signCo.dataset.own = signCo.value !== name.value ? '1' : ''; });
+  // Tunn stapel under toppraden: hur långt ner i formuläret man har kommit
+  const bar = document.getElementById('progress-bar');
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const end = form.getBoundingClientRect().bottom + window.scrollY - window.innerHeight;
+    bar.style.transform = 'scaleX(' + Math.max(0, Math.min(1, end > 0 ? window.scrollY / end : 1)).toFixed(3) + ')';
+  };
+  window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
 }
 
 // ══════════════════════════════════════════
@@ -1316,16 +1443,18 @@ function showSuccess(payload) {
   if (window.ewTrack) window.ewTrack('order');
   const egnaBilder = document.querySelector('input[name="bilder"]:checked')?.value.startsWith('Egna');
   document.getElementById('orderForm').style.display = 'none';
-  document.querySelectorAll('.form-title, .form-subtitle').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.form-title, .form-subtitle, .req-note').forEach(el => el.style.display = 'none');
   document.getElementById('success-img').style.display = egnaBilder ? 'block' : 'none';
   document.getElementById('form-success').style.display = 'block';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  const bar = document.querySelector('.progress'); if (bar) bar.hidden = true;
+  const title = document.getElementById('success-title'); if (title && title.focus) title.focus({ preventScroll: true });
 }
 
 async function submitOrder(e) {
   e.preventDefault();
   const form = e.target;
-  if (!form.reportValidity() || !validateForm()) return;
+  if (!validateForm() || !form.reportValidity()) return;
   if (form.dataset.sending === '1') return;
   form.dataset.sending = '1';
   setSending(true);
@@ -1436,6 +1565,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   startDraft();
+  setupChecks();
   updatePreview();
   updatePreviewSvcs();
   syncPreview();
