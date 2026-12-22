@@ -55,14 +55,14 @@ export function signatureLink(kind) {
 export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
   const name = displayName(lead.name) || 'er salong';
   const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
+  // W49h (walk 2026-12-22): one line per paragraph, so a phone wraps the text to its own width (fixed lines broke
+  // raggedly mid-sentence). The example page is another, made-up salon: 'era tjänster' only when it is their own demo.
+  const niche = demoUrl ? NICHE_LINE[lead.kind] || NICHE_LINE.salon : (NICHE_LINE[lead.kind] || NICHE_LINE.salon).replace('Den visar era tjänster', 'Den visar tjänster');
   const body = ['Hej!', '',
-    'Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för',
-    `${name} i ${lead.city || lead.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
+    `Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för ${name} i ${lead.city || lead.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
     demoUrl || `${site}${EXAMPLE_PAGE[lead.kind] || '/mall1.html'}`, '',
-    NICHE_LINE[lead.kind] || NICHE_LINE.salon, '',
-    'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer. Domän och',
-    'webbhotell betalar ni själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa',
-    'texter och bilder efter er, och lägga upp den åt er för 500 kr om ni vill.', '',
+    niche, '',
+    'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer. Domän och webbhotell betalar ni själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa texter och bilder efter er, och lägga upp den åt er för 500 kr om ni vill.', '',
     'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
     'Vänliga hälsningar', 'Oliver Norr Wass', `EnkelWebben – ${signatureLink(lead.kind)}`, '',
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',

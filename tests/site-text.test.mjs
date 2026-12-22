@@ -71,6 +71,40 @@ test('item 10: every example has an order button with the right package', () => 
   assert.ok(form.includes("get('paket')") && form.includes("get('bransch')"), 'form reads paket and bransch');
 });
 
+// W49h (mailbox-day walk 2026-12-22): on the no-demo path the only way to order was the 28-32 px banner link. Every
+// example page now ends with the same order button the demos got in W49b, made by a script inside the banner, so the
+// banner's removal (ew-deliver.mjs, demo.js, demo-lead.mjs) takes the button with it: no delivery script changes.
+test('W49h: every example page ends with a big order button, gone from demos', async () => {
+  const cls = { 'mall1.html': 'btn-gold', 'mall2.html': 'btn-primary', 'mall3.html': 'btn btn-dark', 'mall3-vvs.html': 'btn btn-dark', 'mall3-maleri.html': 'btn btn-dark' };
+  for (const [f, c] of Object.entries(cls)) {
+    const h = read(f);
+    const banner = h.match(/<div class="demo-banner">[\s\S]*?<\/div>/)[0];
+    const js = (banner.match(/<script>([\s\S]*?)<\/script>/) || [])[1];
+    assert.ok(js, f + ': the end-button script sits inside the banner');
+    assert.equal(h.split("p.id='example-end'").length, 2, f + ': exactly one, and only in the banner');
+    assert.ok(js.includes("querySelector('.demo-banner a.example-order')") && js.includes("a.href=o.getAttribute('href')") && js.includes('a.textContent=o.textContent'), f + ': same link and words as the banner order link');
+    assert.ok(js.includes(`a.className='${c}'`), f + ': the template\'s own button style');
+    assert.ok(js.includes('min-height:52px') && js.includes('display:inline-flex'), f + ': at least 44 px tall (52, like the demos)');
+    assert.ok(js.includes('f.parentNode.insertBefore(p,f)'), f + ': placed right before the footer');
+    // Run it against a tiny fake page: one button before the footer
+    const made = []; let parent = null;
+    const footer = { parentNode: { insertBefore: (node, ref) => { made.push(node); parent = ref; } } };
+    const doc = { addEventListener: (e, fn) => { assert.equal(e, 'DOMContentLoaded'); fn(); },
+      querySelector: q => q === 'footer' ? footer : { getAttribute: () => '/enkel-webb-formular-public.html?paket=x', textContent: 'Beställ en sida som den här' },
+      createElement: t => ({ tag: t, style: {}, kids: [], appendChild(k) { this.kids.push(k); } }) };
+    new Function('document', js)(doc);
+    assert.equal(made.length, 1, f); assert.equal(parent, footer, f);
+    const a = made[0].kids[0];
+    assert.equal(a.tag, 'a'); assert.equal(a.href, '/enkel-webb-formular-public.html?paket=x'); assert.equal(a.textContent, 'Beställ en sida som den här');
+  }
+  const { renderDemoFor, templatePath } = await import('../src/demo.js');
+  for (const kind of ['salon', 'beauty', 'trades', 'plumbing', 'painting']) {
+    const t = read(templatePath(kind).slice(1) + '.html');
+    for (const delivery of [false, true])
+      assert.ok(!renderDemoFor(t, { name: 'X Prov AB', city: 'Falun', slug: 'x-prov-ab', kind, delivery }).includes('example-end'), kind + (delivery ? ' delivery' : ' demo') + ': no example button');
+  }
+});
+
 test('item 11 and 12: trades card names the trades there are examples for; step 03 offers the upload help', () => {
   const idx = read('index.html');
   assert.ok(idx.includes('För el, VVS &amp; måleri · från 3 000 kr') && !idx.includes('VVS &amp; bygg'), 'trades card');

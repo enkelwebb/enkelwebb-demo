@@ -513,7 +513,7 @@ html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
 <body>
 
   <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-  <div class="demo-banner">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=grund">Beställ en sida som den här</a></div>
+  <div class="demo-banner">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=grund">Beställ en sida som den här</a><script>document.addEventListener('DOMContentLoaded',function(){var o=document.querySelector('.demo-banner a.example-order'),f=document.querySelector('footer');if(!o||!f)return;var p=document.createElement('p');p.id='example-end';p.style.cssText='text-align:center;margin:0;padding:48px 16px 40px';var a=document.createElement('a');a.className='btn-gold';a.href=o.getAttribute('href');a.textContent=o.textContent;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:52px;box-sizing:border-box';p.appendChild(a);f.parentNode.insertBefore(p,f)})</script></div>
 
   <!-- NAV -->
   <nav>

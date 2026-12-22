@@ -74,12 +74,29 @@ ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('enkelwebben.se/inte
     ok(b.includes('Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för X AB i Gävle, så '), 'town only as theirs: ' + k);
     ok(!/åt småföretag i |hjälpa till att lägga upp|Enkel Webb\b/.test(b), 'old wording gone: ' + k);
   }
-  ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('hemsida för\r\ner salong i er kommun, så här skulle en kunna se ut:'), 'no name, no town: still reads');
+  ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('hemsida för er salong i er kommun, så här skulle en kunna se ut:'), 'no name, no town: still reads');
   const { textGate } = await import('../src/sequence.js');
   for (const k of ['salon', 'beauty', 'trades', 'plumbing', 'painting'])
     eq(textGate(O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, 'https://enkelwebben.se/demo/x-ab')), null, 'textGate passes: ' + k);
 }
 ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('nej tack'), 'opt-out line');
+// W49h (mailbox-day walk 2026-12-22): one line per paragraph. Fixed line breaks inside a sentence broke raggedly in a
+// phone's mail view ("Domän och / webbhotell"). A line may only run on into the next when it ends a sentence or is a
+// signature/footer line. The no-demo mail links another, made-up salon's page, so it does not call it 'era tjänster'.
+{ const runOn = new Set(['Vänliga hälsningar', 'Oliver Norr Wass', '---']);
+  for (const k of ['salon', 'beauty', 'trades', 'plumbing', 'painting', undefined])
+    for (const demo of ['https://enkelwebben.se/demo/x-ab', null]) {
+      const lines = O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, demo).body.split('\r\n');
+      for (let i = 0; i + 1 < lines.length; i++)
+        if (lines[i] && lines[i + 1]) ok(/[.!?:]$/.test(lines[i]) || runOn.has(lines[i]), `no break inside a paragraph (${k}, ${demo ? 'demo' : 'example'}): "${lines[i]}" / "${lines[i + 1]}"`);
+      ok(lines.includes('Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer. Domän och webbhotell betalar ni själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa texter och bilder efter er, och lägga upp den åt er för 500 kr om ni vill.'), 'price paragraph on one line: ' + k);
+      ok(lines.includes(`Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för X AB i Gävle, ${demo ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'}`), 'intro on one line: ' + k);
+    }
+  const sal = demo => O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: 'salon' }, demo).body;
+  ok(!sal(null).includes('era tjänster') && sal(null).includes('\r\nDen visar tjänster och priser och har en knapp direkt till er bokning.\r\n'), 'no-demo mail: "Den visar tjänster"');
+  ok(sal('https://enkelwebben.se/demo/x-ab').includes('\r\nDen visar era tjänster och priser och har en knapp direkt till er bokning.\r\n'), 'own demo keeps "era tjänster"');
+  ok(!O.firstMailText({ email: 'x@y.se' }, null).body.includes('era tjänster'), 'no name, no demo: "tjänster"');
+}
 ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('SCB:s företagsregister'), 'SCB source line');
 
 // 2. Worker: schema via one request, then leads.

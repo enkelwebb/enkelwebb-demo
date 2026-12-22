@@ -785,14 +785,13 @@ async function ensureDemo(l) {
 function firstMailFor(l, demoUrl = l._demo) {
   const name = l.name || 'er salong';
   const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
+  // En rad per stycke (telefonen bryter själv). Exempelsidan är en påhittad salong: 'era tjänster' bara på egen demo (W49h).
+  const niche = demoUrl ? NICHE_LINE[l.kind] || NICHE_LINE.salon : (NICHE_LINE[l.kind] || NICHE_LINE.salon).replace('Den visar era tjänster', 'Den visar tjänster');
   const body = ['Hej!', '',
-    'Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för',
-    `${name} i ${l.city || l.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
+    `Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för ${name} i ${l.city || l.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
     demoUrl || `${SITE}${EXAMPLE_PAGE[l.kind] || '/mall1.html'}`, '',
-    NICHE_LINE[l.kind] || NICHE_LINE.salon, '',
-    'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer. Domän och',
-    'webbhotell betalar ni själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa',
-    'texter och bilder efter er, och lägga upp den åt er för 500 kr om ni vill.', '',
+    niche, '',
+    'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer. Domän och webbhotell betalar ni själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa texter och bilder efter er, och lägga upp den åt er för 500 kr om ni vill.', '',
     'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
     'Vänliga hälsningar', 'Oliver Norr Wass', `EnkelWebben – ${HOME_PAGE[l.kind] ? SITE + HOME_PAGE[l.kind] : 'enkelwebben.se'}`, '',
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
