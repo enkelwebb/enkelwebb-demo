@@ -79,7 +79,7 @@ test('demo v2: banner links the pre-filled order form (one-click order)', () => 
   assert.equal(u.pathname, '/enkel-webb-formular');
   assert.equal(u.searchParams.get('namn'), 'Hår & Co AB');
   assert.equal(u.searchParams.get('telefon'), '+4626123456');
-  assert.equal(u.searchParams.get('adress'), 'Gatan 1, 80320 Gävle');
+  assert.equal(u.searchParams.get('adress'), 'Gatan 1, 803 20 Gävle', 'postcode spaced as on the demo (W49b)');
   assert.equal(u.searchParams.get('paket'), 'grund');
   assert.equal(u.searchParams.has('demo'), false, 'no slug given -> no demo param');
   const withSlug = renderDemo(mall1, { name: 'X', city: 'Y', slug: 'har-co-ab' }).match(/href="([^"]*enkel-webb-formular[^"]*)"/)[1].replace(/&amp;/g, '&');
@@ -343,4 +343,37 @@ test('demos state no credentials, hours or prices as facts; a delivery gets the 
     assert.ok(renderDemoFor(file(kind), { ...lead, kind, website: 'https://www.bokadirekt.se/places/x-1' }).includes('Boka via Bokadirekt'), kind + ': own booking page keeps its name');
     assert.equal(renderDemoFor(file(kind), { ...lead, kind, delivery: true }), renderDemo(file(kind), { ...lead, kind }), kind + ': delivery page unmarked');
   }
+});
+
+// W49b (2026-12-22): the customer walk. An order button at the end of every demo, a footer that does not claim the
+// company's copyright, the trades call bar out of the way of the hero's own buttons, and the form showing the demo's phone
+test('every demo ends with the banner\'s order link and a footer that is not the company\'s own; delivery keeps its footer', () => {
+  const file = k => fs.readFileSync(new URL(`..${templatePath(k)}.html`, import.meta.url), 'utf8');
+  const lead = { name: 'Provström El AB', city: 'Trollhättan', street: 'Provgatan 3', postcode: '46130', phone: '+46705550103', phone_display: '070-555 01 03', slug: 'provstrom-el-ab' };
+  for (const kind of ['salon', 'barber', 'beauty', 'trades', 'plumbing', 'painting']) {
+    const h = renderDemoFor(file(kind), { ...lead, kind });
+    const banner = h.match(/<div class="demo-banner">[^]*?<a href="(\/enkel-webb-formular[^"]*)">Beställ sidan<\/a>/)[1];
+    const end = h.match(/<div id="demo-order"[^>]*><a class="[^"]+" href="([^"]*)">([^<]*)<\/a><\/div>\s*<p id="demo-note"/);
+    assert.ok(end, kind + ': order button at the end');
+    assert.equal(end[1], banner, kind + ': same prefilled link as the banner');
+    assert.equal(end[2], 'Beställ den här sidan', kind + ': the banner\'s words, no price');
+    const foot = h.match(/class="footer-copy">([^]*?)<\/(?:span|p)>/)[1];
+    assert.ok(!/förbehållna|©|Provström/.test(foot), kind + ': footer claims nothing for the company: ' + foot);
+    assert.match(foot, /^Förslag från Enkel Webb/, kind);
+    const d = renderDemoFor(file(kind), { ...lead, kind, delivery: true });
+    assert.ok(!d.includes('demo-order'), kind + ': no order button on a delivered page');
+    assert.match(d, /class="footer-copy">© <span class="js-year">2026<\/span> Provström El AB/, kind + ': delivery keeps the company footer');
+  }
+  for (const kind of ['trades', 'plumbing', 'painting']) {
+    const h = renderDemoFor(file(kind), { ...lead, kind });
+    assert.match(h, /\.call-bar\.is-away\{transform:translateY\(110%\);visibility:hidden\}/, kind + ': call bar can step aside');
+    assert.match(h, /querySelector\('\.hero \.actions'\)[^<]*classList\.toggle\('is-away'/, kind + ': while the hero buttons show');
+    assert.ok(h.includes('<div class="actions">') && h.includes('<div class="call-bar">'), kind + ': the script\'s targets exist');
+  }
+  const link = o => new URL(orderLink({ name: 'X', ...o }).replace(/&amp;/g, '&'), 'https://e.se').searchParams;
+  assert.equal(link({ phone: '+46705550103', phone_display: '070-555 01 03' }).get('telefon'), '070-555 01 03', 'phone as on the demo');
+  assert.equal(link({ phone: '+46705550103', phone_display: '070-555 01 04' }).get('telefon'), '+46705550103', 'another number: the checked one');
+  assert.equal(link({ phone: '+46705550103', phone_display: '<b>' }).get('telefon'), '+46705550103');
+  assert.equal(link({ phone: '+46705550103' }).get('telefon'), '+46705550103');
+  assert.equal(link({ street: 'Provgatan 3', postcode: '461 30', city: 'Trollhättan' }).get('adress'), 'Provgatan 3, 461 30 Trollhättan');
 });

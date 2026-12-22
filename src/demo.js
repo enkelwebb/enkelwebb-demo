@@ -32,14 +32,21 @@ const BRANSCH_FOR_KIND = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
 export function homeLink(kind) {
   return BRANSCH_FOR_KIND[kind] ? `https://enkelwebben.se/?bransch=${BRANSCH_FOR_KIND[kind]}` : 'https://enkelwebben.se';
 }
-export function orderLink({ name, city, street, postcode, phone, slug, kind }) {
+// The form shows the phone and postcode as the demo did (W49b, 2026-12-22): ew-deliver.mjs normPhone() and splitAddress()
+// read "070-555 01 01" and "461 30" the same as "+46705550101" and "46130". The display form is used only when it is the same number.
+const sameNumber = (display, phone) => {
+  const d = String(display || '').trim(), n = d.replace(/[^\d+]/g, '');
+  return /^[\d +()-]{6,24}$/.test(d) && (n.startsWith('0') ? '+46' + n.slice(1) : n) === phone;
+};
+export function orderLink({ name, city, street, postcode, phone, phone_display, slug, kind }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
   else if (isBarber({ name, kind })) q.set('tjanster', 'barber');   // the form pre-fills barber services, not colouring (2026-12-20)
   else if (isBeauty({ name, kind })) q.set('tjanster', 'beauty');   // and beauty salons their beauty services (2026-12-20)
   if (/^[a-z0-9-]{1,72}$/.test(String(slug || ''))) q.set('demo', String(slug));   // the order mail names the demo it came from
-  if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', String(phone));
-  const adr = [String(street || '').trim(), [String(postcode || '').trim(), String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', sameNumber(phone_display, String(phone)) ? String(phone_display).trim() : String(phone));
+  const pc = String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2');
+  const adr = [String(street || '').trim(), [pc, String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   if (adr) q.set('adress', adr);
   return `/enkel-webb-formular?${q}`;
 }
@@ -129,7 +136,7 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="https://enkelwebben.se">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:#111;color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
@@ -214,7 +221,15 @@ export function markExamples(html, { kind, website } = {}) {
     h = next;
   };
   mark(...BANNER_NOTE);
-  if (!TEMPLATE_FOR_KIND[kind]) {
+  // W49b (2026-12-22): an owner who scrolled to the end can order there too: the banner's own link and words, no price
+  const order = (h.match(/<div class="demo-banner">[^]*?<a href="(\/enkel-webb-formular[^"]*)">Beställ sidan<\/a>/) || [])[1];
+  if (!order) throw new Error('Template changed: nothing matched for "order link" (example marks)');
+  const trades = !!TEMPLATE_FOR_KIND[kind];
+  mark(/<p id="demo-note"/, () => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
+  // The page is not the company's own, so its footer does not claim their copyright (legal row 19). Delivery keeps it.
+  if (trades) mark(/(<p class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*<br>(Förslag från Enkel Webb)/, (m, a, b) => a + b, 'footer');
+  else mark(/(<span class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*\. Alla rättigheter förbehållna\.(<\/span>)/, (m, a, b) => `${a}Förslag från Enkel Webb${b}`, 'footer');
+  if (!trades) {
     // The banner is one line with '…' above a fixed menu: on phones the note would push 'Beställ sidan' out of view, so it
     // gets two lines there and the menu moves down with it
     mark(/<\/head>/, () => '<style>@media (max-width:560px){.demo-banner{white-space:normal;height:44px;line-height:16px;padding:6px}.demo-banner+nav{top:44px}}</style>\n</head>', 'banner room');
@@ -262,8 +277,11 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
-  sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:var(--navy);color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
+    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">Enkel Webb</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+  sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:var(--navy);color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}.call-bar{transition:transform .25s,visibility .25s}.call-bar.is-away{transform:translateY(110%);visibility:hidden}</style>\n</head>', 'head');
+  // W49b (2026-12-22): on a phone the fixed Ring/Offert bar covered the hero's own Ring button on the first screen;
+  // it now steps aside while the hero's buttons are in view (no script = the bar just stays, as before)
+  sub(/<\/body>/, '<script>(function(){var a=document.querySelector(\'.hero .actions\'),b=document.querySelector(\'.call-bar\');if(!a||!b||!window.IntersectionObserver)return;new IntersectionObserver(function(e){b.classList.toggle(\'is-away\',e[0].isIntersecting)}).observe(a)})();</script>\n</body>', 'call bar script');
   sub(/Norrbergs (?:El|Rör|Måleri) AB/g, name, 'name');
   sub(/Om Norrbergs (?:El|Rör|Måleri)</, `Om ${name}<`, 'about eyebrow');
   // sub() inserts its text literally (no $1), so the list's own attributes are read here and put back
