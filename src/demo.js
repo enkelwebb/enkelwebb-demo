@@ -278,10 +278,9 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
     `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
-  sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:var(--navy);color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}.call-bar{transition:transform .25s,visibility .25s}.call-bar.is-away{transform:translateY(110%);visibility:hidden}</style>\n</head>', 'head');
-  // W49b (2026-12-22): on a phone the fixed Ring/Offert bar covered the hero's own Ring button on the first screen;
-  // it now steps aside while the hero's buttons are in view (no script = the bar just stays, as before)
-  sub(/<\/body>/, '<script>(function(){var a=document.querySelector(\'.hero .actions\'),b=document.querySelector(\'.call-bar\');if(!a||!b||!window.IntersectionObserver)return;new IntersectionObserver(function(e){b.classList.toggle(\'is-away\',e[0].isIntersecting)}).observe(a)})();</script>\n</body>', 'call bar script');
+  sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:var(--navy);color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
+  // W49b (2026-12-22): the phone Ring/Offert bar steps aside while the hero buttons show. Since W51 the trades templates do
+  // that themselves (CSS + script), so example pages and delivered pages have it too.
   sub(/Norrbergs (?:El|Rör|Måleri) AB/g, name, 'name');
   sub(/Om Norrbergs (?:El|Rör|Måleri)</, `Om ${name}<`, 'about eyebrow');
   // sub() inserts its text literally (no $1), so the list's own attributes are read here and put back
