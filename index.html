@@ -1176,6 +1176,24 @@
   document.querySelectorAll('.price-feature').forEach(function(f){
     if (/Bokadirekt/.test(f.textContent)) f.lastChild.nodeValue = 'Knapp för offertförfrågan';
   });
+  // Hantverkarsidan (mall3) har karta, egna bilder och omdömen redan i Grundpaketet (ew-deliver.mjs fillTrades);
+  // Premium ger samma sida med längre texter och en ändringsrunda till. Samma ord som formulärets TRADE_GRUND/TRADE_PREMIUM.
+  var feature = function(text){
+    var f = document.createElement('div'), dot = document.createElement('div');
+    f.className = 'price-feature'; dot.className = 'price-feature-dot';
+    f.appendChild(dot); f.appendChild(document.createTextNode(text));
+    return f;
+  };
+  var lists = document.querySelectorAll('.price-card .price-features');
+  if (lists.length === 2) {
+    var after = lists[0].children[2];
+    ['Karta som visar var ni finns', 'Era egna bilder som referensjobb', 'Omdömen från era kunder'].forEach(function(t){
+      var f = feature(t);
+      lists[0].insertBefore(f, after.nextSibling);
+      after = f;
+    });
+    lists[1].replaceChildren.apply(lists[1], ['Allt i grundpaketet', 'Längre texter om företaget och tjänsterna', '2 ändringsrundor ingår'].map(feature));
+  }
   // Beställningsknapparna öppnar formuläret i samma bransch
   document.querySelectorAll('a[href^="enkel-webb-formular-public.html"]').forEach(function(a){
     var u = new URL(a.getAttribute('href'), location.href);

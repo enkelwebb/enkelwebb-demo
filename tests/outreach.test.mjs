@@ -248,3 +248,11 @@ console.log(`outreach: ${n} checks passed`);
   const tpl = TEMPLATE ? readFileSync(TEMPLATE, 'utf8') : null;
   if (tpl) assert.ok(tpl.includes('`Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.`'), 'trades line is word for word the approved template');
 }
+
+// Beauty (W48a): the line describes what the beauty demo (mall1) shows. mall1 has no gallery, so no promise of one.
+{
+  const b = O.firstMailText({ name: 'Skönhet AB', city: 'Falun', email: 'a@b.se', kind: 'beauty' }, null);
+  assert.ok(b.body.includes('Den visar era behandlingar och priser, var ni finns och när ni har öppet, och har en länk till bokningen.'), 'beauty line: treatments, prices, address, hours, booking');
+  assert.ok(!/bilder på ert arbete|galleri/i.test(b.body), 'beauty mail promises no gallery (mall1 has none)');
+  assert.ok(!/galleri|gallery/i.test(readFileSync(new URL('../mall1.html', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/g, '')), 'mall1 really has no gallery');
+}

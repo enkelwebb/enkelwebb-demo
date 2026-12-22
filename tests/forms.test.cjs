@@ -5,21 +5,21 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 let checks = 0;
 function ok(value, message) { assert.ok(value, message); checks++; }
-function makeContext(file) {
+function makeContext(file, search = '') {
   const html = fs.readFileSync(path.join(root, file), 'utf8');
   const nodes = new Map();
   const el = id => {
-    if (!nodes.has(id)) nodes.set(id, {id, value:'Test', checked:true, disabled:false, style:{}, dataset:{}, textContent:'', classList:{toggle(){}}, focus(){}, scrollIntoView(){}, addEventListener(){}});
+    if (!nodes.has(id)) nodes.set(id, {id, value:'Test', checked:true, disabled:false, style:{}, dataset:{}, textContent:'', innerHTML:'', removeAttribute(){}, children:[], insertBefore(n,ref){const i=this.children.indexOf(ref); i<0?this.children.push(n):this.children.splice(i,0,n);}, replaceChildren(...n){this.children=n;}, classList:{toggle(){}}, focus(){}, scrollIntoView(){}, addEventListener(){}});
     return nodes.get(id);
   };
   const context = {
-    console:{error(){}}, URLSearchParams, AbortController, Date, location:{search:''},
+    console:{error(){}}, URLSearchParams, AbortController, Date, location:{search},
     setTimeout(){return 1;}, clearTimeout(){}, alert(){},
-    document:{getElementById:el, querySelectorAll(){return [];}, addEventListener(){}, querySelector(selector){
+    document:{getElementById:el, createElement:()=>({textContent:''}), querySelectorAll(){return [];}, addEventListener(){}, querySelector(selector){
       if(selector.includes('name="paket"')) return el('package');
       if(selector.includes('name="publicering"')) return el('publishing');
       if(selector.startsWith('[name=')) return el(selector.match(/"([^"]+)"/)[1]);
-      return null;
+      return search ? el(selector) : null;   // trades mode (?bransch=) touches labels and lists: any node will do
     }},
     window:{addEventListener(){},scrollTo(){}},
     FormData:class extends Map {constructor(form){super(form.entries);}},
@@ -86,11 +86,38 @@ function makeContext(file) {
     await c.context.submitOrder(c.event);
     ok(url==='/api/order',file+': posts to our own server, not Formspree');
     ok(!/formspree/i.test(fs.readFileSync(path.join(root,file),'utf8')),file+': no Formspree left');
+    // Trades (W48a): a Grund order gets what the mall3 demo shows (ew-deliver.mjs fillTrades: map, own photos, reviews),
+    // so the form lists it and lets a Grund buyer write reviews; Premium lists only what it really adds; no team (mall3 has none).
+    c=makeContext(file,'?bransch=el'); c.context.applyTrade(); c.context.applyPackage();
+    const grund=c.el('label[for="pkg1"] .pkg-features').children.map(n=>n.textContent);
+    ok(['Karta som visar var ni finns','Era egna bilder som referensjobb','Omdömen från era kunder'].every(t=>grund.includes(t)),file+': trades Grund lists map, own photos, reviews');
+    const prem=c.el('label[for="pkg2"] .pkg-features').children.map(n=>n.textContent).join('|');
+    ok(prem.includes('Allt i grundpaketet')&&!/team|galleri|karta|recension/i.test(prem),file+': trades Premium promises no team, gallery or map of its own');
+    ok(c.el('lock-reviews').inert===false&&c.el('badge-reviews').textContent.includes('Grundpaket'),file+': trades Grund reviews field open');
+    ok(c.el('lock-text').inert===true&&c.el('lock-team').hidden===true,file+': trades: longer texts stay Premium, team hidden');
+    ok(/karta.*egna bilder.*omdömen/.test(c.el('legal-inc').textContent),file+': trades order summary names map, photos, reviews');
+    c.form.entries.push(['omdomen','Namn: Anna\nOmdöme: Bra']);
+    c.context.fetch=async(url,options)=>{submitted=options.body; return {ok:true,json:async()=>({ok:true})};};
+    await c.context.submitOrder(c.event);
+    ok(submitted.has('omdomen')&&!submitted.has('om_oss')&&!submitted.has('team_namn_1'),file+': trades Grund order keeps reviews, drops Premium texts and team');
+    c=makeContext(file); c.context.applyPackage();
+    ok(c.el('lock-reviews').inert===true,file+': salon Grund reviews still Premium');
+    c=makeContext(file); c.form.entries.push(['omdomen','Namn: Anna']);
+    c.context.fetch=async(url,options)=>{submitted=options.body; return {ok:true,json:async()=>({ok:true})};};
+    await c.context.submitOrder(c.event);
+    ok(!submitted.has('omdomen'),file+': salon Grund order drops reviews');
     ok(c.context.esc('<img src=x onerror=alert(1)>').startsWith('&lt;img'),file+': preview HTML escaped');
   }
   for(const file of fs.readdirSync(root).filter(f=>f.endsWith('.html'))){
     const text=fs.readFileSync(path.join(root,file),'utf8');
     for(const match of text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) new vm.Script(match[1],{filename:file});
   }
+  // The front page's trades mode and both forms use the same words for what a trades order includes
+  const words=['Karta som visar var ni finns','Era egna bilder som referensjobb','Omdömen från era kunder','Längre texter om företaget och tjänsterna'];
+  for(const file of ['index.html','enkel-webb-formular.html','enkel-webb-formular-public.html']){
+    const text=fs.readFileSync(path.join(root,file),'utf8');
+    ok(words.every(w=>text.includes(w)),file+': same trades package words');
+  }
+  ok(!/Den har plats för bilder/.test(fs.readFileSync(path.join(root,'src/admin.html'),'utf8')),'admin beauty line promises no gallery');
   console.log(checks+' form behavior checks passed; all inline JavaScript parses.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

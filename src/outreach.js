@@ -36,7 +36,7 @@ export function blocked(lead, blocklist) {
 
 const NICHE_LINE = {
   salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
-  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.',
+  beauty: 'Den visar era behandlingar och priser, var ni finns och när ni har öppet, och har en länk till bokningen.',
   trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   plumbing: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   painting: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };

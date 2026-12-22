@@ -998,21 +998,25 @@ function applyPackage() {
     const isPremium = !!document.querySelector('input[name="paket"]:checked')?.value.includes('5 000');
     document.getElementById('hidden-price').value = isPremium ? '5000' : '3000';
 
+    // Hantverkarsidan (mall3) visar kundomdömen i Grundpaketet också (ew-deliver.mjs fillTrades), så fältet är öppet där
+    const reviewsOpen = isPremium || !!TRADE;
     ['lock-text','lock-team','lock-reviews'].forEach(id => {
-      document.getElementById(id).classList.toggle('unlocked', isPremium);
-      document.getElementById(id).inert = !isPremium;
+      const open = id === 'lock-reviews' ? reviewsOpen : isPremium;
+      document.getElementById(id).classList.toggle('unlocked', open);
+      document.getElementById(id).inert = !open;
     });
 
     const badges = {
       'badge-text':    isPremium ? '✓ Ingår i ditt Premiumpaket'           : '🔒 Ingår i Premiumpaket',
       'badge-team':    isPremium ? '✓ Ingår i ditt Premiumpaket — Teamet'  : '🔒 Ingår i Premiumpaket — Teamet',
-      'badge-reviews': isPremium ? '✓ Ingår i ditt Premiumpaket — Omdömen': '🔒 Ingår i Premiumpaket — Omdömen'
+      'badge-reviews': isPremium ? '✓ Ingår i ditt Premiumpaket — Omdömen': TRADE ? '✓ Ingår i ditt Grundpaket — Omdömen' : '🔒 Ingår i Premiumpaket — Omdömen'
     };
     Object.entries(badges).forEach(([id,txt]) => { document.getElementById(id).textContent = txt; });
 
     const pkg     = isPremium ? 'Premiumpaket'  : 'Grundpaket';
     const price   = isPremium ? '5 000 kr'      : '3 000 kr';
-    const inc     = isPremium ? 'En sida + galleri + team + omdömen + karta' : 'En sida med all info + bokningsknapp';
+    const inc     = TRADE ? 'En sida med all info + offertknapp + karta + egna bilder + omdömen' + (isPremium ? ' + längre texter' : '')
+                  : isPremium ? 'En sida + galleri + team + omdömen + karta' : 'En sida med all info + bokningsknapp';
     const changes = isPremium ? '2 ändringsrundor ingår' : '1 ändringsrunda ingår';
 
     document.getElementById('sp-pkg').textContent        = pkg;
@@ -1038,6 +1042,11 @@ const TRADES = {
   maleri: { firma: 'målerifirma', h1: 'Din målare.', img: 'img/painter-wall-1000.webp', aboutH: 'Nymålat hemma',
          aboutP: 'Vi hjälper hushåll med allt från en vägg till hela fasaden.', svcs: ['Målning inomhus', 'Fasadmålning', 'Tapetsering'] }
 };
+// Vad en hantverkarbeställning får (ew-deliver.mjs fillTrades): samma mall3-sida som demon i båda paketen, med karta,
+// egna bilder som referensjobb och kundomdömen redan i Grund. Premium: längre texter och en ändringsrunda till.
+// Samma ord som index.html:s hantverkarläge (tests/forms.test.cjs jämför).
+const TRADE_GRUND = ['Karta som visar var ni finns', 'Era egna bilder som referensjobb', 'Omdömen från era kunder'];
+const TRADE_PREMIUM = ['Allt i grundpaketet', 'Längre texter om företaget och tjänsterna', '2 ändringsrundor i stället för 1'];
 const BRANSCH = new URLSearchParams(location.search).get('bransch');
 const TRADE = Object.prototype.hasOwnProperty.call(TRADES, BRANSCH) ? TRADES[BRANSCH] : null;
 function applyTrade() {
@@ -1048,6 +1057,12 @@ function applyTrade() {
   document.querySelector('input[name="_subject"]').value = `Ny beställning (${TRADE.firma}) — Enkel Webb`;
   const feat = document.querySelector('label[for="pkg1"] .pkg-features li:nth-child(2)');
   if (feat) feat.textContent = 'Knapp för offertförfrågan';
+  const li = t => { const el = document.createElement('li'); el.textContent = t; return el; };
+  const grund = document.querySelector('label[for="pkg1"] .pkg-features');
+  if (grund) TRADE_GRUND.forEach((t, i) => grund.insertBefore(li(t), grund.children[3 + i] || null));
+  const prem = document.querySelector('label[for="pkg2"] .pkg-features');
+  if (prem) prem.replaceChildren(...TRADE_PREMIUM.map(li));
+  $('lock-team').hidden = true;   // mall3 har ingen teamsektion (ew-deliver.mjs använder aldrig team_* för hantverkare)
   ph('f-namn', 'Företagets namn');
   ph('f-epost', 'hej@foretaget.se');
   ph('f-instagram', '@foretaget');
@@ -1066,8 +1081,6 @@ function applyTrade() {
   const imgNote = document.querySelector('#sec-imgs .fsec-note');
   imgNote.innerHTML = imgNote.innerHTML.replace('salongens namn', 'företagets namn');
   ph('f-bildonskemal', 'T.ex. ljust och rent, bilder från riktiga jobb...');
-  document.querySelector('#lock-team > div:not(.locked-badge)').textContent = 'Lägg till era medarbetare. Namn och roll räcker. Bilder på personalen skickar du via e-post eller länk tillsammans med övriga bilder.';
-  document.querySelector('#lock-team .btn-add').textContent = '+ Lägg till medarbetare';
   ph('f-omdomen', 'Namn: Anna K.\nOmdöme: Snabbt och noggrant jobb...\n\nNamn: Erik S.\nOmdöme: ...');
   ph('f-godkannare-foretag', 'Företagets officiella namn');
   // Förhandsvisningen: hantverkarsida i stället för salong
@@ -1317,7 +1330,7 @@ async function submitOrder(e) {
   const payload = new FormData(form);
   if (!document.getElementById('pkg2').checked) {
     for (const key of [...payload.keys()]) {
-      if (key === 'om_oss' || key === 'behandlingar' || key === 'omdomen' || key.startsWith('team_')) payload.delete(key);
+      if (key === 'om_oss' || key === 'behandlingar' || (key === 'omdomen' && !TRADE) || key.startsWith('team_')) payload.delete(key);
     }
   }
   const controller = new AbortController();
