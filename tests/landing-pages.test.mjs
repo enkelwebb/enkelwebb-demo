@@ -111,3 +111,19 @@ test('every landing page is deployed (.assetsignore) and in the sitemap', () => 
     assert.ok(sitemap.includes(`<loc>https://enkelwebben.se/${p.slug}</loc>`), 'sitemap lists ' + p.slug);
   }
 });
+
+// W54b (customer walk W54, 2026-12-22): on a phone a new tab left the visitor where Back did nothing. The example opens in
+// the same tab and Back returns to the landing page. The front page's "Hemsida för:" links are wide enough to tap (VVS was 25 px).
+test('landing pages open their examples in the same tab', () => {
+  for (const p of PAGES) {
+    const h = read(p.slug + '.html');
+    const toDemo = [...h.matchAll(/<a\b[^>]*href="\/mall[^"]*"[^>]*>/g)].map(m => m[0]);
+    assert.ok(toDemo.length >= p.demos.length, p.slug + ': links its examples');
+    for (const a of toDemo) assert.ok(!/target=/.test(a), p.slug + ': example link opens in the same tab: ' + a);
+  }
+});
+
+test('the front page footer trade links have a tap area wider than their word', () => {
+  const css = styleOf(index);
+  assert.ok(/\.footer-trades a\s*\{[^}]*padding-inline:\s*8px/.test(css), '.footer-trades a has padding-inline 8px');
+});
