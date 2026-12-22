@@ -300,6 +300,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 .progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.08);}
 .progress span{display:block;height:100%;background:#C9A84C;transform:scaleX(0);transform-origin:left center;}
 .req-note{font-size:0.82rem;color:var(--mid);line-height:1.6;margin:-28px 0 32px;}
+/* W56: när man betalar och när beställningen blir bindande, innan man börjar fylla i */
+.order-note{font-size:0.82rem;color:var(--ink);line-height:1.6;margin:-28px 0 40px;padding:10px 14px;background:rgba(224,218,210,0.5);border-left:2px solid var(--light);}
+.order-note a{color:var(--ink);}
 .req-note b{color:var(--ink);font-weight:600;}
 #orderForm{counter-reset:fsec;}
 .fsec-title{display:flex;align-items:center;gap:10px;}
@@ -354,6 +357,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 <main class="form-wrap">
   <h1 class="form-title">Beställ din hemsida</h1>
   <p class="form-subtitle">Fyll i formuläret nedan så återkommer vi inom 24 timmar. Inga konstigheter — bara det vi behöver för att bygga din sida.</p>
+  <p class="order-note">Du betalar först när du har godkänt förhandsvisningen. Beställningen blir bindande när du skickar formuläret och godkänner villkoren längst ner. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
   <p class="req-note">Fält märkta <b>*</b> måste fyllas i, och telefon eller e-post så att vi kan nå dig. Resten kan du lämna tomt och komplettera senare. Du ser pris och villkor längst ner innan du skickar.</p>
   <noscript><p class="fsec-note">Formuläret behöver JavaScript för att fungera. Du kan också mejla din beställning till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p></noscript>
 
@@ -1449,7 +1453,7 @@ function showSuccess(payload) {
   if (window.ewTrack) window.ewTrack('order');
   const egnaBilder = document.querySelector('input[name="bilder"]:checked')?.value.startsWith('Egna');
   document.getElementById('orderForm').style.display = 'none';
-  document.querySelectorAll('.form-title, .form-subtitle, .req-note').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.form-title, .form-subtitle, .order-note, .req-note').forEach(el => el.style.display = 'none');
   document.getElementById('success-img').style.display = egnaBilder ? 'block' : 'none';
   document.getElementById('form-success').style.display = 'block';
   window.scrollTo({ top: 0, behavior: 'smooth' });

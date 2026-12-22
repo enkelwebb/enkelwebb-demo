@@ -19,7 +19,7 @@ test('item 2: one name, EnkelWebben, on every page', () => {
 
 test('item 3: no VAT on top, next to the price cards and in both order summaries', () => {
   const idx = read('index.html');
-  assert.equal((idx.match(/<p class="price-note">Engångsbetalning · Ingen moms tillkommer · Domän och webbhotell ingår inte<\/p>/g) || []).length, 2);
+  assert.equal(idx.split('<p class="price-note">Engångsbetalning · Inga månadsavgifter till EnkelWebben<br>Ingen moms tillkommer · Domän och webbhotell ingår inte</p>').length - 1, 2);
   for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html'])
     assert.ok(/<div class="order-row"><span>Moms<\/span><strong>Ingen moms tillkommer<\/strong><\/div>\s*<div class="order-total">/.test(read(f)), f);
 });
@@ -111,4 +111,26 @@ test('item 11 and 12: trades card names the trades there are examples for; step 
   assert.ok(idx.includes('Vi levererar klara filer som du laddar upp hos ett webbhotell, eller så gör vi det åt dig för 500 kr.'), 'step 03');
   for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html'])
     assert.ok(read(f).includes('Publiceringshjälp (+500 kr)'), f + ': the upload help really costs 500 kr');
+});
+
+test('W56: Oliver and his phone on the first screen, what ordering means, no monthly fees (competitor review 2026-12-22)', () => {
+  const idx = read('index.html');
+  const hero = idx.match(/<section class="hero"[^>]*>([\s\S]*?)<\/section>/)[1];
+  assert.ok(hero.includes('<p class="hero-who">Oliver Norr Wass · enskild firma i Trollhättan · godkänd för F-skatt<br><a href="tel:+46722132687" class="hero-tel">Ring Oliver: +46 72 213 26 87</a></p>'), 'hero: who is behind it and a tel link');
+  // The same facts as the contact block and footer, so the hero says nothing new.
+  assert.ok(idx.includes('<span class="contact-row-value">+46 72 213 26 87</span>') && idx.includes('drivs av Oliver Norr Wass, godkänd för F-skatt'), 'contact block has the same facts');
+  assert.ok(/\.hero-tel \{[^}]*min-height: 44px/.test(idx), 'hero tel link at least 44 px tall');
+  assert.ok(/\.hero-actions \.text-link \{[^}]*min-height: 44px/.test(idx), '"Se mallarna" at least 44 px tall');
+  const pricing = idx.match(/<section class="pricing"[^>]*>([\s\S]*?)<\/section>/)[1];
+  const order = '<p class="price-order">Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>';
+  assert.ok(pricing.includes(order), 'price section says when the order binds and how to ask first');
+  assert.ok(pricing.indexOf(order) < pricing.indexOf('<strong>Du betalar först när du har godkänt förhandsvisningen</strong>'), 'right next to the pay-after-approval line');
+  assert.ok(pricing.indexOf('Beställ premiumpaket') < pricing.indexOf(order), 'under the order buttons');
+  assert.equal(pricing.split('Inga månadsavgifter till EnkelWebben').length - 1, 2, 'both price cards: no monthly fees');
+  const form = read('enkel-webb-formular-public.html');
+  const note = '<p class="order-note">Du betalar först när du har godkänt förhandsvisningen. Beställningen blir bindande när du skickar formuläret och godkänner villkoren längst ner. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>';
+  assert.ok(form.includes(note) && form.indexOf(note) < form.indexOf('<p class="req-note">'), 'public form: the note sits at the top, under the intro');
+  assert.ok(form.includes("querySelectorAll('.form-title, .form-subtitle, .order-note, .req-note')"), 'the note hides with the intro after sending');
+  // The short lines must mean what the terms say.
+  assert.ok(form.includes('Beställningen blir bindande när beställaren skickar in detta formulär och godkänner villkoren nedan.'), 'terms: binding on sending + accepting');
 });

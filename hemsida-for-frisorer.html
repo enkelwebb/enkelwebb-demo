@@ -103,6 +103,17 @@
     .price-addon { padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.18); font-size: 0.9375rem; line-height: 1.6; color: var(--on-dark); }
     .price-addon strong { display: block; color: var(--white); font-weight: 500; margin-bottom: 4px; }
 
+    /* W56: tappytan för länken bredvid huvudknappen är minst 44 px hög */
+    .actions .text-link { display: inline-flex; align-items: center; min-height: 44px; }
+    /* W56: vem som står bakom, och telefonen, redan på första skärmen */
+    .hero-who { margin-top: 16px; max-width: 34rem; font-size: 0.9375rem; line-height: 1.5; color: var(--ink-2); }
+    .hero-tel { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--light); text-underline-offset: 5px; }
+    .hero-tel:hover { text-decoration-color: var(--ink); }
+    /* W56: vad en beställning betyder, precis under prisknapparna */
+    .price-order { margin-top: 32px; max-width: 46rem; font-size: 0.9375rem; line-height: 1.6; color: var(--on-dark); }
+    .price-order a { color: var(--white); text-decoration: underline; text-underline-offset: 4px; }
+    .price-order + .price-extras { margin-top: 32px; }
+
     .steps { list-style: none; }
     .step { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 32px; padding: 32px 0; border-bottom: 1px solid var(--rule); }
     .step:first-child { border-top: 1px solid var(--rule); }
@@ -204,6 +215,7 @@
         <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Förhandsvisning inom 48 h från komplett underlag</li>
         <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Du betalar först när du har godkänt förhandsvisningen</li>
       </ul>
+      <p class="hero-who">Oliver Norr Wass · enskild firma i Trollhättan · godkänd för F-skatt<br><a href="tel:+46722132687" class="hero-tel">Ring Oliver: +46 72 213 26 87</a></p>
     </div>
     <a href="/mall1.html" target="_blank" rel="noopener" class="shot">
         <figure>
@@ -262,7 +274,7 @@
         <p class="price-label">Grundpaket</p>
         <h3 class="price-name">Grundmall</h3>
         <p class="price-amount">3 000<span class="kr"> kr</span></p>
-        <p class="price-note">Engångsbetalning · Ingen moms tillkommer · Domän och webbhotell ingår inte</p>
+        <p class="price-note">Engångsbetalning · Inga månadsavgifter till EnkelWebben<br>Ingen moms tillkommer · Domän och webbhotell ingår inte</p>
         <ul class="price-features">
           <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>En sida med all viktig information</li>
           <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Bokningsknapp länkad till Bokadirekt</li>
@@ -277,7 +289,7 @@
         <p class="price-label">Premiumpaket</p>
         <h3 class="price-name">Premiummall</h3>
         <p class="price-amount">5 000<span class="kr"> kr</span></p>
-        <p class="price-note">Engångsbetalning · Ingen moms tillkommer · Domän och webbhotell ingår inte</p>
+        <p class="price-note">Engångsbetalning · Inga månadsavgifter till EnkelWebben<br>Ingen moms tillkommer · Domän och webbhotell ingår inte</p>
         <ul class="price-features">
           <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Allt i grundpaketet</li>
           <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Bildgalleri med dina egna foton</li>
@@ -289,6 +301,7 @@
         <a href="/enkel-webb-formular-public.html?paket=premium" class="btn btn-light">Beställ premiumpaket <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
       </div>
     </div>
+    <p class="price-order">Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
     <div class="price-extras">
       <p class="price-addon"><strong>Du betalar först när du har godkänt förhandsvisningen</strong> Sedan får du en faktura med 14 dagars betalningsvillkor.</p>
       <p class="price-addon"><strong>Tillval: publiceringshjälp +500 kr</strong> Vi laddar upp sidan på ditt webbhotell åt dig.</p>

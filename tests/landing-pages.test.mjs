@@ -56,12 +56,15 @@ for (const p of PAGES) {
     // Same price lines as the front page's price cards
     assert.ok(h.includes('<p class="price-amount">3 000<span class="kr"> kr</span></p>') && index.includes('<p class="price-amount">3 000<span class="kr"> kr</span></p>'), '3 000 kr');
     assert.ok(h.includes('<p class="price-amount">5 000<span class="kr"> kr</span></p>') && index.includes('<p class="price-amount">5 000<span class="kr"> kr</span></p>'), '5 000 kr');
-    const note = '<p class="price-note">Engångsbetalning · Ingen moms tillkommer · Domän och webbhotell ingår inte</p>';
+    const note = '<p class="price-note">Engångsbetalning · Inga månadsavgifter till EnkelWebben<br>Ingen moms tillkommer · Domän och webbhotell ingår inte</p>';
+    assert.equal(index.split(note).length - 1, 2, 'front page has the same price notes');
     assert.equal(h.split(note).length - 1, 2, 'both price notes as on the front page');
     for (const s of ['Tillval: publiceringshjälp +500 kr', 'Ändringar efter leverans kostar 300 kr per tillfälle.', 'Fel som vi har gjort rättar vi utan kostnad.',
       'Du betalar först när du har godkänt förhandsvisningen', 'Sedan får du en faktura med 14 dagars betalningsvillkor.',
       'Förhandsvisning inom 48 h från komplett underlag', 'från ungefär 350 kr om året utan moms (pris i december 2026)',
       'EnkelWebben är en enskild firma i Trollhättan som drivs av Oliver Norr Wass, godkänd för F-skatt.',
+      'Inga månadsavgifter till EnkelWebben', 'Oliver Norr Wass · enskild firma i Trollhättan · godkänd för F-skatt Ring Oliver: +46 72 213 26 87',
+      'Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring +46 72 213 26 87 eller mejla oliver@enkelwebben.se .',
       'Företagsuppgifter: Oliver Norr Wass (enskild firma) · Godkänd för F-skatt · Mjölnaregatan 16 lgh 2407, 461 32 Trollhättan']) {
       assert.ok(t.includes(s), 'says: ' + s);
       assert.ok(text(index).includes(s), 'the front page still says: ' + s + ' (update the landing pages if it changed)');
