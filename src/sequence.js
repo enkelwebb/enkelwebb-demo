@@ -2,7 +2,7 @@
 // Pure decisions the 5-minute send job asks before every mail: may this company get this step now?
 // Unknown is always "skip" with a reason that is logged. No sending happens here.
 
-import { isLegalEntityNr } from './leads.js';
+import { isLegalEntityNr, wrongTrade } from './leads.js';
 import { blocked } from './outreach.js';
 import * as SC from './sendcal.js';
 
@@ -69,6 +69,8 @@ export function staticGate(lead, ctx = {}) {
   const email = String(lead.email).trim().toLowerCase();
   if ((ctx.step || 0) === 0 && ctx.contacted && (ctx.contacted.has(org) || ctx.contacted.has(email))) return 'företaget har redan fått mejl';
   if (Number(lead.chain)) return 'kedja';
+  // Computed from the name at send time, so rows imported before this rule are held too (W46b, 2026-12-22).
+  if (wrongTrade(lead)) return 'namnet tyder på annan bransch';
   return null;
 }
 

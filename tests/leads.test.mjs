@@ -37,6 +37,20 @@ eq(L.judgeLead({ name: 'Klipp & Stil' }, [{ kind: 'name', pattern: 'klipp och st
 eq(L.judgeLead({ name: 'X', website: 'https://www.kedja.se' }, [{ kind: 'domain', pattern: 'kedja.se' }]).chain, 1);
 ok(L.judgeLead({ name: 'Nagelstudio Lisa' }).unsure);
 eq(L.judgeLead({ name: 'Hår & Naglar Lisa' }).unsure, null);
+// W46b: hantverkare med namn från en annan bransch (6 av 7 fel bransch i handkollen 2026-12-22)
+for (const [name, kind] of [['KELOMEC-Underentreprenaden AB', 'trades'], ['TNT Säkerhet AB', 'trades'], ['BERGHOGENS MASKIN AKTIEBOLAG', 'painting'],
+  ['EKA Solceller AB', 'plumbing'], ['Gävle Kylarservice AB', 'plumbing'], ['LL EL O LINJEENTREPRENAD AKTIEBOLAG', 'trades']]) {
+  ok(L.wrongTrade({ name, kind }), name);
+  ok(/annan bransch/.test(L.judgeLead({ name, kind }).unsure), name + ' unsure');
+}
+// ... men inte riktiga hantverkare (samma handkoll) eller salonger
+for (const [name, kind] of [['ANDERS EDH VVS OCH KYLA AKTIEBOLAG', 'plumbing'], ['Stockholms El & Kyla AB', 'trades'], ['Olsen Energi i Trollhättan AB', 'trades'],
+  ['Lövblad Montage och Service AB', 'trades'], ['Regnsäters Elkraft & Fastighetsservice AB', 'trades'], ['Målerimästarna AB', 'painting']]) {
+  eq(L.wrongTrade({ name, kind }), null, name);
+  eq(L.judgeLead({ name, kind }).unsure, null, name + ' unsure');
+}
+eq(L.wrongTrade({ name: 'Säkerhetsfrisören', kind: 'salon' }), null, 'only trade kinds');
+eq(L.wrongTrade({ name: 'Maskin AB' }), null, 'no kind = not a trade');
 
 // Domängissningar
 ok(L.guessDomains('Salong Hårfin').includes('salongharfin.se'));
