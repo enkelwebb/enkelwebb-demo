@@ -71,6 +71,9 @@
     /* ── DEMO BANNER & NAV ── */
     .site-header { position: sticky; top: 0; z-index: 100; }
     .demo-banner { padding: 4px 16px; background: var(--yellow); color: var(--navy); text-align: center; font-size: 0.75rem; font-weight: 600; }
+    /* W49f: hela bannerns höjd går att trycka på runt länken (var 61x12 px) */
+    .demo-banner a { position: relative; }
+    .demo-banner a::after { content: ""; position: absolute; inset: -4px -6px; }
     /* Bannern ingår i flödet. Utan den hamnar menyn automatiskt högst upp. */
     .site-nav { background: rgba(255, 255, 255, 0.96); border-bottom: 1px solid var(--line); backdrop-filter: saturate(1.4) blur(8px); }
     .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 76px; }

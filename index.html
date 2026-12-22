@@ -147,6 +147,9 @@
       transition: text-decoration-color 160ms var(--ease);
     }
     .hero-link:hover { text-decoration-color: var(--ink); }
+    /* W49f: tappytan i mobilen blir minst 44 px hög utan att länken ser annorlunda ut (var 84x16) */
+    .hero-link { position: relative; }
+    .hero-link::after { content: ""; position: absolute; inset: -14px -10px; }
 
     /* Hero visual: the Grundmall as it looks on a phone */
     .hero-visual {
@@ -767,6 +770,9 @@
     }
     .footer-link { color: #5E574E; text-underline-offset: 3px; }
     .footer-link:hover { color: var(--ink); }
+    /* W49f: större tappyta för sidfotens länkar (var 12 px höga); raderna ligger 36 px isär, så ytorna möts inte */
+    .footer-link { position: relative; }
+    .footer-link::after { content: ""; position: absolute; inset: -11px -4px; }
 
     /* ── REVEAL ── */
     .reveal {
@@ -1149,6 +1155,7 @@
   if (!Object.prototype.hasOwnProperty.call(TRADES, b)) return;
   var t = TRADES[b], q = function(s){ return document.querySelector(s); };
   q('.hero-title').textContent = 'Färdig hemsida för din ' + t.firma;
+  document.title = 'Enkel Webb — Färdig hemsida för din ' + t.firma;
   q('.hero-desc').textContent = 'Från 3 000 kr, betalt en gång. Vi lägger in dina tjänster, bilder och kontaktuppgifter, och kunderna ringer eller begär offert direkt från sidan.';
   q('.hero-visual').setAttribute('aria-label', 'Hantverkarmallen ' + t.namn + ' i mobilen');
   q('.hero-caption').textContent = 'Hantverkarmallen i mobilen';

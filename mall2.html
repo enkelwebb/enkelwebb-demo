@@ -52,6 +52,9 @@
       line-height: 15px;
     }
     .demo-banner a { color: inherit; }
+    /* W49f: hela bannerns höjd går att trycka på runt länken (var 56x13 px) */
+    .demo-banner a { position: relative; }
+    .demo-banner a::after { content: ""; position: absolute; inset: -7px -6px; }
     /* När demo-bannern tas bort hamnar menyn automatiskt högst upp */
     .demo-banner + nav { top: 29px; }
 
