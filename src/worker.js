@@ -1093,7 +1093,7 @@ async function refillTick(env, now = new Date()) {
     AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 2000`).all()).results.filter(r => !Q.personalAddress(r.email)).slice(0, 3).map(r => r.id) : [];
   const waiting = await waitingCount(env);
   const next = nextSendDayUnpaused(date, os), goal = R.target(next ? SC.dayLimit(next, unpaused(os)) : 0, s);
-  const act = R.nextAction(st, { time, date, waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
+  const act = R.nextAction(st, { time, date, now: now.getTime(), waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
   const out = { action: act.action, why: act.why || null, waiting, target: goal };
   if (act.action === 'verify') { await verifyLeads(env, unverified, 3); st.verified += unverified.length; }
   else if (act.action === 'google') {
@@ -1109,7 +1109,7 @@ async function refillTick(env, now = new Date()) {
       if (page.added) await flagSharedNames(env);
       st = R.afterPage(st, page, { date }, s);
       out.page = { sni: c.sni, group: c.group, received: page.received, added: page.added };
-    } catch (e) { st.stop = 'SCB: ' + String(e.message || e).slice(0, 200); }   // försöker igen nästa natt
+    } catch (e) { st = R.afterScbError(st, e, now.getTime(), s); }   // tillfälligt fel: samma sida om 15 min; annars nästa natt
   }
   if (act.action !== 'idle' || st.why !== act.why) {
     st.why = act.why || null; st.at = now.toISOString();

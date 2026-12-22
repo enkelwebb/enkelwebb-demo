@@ -6,6 +6,8 @@
 // The rotation reads one industry for a whole group of kommuner at once (SCB's list is per industry for the whole
 // country, so one pass serves all four home kommuner), home group first, then the reserve group.
 
+import { stockholmParts } from './sendcal.js';
+
 export const REFILL_DEFAULTS = {
   on: true,
   from: '00:00',          // Stockholm time, the night window (inclusive)
@@ -14,6 +16,8 @@ export const REFILL_DEFAULTS = {
   minTarget: 30,          // ...but never aim lower than this (Christmas pause: the next send day may be far away)
   maxPagesPerNight: 40,   // safety cap on SCB calls per night
   restartDays: 30,        // after the last group, start over this many days later (new companies, new restrictions)
+  scbRetryMin: 15,        // a passing SCB failure (no answer, 5xx, unreadable page): try the same page again this much later
+  scbMaxFails: 3,         // ...and stop for the night at this many failures in a row
   niches: ['96210', '96220', '43210', '43221', '43341'],
   groups: [
     { '2181': 'Sandviken', '2180': 'Gävle', '1488': 'Trollhättan', '1487': 'Vänersborg' },
@@ -39,17 +43,17 @@ export const comboCount = s => s.niches.length * s.groups.length;
 
 export const inWindow = (time, s) => (s.from <= s.to ? time >= s.from && time < s.to : time >= s.from || time < s.to);
 
-// state = { pos, cursor, doneAt, night, pages, added, verified, google, googleStop, stop }
-export function freshState() { return { pos: 0, cursor: null, doneAt: null, night: null, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, stop: null }; }
+// state = { pos, cursor, doneAt, night, pages, added, verified, google, googleStop, stop, scbFails, scbRetryAt, scbError }
+export function freshState() { return { pos: 0, cursor: null, doneAt: null, night: null, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, stop: null, scbFails: 0, scbRetryAt: null, scbError: null }; }
 
 // A new night resets the night counters (not the rotation).
 export function startNight(state, date) {
   const st = { ...freshState(), ...(state || {}) };
   if (st.night === date) return st;
-  return { ...st, night: date, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, stop: null };
+  return { ...st, night: date, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, stop: null, scbFails: 0, scbRetryAt: null, scbError: null };
 }
 
-// What to do this tick. facts = { time, date, waiting, target, unverified, googleTodo, googleOn, scbOn }
+// What to do this tick. facts = { time, date, now (ms), waiting, target, unverified, googleTodo, googleOn, scbOn }
 export function nextAction(state, facts, s) {
   if (!s.on) return { action: 'idle', why: 'avstängd' };
   if (!inWindow(facts.time, s)) return { action: 'idle', why: 'utanför nattfönstret' };
@@ -59,6 +63,9 @@ export function nextAction(state, facts, s) {
   if (facts.waiting >= facts.target) return { action: 'idle', why: `${facts.waiting} väntar på första mejlet (mål ${facts.target})` };
   if (state.pages >= s.maxPagesPerNight) return { action: 'idle', why: `nattens tak på ${s.maxPagesPerNight} SCB-sidor` };
   if (state.stop) return { action: 'idle', why: state.stop };
+  if (state.scbRetryAt && facts.now < Date.parse(state.scbRetryAt)) {
+    return { action: 'idle', why: `SCB svarade inte som det skulle, försöker igen kl ${stockholmParts(new Date(state.scbRetryAt)).time}` };
+  }
   if (state.doneAt) {
     const days = (Date.parse(facts.date) - Date.parse(state.doneAt)) / 864e5;
     if (days < s.restartDays) return { action: 'idle', why: `alla branscher och kommuner hämtade ${state.doneAt}; börjar om om ${Math.ceil(s.restartDays - days)} dagar` };
@@ -71,10 +78,19 @@ export const target = (nextLimit, s) => Math.max(s.minTarget, s.factor * Math.ma
 
 // After an SCB page: same combo with the next cursor, or the next combo; past the last one = done until restartDays.
 export function afterPage(state, page, facts, s) {
-  const st = { ...state, pages: state.pages + 1, added: state.added + (page.added || 0) };
+  const st = { ...state, pages: state.pages + 1, added: state.added + (page.added || 0), scbFails: 0, scbRetryAt: null, scbError: null };
   if (state.doneAt) { st.doneAt = null; st.pos = 0; st.cursor = null; }   // restart of the rotation
   if (page.hasMore && page.nextCursor != null) return { ...st, cursor: page.nextCursor };
   const pos = (state.doneAt ? 0 : state.pos) + 1;
   if (pos >= comboCount(s)) return { ...st, pos: 0, cursor: null, doneAt: facts.date };
   return { ...st, pos, cursor: null };
+}
+
+// After a failed SCB page. A passing failure (err.retry) keeps pos and cursor and waits scbRetryMin; key and request
+// errors, or the scbMaxFails-th failure in a row, stop for the night (the next night tries again).
+export function afterScbError(state, err, nowMs, s) {
+  const msg = 'SCB: ' + String((err && err.message) || err).slice(0, 200);
+  const fails = (state.scbFails || 0) + 1;
+  if (!(err && err.retry) || fails >= s.scbMaxFails) return { ...state, scbFails: fails, scbRetryAt: null, scbError: msg, stop: msg };
+  return { ...state, scbFails: fails, scbRetryAt: new Date(nowMs + s.scbRetryMin * 60000).toISOString(), scbError: msg };
 }

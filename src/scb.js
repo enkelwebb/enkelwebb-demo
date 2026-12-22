@@ -7,7 +7,11 @@
 
 import * as L from './leads.js';
 
-export class ScbError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+// retry = a passing failure (no answer, a 5xx, an answer cut off or unreadable): the nightly refill tries again in
+// 15 minutes instead of stopping for the night. Key, request and 429 errors stop at once, as before.
+export class ScbError extends Error { constructor(status, msg, retry = false) { super(msg); this.status = status; this.retry = retry; } }
+// The error's kind (TimeoutError, AbortError, TypeError), never its text: tells a 30 s timeout apart from a reset.
+const errName = e => String((e && e.name) || 'okänt').replace(/[^A-Za-z]/g, '').slice(0, 30) || 'okänt';
 
 export const SCB_NICHES = { '96210': 'Frisörer', '96220': 'Skönhetsvård', '43210': 'Elinstallationer', '43221': 'VVS-arbeten', '43341': 'Måleriarbeten' };
 export const PAGE_SIZE = 1000;
@@ -36,11 +40,11 @@ async function scbGet(env, fetchFn, path) {
     res = await fetchFn((env.SCB_API_BASE || 'https://apiafr.scb.se/v1') + path, {
       headers: { 'X-API-Key': env.SCB_API_KEY, accept: 'application/json' }, signal: AbortSignal.timeout(30000),
     });
-  } catch { throw new ScbError(502, 'Kunde inte nå SCB. Försök igen.'); }
+  } catch { throw new ScbError(502, 'Kunde inte nå SCB. Försök igen.', true); }
   if (res.status === 401) throw new ScbError(502, 'SCB godkände inte nyckeln. Kontrollera SCB_API_KEY i Cloudflare.');
   if (res.status === 403) throw new ScbError(502, 'SCB säger att nyckeln inte får använda API:t (villkoren godkända?).');
   if (res.status === 429) throw new ScbError(429, 'SCB säger att det blev för många anrop. Vänta en minut och fortsätt.');
-  if (!res.ok) throw new ScbError(502, 'SCB svarade med fel ' + res.status + '. Försök igen om en stund.');
+  if (!res.ok) throw new ScbError(502, 'SCB svarade med fel ' + res.status + '. Försök igen om en stund.', res.status >= 500);
   return readScbJson(res);
 }
 
@@ -49,12 +53,12 @@ async function scbGet(env, fetchFn, path) {
 // (2026-12-22: the first night on electricians stopped with only 'svar som inte gick att läsa'.)
 export async function readScbJson(res) {
   let text;
-  try { text = await res.text(); } catch { throw new ScbError(502, 'SCB:s svar bröts innan det kom fram (status ' + res.status + ').'); }
+  try { text = await res.text(); } catch (e) { throw new ScbError(502, 'SCB:s svar bröts innan det kom fram (status ' + res.status + ', ' + errName(e) + ').', true); }
   try { return JSON.parse(text); } catch {
     const type = String(res.headers.get('content-type') || 'okänd typ').split(';')[0].trim().slice(0, 40);
     const first = text.trimStart().charAt(0);
     const kind = !first ? 'tomt' : first === '<' ? 'HTML' : (first === '{' || first === '[') ? 'avbruten JSON' : 'okänt format';
-    throw new ScbError(502, `SCB skickade ett svar som inte gick att läsa (status ${res.status}, ${type}, ${text.length} tecken, ${kind}).`);
+    throw new ScbError(502, `SCB skickade ett svar som inte gick att läsa (status ${res.status}, ${type}, ${text.length} tecken, ${kind}).`, true);
   }
 }
 
