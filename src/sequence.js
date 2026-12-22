@@ -4,6 +4,7 @@
 
 import { isLegalEntityNr, wrongTrade } from './leads.js';
 import { blocked } from './outreach.js';
+import { holdReason as mailHostHold } from './mailhost.js';
 import * as SC from './sendcal.js';
 
 // Follow-ups (part 6): step 1 = 5 eligible send days after the first mail, step 2 = 10 after step 1, then closed.
@@ -71,6 +72,10 @@ export function staticGate(lead, ctx = {}) {
   if (Number(lead.chain)) return 'kedja';
   // Computed from the name at send time, so rows imported before this rule are held too (W46b, 2026-12-22).
   if (wrongTrade(lead)) return 'namnet tyder på annan bransch';
+  // The address's domain has no mail server (cached lookup, src/mailhost.js, EW-MXGATE 2026-12-23). ctx.now set = only a
+  // fresh result holds; an old one is looked up again before the next pick.
+  const mh = mailHostHold(lead, ctx.now);
+  if (mh) return mh;
   return null;
 }
 
@@ -150,7 +155,7 @@ export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
   return { ok: true };
 }
 
-// The whole decision for one planned mail. ctx = { blocklist, contacted, events, history, today, settings, msg }.
+// The whole decision for one planned mail. ctx = { blocklist, contacted, events, history, today, settings, msg, now }.
 // Returns { send: true } or { send: false, reason, final } (final = never mail this company again).
 export function decide(lead, step, ctx) {
   const stop = stopReason(lead, ctx.events);
@@ -160,7 +165,7 @@ export function decide(lead, step, ctx) {
   if (next.due && next.due > ctx.today) return { send: false, reason: `påminnelsen är inte dags förrän ${next.due}` };
   const ooo = step > 0 && pausedUntil(ctx.events, ctx.today);
   if (ooo) return { send: false, reason: `frånvaro till ${ooo}` };
-  const g = staticGate(lead, { blocklist: ctx.blocklist, contacted: ctx.contacted, step });
+  const g = staticGate(lead, { blocklist: ctx.blocklist, contacted: ctx.contacted, step, now: ctx.now });
   if (g) return { send: false, reason: g, final: true };
   const t = textGate(ctx.msg);
   if (t) return { send: false, reason: t };

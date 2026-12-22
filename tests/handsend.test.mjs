@@ -32,8 +32,16 @@ const env = { DB: D1, ADMIN_PASSWORD: 'test-losenord-123', STATS_TOKEN: TOKEN, O
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
 
 const RESTRICTED = '5590000003'; let scbCalls = 0;
+// Fake DNS over HTTPS (EW-MXGATE): domains in DNS answer as listed, every other one has a mail server; dnsDown = the
+// service itself fails. dnsAsked lists every question ('domain TYPE').
+const dnsAsked = [], DNS = {}; let dnsDown = false;
 globalThis.fetch = async url => {
   const u = new URL(url);
+  if (u.host === 'cloudflare-dns.com') {
+    const name = u.searchParams.get('name'), type = u.searchParams.get('type'); dnsAsked.push(name + ' ' + type);
+    if (dnsDown) return new Response('down', { status: 503 });
+    return Response.json(DNS[name]?.[type] || { Status: 0, Answer: [{ name, type: 15, data: '10 mx.' + name + '.' }] });
+  }
   if (u.host !== 'scb.test') throw new Error('unexpected fetch ' + url);
   scbCalls++;
   const org = u.pathname.match(/(\d{10,12})/)[1].slice(-10);
@@ -196,5 +204,69 @@ eq((await again({ who: String(L1) })).status, 409, 'domain on the block list: re
 db.prepare("DELETE FROM blocklist WHERE pattern = 'salong1.se'").run(); db.prepare('DELETE FROM leads WHERE id = ?').run(L1);
 eq((await again({ who: String(L1) })).status, 404, 'deleted company: gone for good');
 eq(db.prepare('SELECT count(*) c FROM demos').get().c, 0, 'no refusal made a demo');
+
+// 10. No first mail to a domain without a mail server (EW-MXGATE, 2026-12-23: 12 of 999 pool companies). Held with the
+//     reason, the answer cached per domain on the lead rows; an address with only an A record is mailable (RFC 5321
+//     implicit MX); the big mailbox providers are never looked up; a DNS outage lets the pick through, marked.
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+const none = { MX: { Status: 0, Authority: [{ type: 6 }] }, A: { Status: 0 }, AAAA: { Status: 0 } };
+Object.assign(DNS, {
+  'finnsinte.se': { MX: { Status: 3 } },
+  'nullmx.se': { MX: { Status: 0, Answer: [{ type: 15, data: '0 .' }] } },
+  'baraa.se': { MX: { Status: 0 }, A: { Status: 0, Answer: [{ type: 1, data: '192.0.2.10' }] } },
+  'ingenpost.se': none, 'delad.se': none,
+  'trasig.se': { MX: { Status: 2 } },
+});
+const mxIns = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, org_nr) VALUES ('scb', ?, ?, ?, ?, 'Gävle', 'salon', 'none', ?, ?)`);
+const mxLeads = [['Ingen Doman AB', 'info@finnsinte.se'], ['Null Mx AB', 'info@nullmx.se'], ['Bara A AB', 'info@baraa.se'], ['Ingen Post AB', 'info@ingenpost.se'],
+  ['Trasig Dns AB', 'info@trasig.se'], ['Gmailbolaget AB', 'kontakt.gmailbolaget@gmail.com'], ['Delad Ett AB', 'info@delad.se'], ['Delad Tva AB', 'kontakt@delad.se']];
+mxLeads.forEach(([name, email], i) => { const o = '55950000' + String(10 + i); mxIns.run(o, name, name.toLowerCase(), email, 900 - i, o); });
+const mxId = name => db.prepare('SELECT id FROM leads WHERE name = ?').get(name).id;
+const why = (res, name) => (res.skipped.find(s => s.id === mxId(name)) || {}).why;
+dnsAsked.length = 0;
+d = await (await call('/api/stats/handsend?n=10')).json();
+eq(why(d, 'Ingen Doman AB'), 'ingen e-postserver (domänen finns inte)', 'domain does not exist: held');
+eq(why(d, 'Null Mx AB'), 'ingen e-postserver (domänen tar inte emot mejl)', 'null MX: held');
+eq(why(d, 'Ingen Post AB'), 'ingen e-postserver (ingen MX- eller A-post)', 'no MX, no A: held');
+eq(why(d, 'Delad Ett AB'), 'ingen e-postserver (ingen MX- eller A-post)'); eq(why(d, 'Delad Tva AB'), 'ingen e-postserver (ingen MX- eller A-post)', 'both on the shared domain held');
+ok(/^e-postservern gick inte att slå upp/.test(why(d, 'Trasig Dns AB')), 'SERVFAIL for the domain: waits today');
+ok(d.picks.some(p => p.id === mxId('Bara A AB')), 'only an A record: picked (implicit MX)');
+ok(d.picks.some(p => p.id === mxId('Gmailbolaget AB')), 'gmail.com: picked');
+ok(!dnsAsked.some(q => q.startsWith('gmail.com')), 'gmail.com never looked up');
+eq(dnsAsked.filter(q => q === 'delad.se MX').length, 1, 'one lookup per domain');
+ok(!dnsAsked.some(q => q.startsWith('finnsinte.se A')), 'NXDOMAIN needs no A lookup');
+eq(db.prepare('SELECT count(*) c FROM mail_log WHERE lead_id IN (?, ?, ?, ?) ').get(mxId('Ingen Doman AB'), mxId('Null Mx AB'), mxId('Ingen Post AB'), mxId('Trasig Dns AB')).c, 0, 'nothing held as a draft for them');
+const host = name => db.prepare('SELECT mail_host h FROM leads WHERE id = ?').get(mxId(name)).h;
+eq(['Ingen Doman AB', 'Null Mx AB', 'Bara A AB', 'Ingen Post AB', 'Trasig Dns AB', 'Delad Tva AB'].map(host), ['no_domain', 'null_mx', 'a', 'none', null, 'none'], 'answers cached on the lead rows (SERVFAIL not)');
+ok(db.prepare('SELECT count(*) c FROM leads WHERE mail_host IS NOT NULL AND mail_host_at IS NULL').get().c === 0, 'with the time');
+// Asked again: the cached holds need no DNS; the gate itself says why (same text in the admin).
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+dnsAsked.length = 0;
+d = await (await call('/api/stats/handsend?n=10')).json();
+eq(why(d, 'Null Mx AB'), 'ingen e-postserver (domänen tar inte emot mejl)', 'still held');
+ok(!dnsAsked.some(q => /^(finnsinte|nullmx|ingenpost|delad|baraa)\.se /.test(q)), 'no new lookups for cached domains: ' + dnsAsked.join(','));
+ok(dnsAsked.includes('trasig.se MX'), 'the SERVFAIL domain is asked again');
+// A week later the company may have set up mail: an old hold is looked up again.
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+db.prepare("UPDATE leads SET mail_host_at = datetime('now', '-8 days') WHERE email = 'info@ingenpost.se'").run();
+delete DNS['ingenpost.se'];
+d = await (await call('/api/stats/handsend?n=10')).json();
+ok(d.picks.some(p => p.id === mxId('Ingen Post AB')), 'mail server set up since: picked');
+eq(host('Ingen Post AB'), 'mx');
+// DNS service down: fail open, marked on the pick, nothing cached.
+db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+mxIns.run('5595000099', 'Ny Firma AB', 'ny firma ab', 'info@nyfirma.se', 950, '5595000099');
+dnsDown = true;
+d = await (await call('/api/stats/handsend?n=10')).json();
+const nf = d.picks.find(p => p.id === mxId('Ny Firma AB'));
+ok(nf && nf.mail_host === 'okänd (DNS svarade inte)', 'DNS down: picked, marked ' + JSON.stringify(nf && nf.mail_host));
+eq(host('Ny Firma AB'), null, 'and not cached');
+ok(!d.picks.some(p => p.id === mxId('Null Mx AB')), 'cached holds still hold while DNS is down');
+dnsDown = false;
+// The admin's 'Nya att mejla' shows the same reason (gate).
+const login = await worker.fetch(new Request(SITE + '/admin/login', { method: 'POST', body: new URLSearchParams({ password: env.ADMIN_PASSWORD }) }), env, {});
+const adminLeads = (await (await worker.fetch(new Request(SITE + '/api/admin/leads', { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } }), env, {})).json()).leads;
+eq(adminLeads.find(l => l.id === mxId('Null Mx AB')).gate, 'ingen e-postserver (domänen tar inte emot mejl)', 'admin shows the reason');
+ok(!/e-postserver/.test(adminLeads.find(l => l.id === mxId('Bara A AB')).gate || ''), 'and no mail-server reason for a mailable one');
 
 console.log(`handsend: ${n} checks passed`);

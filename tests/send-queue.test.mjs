@@ -42,8 +42,11 @@ globalThis.fetch = async (url, init = {}) => {
     return Response.json(org === RESTRICTED ? [{ reklamSparrTyp: 2, epostSparrTyp: 1 }] : [{ reklamSparrTyp: 1, epostSparrTyp: 1 }]);
   }
   if (u.host === 'mail.test') { if (mailDown) return new Response('{"message":"down"}', { status: 500 }); const b = JSON.parse(init.body); mails.push(b); return Response.json({ id: 'm' + mails.length }); }
+  // Fake DNS over HTTPS (EW-MXGATE): every test domain has a mail server, except the ones in DNS (section 11).
+  if (u.host === 'cloudflare-dns.com') { const name = u.searchParams.get('name'), type = u.searchParams.get('type'); return Response.json(DNS[name]?.[type] || { Status: 0, Answer: [{ type: 15, data: '10 mx.' + name + '.' }] }); }
   throw new Error('unexpected fetch ' + url);
 };
+const DNS = { 'ingenpost.se': { MX: { Status: 0 }, A: { Status: 0 }, AAAA: { Status: 0 } } };
 
 // The schema exists after the first request.
 await worker.fetch(new Request(SITE + '/admin'), env, {});
@@ -179,6 +182,14 @@ for (let t = Date.parse('2027-01-25T05:00:00Z'); t <= Date.parse('2027-01-25T13:
 eq(q('2027-01-25').filter(r => r.step > 0).length, 0, 'no reminders with the default settings');
 // 9. The 03:17 night job no longer sends (only with OUTREACH_ENGINE=nightly).
 const mn = mails.length; await worker.scheduled({ cron: '17 3 * * *' }, live); eq(mails.length, mn, 'night job sends nothing');
+
+// 11. A company whose mail domain has no mail server (EW-MXGATE, 2026-12-23): the send job skips it with the reason
+// and caches the answer on the lead, so the admin shows it and the next plan holds it without a new lookup.
+ins.run(org(20), 'Ingen Post AB', 'ingen post', 'info@ingenpost.se', 'salon', 500, org(20));
+for (let t = Date.parse('2027-01-26T05:00:00Z'); t <= Date.parse('2027-01-26T10:00:00Z'); t += 900000) await tick(new Date(t).toISOString());
+const np = db.prepare('SELECT id FROM leads WHERE org_nr = ?').get(org(20)).id, npRow = q('2027-01-26').find(r => r.lead_id === np);
+ok(npRow && npRow.status === 'skipped' && npRow.reason === 'ingen e-postserver (ingen MX- eller A-post)', 'no mail server: skipped with the reason ' + JSON.stringify(npRow));
+eq(db.prepare('SELECT mail_host FROM leads WHERE id = ?').get(np).mail_host, 'none', 'answer cached on the lead');
 
 ok(logged.every(l => /två misslyckade/.test(String(l[0]))), 'no other errors: ' + JSON.stringify(logged).slice(0, 300));
 console.log(`send-queue: ${n} checks passed`);

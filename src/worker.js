@@ -13,6 +13,7 @@ import * as Q from './sequence.js';
 import * as S from './safety.js';
 import * as R from './refill.js';
 import * as ORD from './orders.js';
+import * as MH from './mailhost.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -65,7 +66,9 @@ const SCHEMA = [
   ...ORD.ORDERS_SCHEMA,
 ];
 // Kolumner som tillkommit efter första versionen.
-const MIGRATIONS = [['has_phone', 'INTEGER'], ['outcome', 'TEXT'], ['emailed', 'TEXT'], ['org_nr', 'TEXT'], ['place_id', 'TEXT'], ['google_checked_at', 'TEXT']];
+// mail_host/mail_host_at: e-postserverkontrollen (src/mailhost.js, Atlas EW-MXGATE 2026-12-23), sparad per adressdomän.
+const MIGRATIONS = [['has_phone', 'INTEGER'], ['outcome', 'TEXT'], ['emailed', 'TEXT'], ['org_nr', 'TEXT'], ['place_id', 'TEXT'], ['google_checked_at', 'TEXT'],
+  ['mail_host', 'TEXT'], ['mail_host_at', 'TEXT']];
 async function migrate(env) {
   const cols = (await env.DB.prepare('PRAGMA table_info(leads)').all()).results.map(c => c.name);
   for (const [c, type] of MIGRATIONS) {
@@ -283,7 +286,7 @@ async function getBlocklist(env) {
 
 const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
-  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, org_nr, place_id, google_checked_at, created_at, updated_at`;
+  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, org_nr, place_id, google_checked_at, mail_host, mail_host_at, created_at, updated_at`;
 
 async function rescore(env, id) {
   const l = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
@@ -996,6 +999,26 @@ function stepText(lead, step, demoUrl, site) {
   if (step === 1) return demoUrl ? O.followUpText(lead, demoUrl) : null;
   return typeof O.followUp2Text === 'function' && demoUrl ? O.followUp2Text(lead, demoUrl) : null;
 }
+// Tar adressens domän emot mejl? (src/mailhost.js, Atlas EW-MXGATE 2026-12-23: 12 av 999 företag i poolerna hade ingen
+// e-postserver = säker studs.) Svaret sparas på alla företag med samma domän (30 dagar, nekat 7). memo = svar i denna körning.
+// { hold: skäl | null, looked: gjorde en DNS-fråga, failedOpen: DNS-tjänsten svarade inte (släpps igenom, loggas) }.
+async function mailHostCheck(env, lead, fetchFn, memo, now = new Date()) {
+  if (MH.fresh(lead, now)) return { hold: MH.holdReason(lead, now) };
+  const dom = MH.domainOf(lead.email);
+  let r = memo.get(dom), asked = 0;
+  if (!r) {
+    r = await MH.lookup(dom, { fetchFn: (...a) => { asked++; return fetchFn(...a); }, base: env.DNS_API_BASE || MH.DNS_API_BASE });
+    memo.set(dom, r);
+    if (MH.TTL_DAYS[r.host] && dom) {
+      await env.DB.prepare(`UPDATE leads SET mail_host = ?, mail_host_at = datetime('now') WHERE substr(lower(trim(email)), ?) = ?`)
+        .bind(r.host, -(dom.length + 1), '@' + dom).run();
+    }
+  }
+  const looked = asked > 0;
+  if (r.host === null) { console.error('e-postserverkontroll: DNS svarade inte, släpps igenom:', dom, r.error); return { hold: null, looked, failedOpen: r.error }; }
+  if (r.host === 'dns_fail') return { hold: MH.DNS_FAIL, looked };
+  return { hold: MH.HOLD[r.host] || null, looked };
+}
 const logEvent = (env, lead_id, kind, step, detail) => env.DB.prepare('INSERT INTO outreach_events (lead_id, kind, step, detail) VALUES (?, ?, ?, ?)').bind(lead_id, kind, step, detail == null ? null : String(detail).slice(0, 300));
 
 async function planOutreachDay(env, s, date, mode, site) {
@@ -1010,7 +1033,7 @@ async function planOutreachDay(env, s, date, mode, site) {
     const demo = step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}`
       : await env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(lead.id).first('slug').then(x => x && `${site}/demo/${x}`);
     const msg = stepText(lead, step, demo, site);
-    const d = Q.decide(lead, step, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: date, settings: s, msg });
+    const d = Q.decide(lead, step, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: date, settings: s, msg, now: new Date() });
     if (!d.send) { skipped.push(lead.id); stmts.push(logEvent(env, lead.id, 'skip', step, d.reason)); return; }
     items.push({ id: lead.id, industry: lead.kind || null, step });
   };
@@ -1046,8 +1069,10 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   const ownDemo = await env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(lead.id).first('slug');
   const demoUrl = ownDemo ? `${site}/demo/${ownDemo}` : row.step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}` : null;
   const msg = stepText(lead, row.step, demoUrl, site);
-  const d = Q.decide(lead, row.step, { blocklist: ctx.block, contacted: ctx.contacted, events, history, today: date, settings: s, msg });
+  const d = Q.decide(lead, row.step, { blocklist: ctx.block, contacted: ctx.contacted, events, history, today: date, settings: s, msg, now: new Date() });
   if (!d.send) return done('skipped', d.reason, [logEvent(env, lead.id, 'skip', row.step, d.reason)]);
+  const mh = await mailHostCheck(env, lead, ctx.fetch, ctx.mailHosts ??= new Map());   // ingen e-postserver = säker studs
+  if (mh.hold) return done('skipped', mh.hold, [logEvent(env, lead.id, 'skip', row.step, mh.hold)]);
   const scb = await Q.scbFreshCheck(env, lead.org_nr, ctx.fetch);
   if (scb.ok === false) {
     return done('skipped', scb.reason, [logEvent(env, lead.id, 'restriction', row.step, scb.reason),
@@ -1250,9 +1275,11 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   const contacted = await contactedSet(env);
   const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(2000).all()).results
     .filter(r => !Q.personalAddress(r.email)).slice(0, HANDSEND_MAX * 6);   // annars kan personliga adresser fylla hela listan
-  let scbChecks = 0;
+  let scbChecks = 0, dnsLookups = 0;
+  const mailHosts = new Map(), now = new Date();
   for (const r of rows) {
     if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers: 50 anrop per begäran)
+    if (dnsLookups >= n * 3) break;                             // likaså högst 3 nya e-postserveruppslag per plats
     if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
     const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
     // 'none' = vår gratis kontroll hittade ingen hemsida. Med Google-nyckel inlagd väntar sådana företag på Googles
@@ -1263,8 +1290,12 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     const atlasCheck = env.GOOGLE_MAPS_KEY && lead.web_status === 'none' && !lead.google_checked_at;
     if (atlasCheck && !unchecked) { skipped.push({ id: lead.id, why: 'Google-kontroll saknas' }); continue; }
     const msg = O.firstMailText(lead, `${site}/demo/${demoSlug(lead.name) || 'x'}`, site);
-    const d = Q.decide(lead, 0, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: day, settings: s, msg });
+    const d = Q.decide(lead, 0, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: day, settings: s, msg, now });
     if (!d.send) { skipped.push({ id: lead.id, why: d.reason }); continue; }
+    // Före SCB-kontrollen: en adress utan e-postserver studsar säkert (Atlas EW-MXGATE). DNS nere = släpps igenom, märkt.
+    const mh = await mailHostCheck(env, lead, fetchFn, mailHosts, now);
+    if (mh.looked) dnsLookups++;
+    if (mh.hold) { skipped.push({ id: lead.id, why: mh.hold }); continue; }
     scbChecks++;
     const scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn);
     if (scb.ok === false) {
@@ -1274,7 +1305,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     }
     if (scb.ok !== true) { skipped.push({ id: lead.id, why: scb.reason }); continue; }
     const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, day) VALUES (?, 'first', 'hand', ?, ?) RETURNING id").bind(lead.id, msg.to, day).first();
-    try { picks.push({ ...(await item(lead, log.id, day)), ...(atlasCheck ? { web_check: 'atlas' } : {}) }); }
+    try { picks.push({ ...(await item(lead, log.id, day)), ...(atlasCheck ? { web_check: 'atlas' } : {}), ...(mh.failedOpen ? { mail_host: 'okänd (DNS svarade inte)' } : {}) }); }
     catch (e) {                                                 // ingen demo = inget mejl
       await env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = ? WHERE id = ?").bind('ingen demo: ' + String(e && e.message || e).slice(0, 200), log.id).run();
       skipped.push({ id: lead.id, why: 'ingen demo' }); continue;
@@ -1385,7 +1416,7 @@ async function api(req, env, path) {
     const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
     // Samma spärr som de automatiska och handskrivna mejlen (sequence.js staticGate): adminens "Nya att mejla" visar inte
     // företag som spärren stoppar (personlig adress, fel bransch, redan mejlat under en annan post ...). Atlas W46c, 2026-12-22.
-    const gateCtx = { blocklist: await getBlocklist(env), contacted: await contactedSet(env) };
+    const gateCtx = { blocklist: await getBlocklist(env), contacted: await contactedSet(env), now: new Date() };   // now: e-postserverkontrollens ålder
     for (const r of rows) r.gate = r.source === 'scb' && !r.emailed ? Q.staticGate(r, gateCtx) : null;
     const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
     return json({ leads: rows, demoViews: views, today: stockholmDay() });
