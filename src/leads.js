@@ -20,6 +20,16 @@ const BOOKING_HOSTS = {
 const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com', 'linkedin.com'];
 const NOT_HAIR = /(nagel|naglar|nail|frans|lash|brow|\bspa\b|skönhet|skonhet|massage|tatuer|tattoo|hudvård|hudvard|klinik|solarium|piercing)/i;
 const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff)/i;
+// Hantverkare (el, VVS, måleri) vars namn visar en annan bransch: solceller, fordonskylare, personaluthyrning på linjer,
+// industriell underentreprenad, säkerhet/larm, maskinuthyrning. Matchas på fold(namn). 2026-12-22 (Atlas W46): fångade 6 av 7
+// fel bransch bland 18 handkollade och 0 av de 172 andra mejlbara hantverksnamnen.
+const NOT_TRADE = /(solcell|kylar|linje|underentrepren|sakerhet|maskin)/;
+const TRADE_KINDS = ['trades', 'plumbing', 'painting'];
+export function wrongTrade(lead) {
+  if (!TRADE_KINDS.includes(lead && lead.kind)) return null;
+  const m = fold(lead.name).match(NOT_TRADE);
+  return m ? 'Namnet tyder på annan bransch (' + m[1] + ')' : null;
+}
 const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
 // Webbhotellens egna "tom domän"-sidor, känns igen på titeln (deras text är lång nog att annars se ut som en riktig sida).
 const PARKED_TITLE = /(parkerad hos|domain reserved|hosted by one\.com|^internet\.se$)/i;
@@ -126,6 +136,8 @@ export function judgeLead(lead, blocklist = []) {
   const h = hostOf(lead.website);
   if (!out.chain && h && blockHosts.includes(h)) { out.chain = 1; out.chain_reason = 'Hemsidan tillhör en kedja (' + h + ')'; }
   if (NOT_HAIR.test(lead.name || '') && !IS_HAIR.test(lead.name || '')) out.unsure = 'Namnet tyder på annan verksamhet än frisör';
+  const wt = wrongTrade(lead);
+  if (wt) out.unsure = wt;
   return out;
 }
 
