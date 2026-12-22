@@ -1,0 +1,10 @@
+# Cloudflare static-asset headers (W52, 2026-12-22). The Worker (src/worker.js) never sees these files: only /admin, /api/*
+# and /demo/* run the Worker (run_worker_first in wrangler.jsonc), and rules here are not applied to Worker responses.
+# Without this file Cloudflare sends "max-age=0, must-revalidate", so a returning visitor asks again for every font and photo.
+# Only fonts and images get a lifetime; their names do not change between versions, so it is days, not a year, and no
+# "immutable". HTML, fonts.css, /api and /demo keep the default (always checked), so a new page text shows at once.
+# Compression (gzip/brotli) is already done by Cloudflare; nothing to add for it here. Tested in tests/static-headers.test.mjs.
+/fonts/*/*
+  Cache-Control: public, max-age=2592000
+/img/*
+  Cache-Control: public, max-age=604800

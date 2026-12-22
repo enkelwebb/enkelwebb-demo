@@ -13,7 +13,7 @@ function makeContext(file, search = '') {
     return nodes.get(id);
   };
   const context = {
-    console:{error(){}}, URLSearchParams, AbortController, Date, location:{search},
+    console:{error(){}}, URLSearchParams, URL, AbortController, Date, location:{search},
     setTimeout(){return 1;}, clearTimeout(){}, alert(){},
     document:{getElementById:el, createElement:()=>({textContent:''}), querySelectorAll(){return [];}, addEventListener(){}, querySelector(selector){
       if(selector.includes('name="paket"')) return el('package');
@@ -36,6 +36,7 @@ function makeContext(file, search = '') {
   el('package').value='Grundpaket — 3 000 kr';
   el('publishing').value='nej';
   el('pkg2').checked=false;
+  el('f-telefon').value='070-555 01 01'; el('f-epost').value='test@example.com';   // W52: phone and e-mail are checked for shape
   const form={action:'/api/order',dataset:{},reportValidity:()=>true,entries:[['foretagsnamn','Test'],['bokningslank','https://example.com/book'],['om_oss','Premium only'],['team_namn_1','Premium only'],['villkor_godkanda','ja']]};
   return {context,el,form,event:{target:form,preventDefault(){}}};
 }
@@ -68,7 +69,7 @@ function makeContext(file, search = '') {
     ok(c.context.successes===1,file+': accepted order succeeds');
     ok(submitted.get('bokningslank')==='https://example.com/book',file+': booking link included');
     ok(!submitted.has('om_oss')&&!submitted.has('team_namn_1'),file+': basic order excludes premium content');
-    ok(c.el('hidden-replyto').value==='Test',file+': reply address set');
+    ok(c.el('hidden-replyto').value==='test@example.com',file+': reply address set');
     await c.context.submitOrder(c.event);
     ok(c.context.successes===1,file+': duplicate submit blocked');
     c=makeContext(file); c.el('pkg2').checked=true;
@@ -107,6 +108,26 @@ function makeContext(file, search = '') {
     await c.context.submitOrder(c.event);
     ok(!submitted.has('omdomen'),file+': salon Grund order drops reviews');
     ok(c.context.esc('<img src=x onerror=alert(1)>').startsWith('&lt;img'),file+': preview HTML escaped');
+    // W52: errors are shown under the fields in Swedish, never in an alert box; wrong shapes stop the order
+    const src=fs.readFileSync(path.join(root,file),'utf8');
+    ok(!/\balert\(/.test(src)&&/<form id="orderForm"[^>]*novalidate/.test(src),file+': no alert(), own Swedish checks (novalidate)');
+    for(const [field,value] of [['f-epost','ingen-snabel-a'],['f-telefon','ring mig']]){
+      c=makeContext(file); c.el(field).value=value; let sent=0; c.context.fetch=async()=>{sent++;};
+      await c.context.submitOrder(c.event);
+      ok(sent===0&&!c.form.dataset.sending,file+': '+field+' "'+value+'" stops the order');
+    }
+    c=makeContext(file); c.el('f-epost').value=''; let sent=0; c.context.fetch=async()=>{sent++; return {ok:true,json:async()=>({ok:true})};};
+    await c.context.submitOrder(c.event);
+    ok(sent===1,file+': phone alone is enough');
+    c=makeContext(file); Object.assign(c.el('f-bokning'),{name:'bokningslank',value:'bokadirekt.se/places/prov-123'});
+    await c.context.submitOrder(c.event);
+    ok(c.el('f-bokning').value==='https://bokadirekt.se/places/prov-123'&&c.context.successes===1,file+': booking link without https gets it and the order goes');
+    c=makeContext(file); Object.assign(c.el('f-bokning'),{name:'bokningslank',value:'min bokning'});
+    await c.context.submitOrder(c.event);
+    ok(c.context.successes===0,file+': a booking link that is no address stops the order');
+    c=makeContext(file,'?bransch=el'); Object.assign(c.el('f-bokning'),{name:'omrade',value:'Uppsala med omnejd'});
+    await c.context.submitOrder(c.event);
+    ok(c.context.successes===1,file+': trades area field is free text');
   }
   for(const file of fs.readdirSync(root).filter(f=>f.endsWith('.html'))){
     const text=fs.readFileSync(path.join(root,file),'utf8');

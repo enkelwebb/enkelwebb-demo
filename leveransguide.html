@@ -4,7 +4,12 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex"/>
+<meta name="description" content="Så laddar du upp din färdiga hemsida från EnkelWebben: vad som finns i .zip-filen, val av webbhotell och domän, och uppladdning steg för steg."/>
+<meta name="theme-color" content="#141210"/>
 <title>EnkelWebben — Leveransguide</title>
+<!-- W52: rubrikens och brödtextens typsnitt hämtas direkt, så texten inte hoppar när de byts in (layout shift) -->
+<link rel="preload" href="fonts/syne/normal-400-500-600-700-800-latin.woff2" as="font" type="font/woff2" crossorigin/>
+<link rel="preload" href="fonts/epilogue/normal-300-400-500-600-700-latin.woff2" as="font" type="font/woff2" crossorigin/>
 <link href="fonts/fonts.css" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -17,7 +22,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 .header{border-bottom:2px solid #141210;padding-bottom:32px;margin-bottom:48px;}
 .brand{font-family:'Syne',sans-serif;font-size:0.78rem;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:#3D5A45;margin-bottom:12px;}
 .header h1{font-family:'Syne',sans-serif;font-size:2.2rem;font-weight:800;line-height:1.05;letter-spacing:-0.02em;color:#141210;margin-bottom:8px;}
-.header p{font-size:0.88rem;color:#7A756E;line-height:1.6;}
+.header p{font-size:0.88rem;color:#5E574E;line-height:1.6;}
 
 /* INTRO BOX */
 .intro-box{background:#141210;color:#F2EFE9;padding:28px 32px;margin-bottom:48px;}
@@ -26,7 +31,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 
 /* SECTION */
 .section{margin-bottom:48px;}
-.section-label{font-size:0.62rem;letter-spacing:0.25em;text-transform:uppercase;color:#C4BDB4;margin-bottom:8px;}
+.section-label{font-size:0.62rem;letter-spacing:0.25em;text-transform:uppercase;color:#5E574E;margin-bottom:8px;}
 .zip-note{font-size:0.88rem;line-height:1.7;color:#5A544D;margin-bottom:16px;}
 .section h2{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;letter-spacing:-0.01em;color:#141210;margin-bottom:20px;padding-bottom:10px;border-bottom:1px solid #E0DAD2;}
 
@@ -34,9 +39,9 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 .steps{display:flex;flex-direction:column;gap:0;}
 .step{display:grid;grid-template-columns:48px 1fr;gap:20px;padding:18px 0;border-bottom:1px solid #E0DAD2;align-items:start;}
 .step:last-child{border-bottom:none;}
-.step-num{font-family:'Syne',sans-serif;font-size:0.7rem;font-weight:700;color:#C4BDB4;background:#E0DAD2;padding:4px 8px;text-align:center;margin-top:2px;}
+.step-num{font-family:'Syne',sans-serif;font-size:0.7rem;font-weight:700;color:#5E574E;background:#E0DAD2;padding:4px 8px;text-align:center;margin-top:2px;}
 .step-content h3{font-family:'Syne',sans-serif;font-size:0.9rem;font-weight:700;color:#141210;margin-bottom:5px;}
-.step-content p{font-size:0.83rem;color:#7A756E;line-height:1.65;}
+.step-content p{font-size:0.83rem;color:#5E574E;line-height:1.65;}
 .step-content code{font-size:0.8rem;background:#E0DAD2;padding:2px 7px;color:#141210;font-family:monospace;}
 .step-content .tip{font-size:0.76rem;color:#3D5A45;margin-top:6px;padding:6px 10px;background:#EAF2EB;border-left:2px solid #3D5A45;}
 
@@ -46,33 +51,33 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 .file-item:last-child{border-bottom:none;}
 .file-icon{font-size:1.1rem;flex-shrink:0;margin-top:1px;}
 .file-name{font-family:monospace;font-size:0.82rem;font-weight:600;color:#141210;margin-bottom:3px;}
-.file-desc{font-size:0.78rem;color:#7A756E;}
+.file-desc{font-size:0.78rem;color:#5E574E;}
 
 /* PROVIDERS TABLE */
 .providers{width:100%;border-collapse:collapse;margin-top:4px;}
-.providers th{font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:#C4BDB4;padding:8px 12px;text-align:left;font-weight:400;border-bottom:1.5px solid #E0DAD2;}
+.providers th{font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:#5E574E;padding:8px 12px;text-align:left;font-weight:400;border-bottom:1.5px solid #E0DAD2;}
 .providers td{padding:12px;font-size:0.82rem;border-bottom:1px solid #E0DAD2;vertical-align:top;}
 .providers td:first-child{font-weight:500;color:#141210;}
-.providers td{color:#7A756E;}
+.providers td{color:#5E574E;}
 .providers tr:last-child td{border-bottom:none;}
 .badge{display:inline-block;font-size:0.65rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;padding:2px 7px;background:#EAF2EB;color:#3D5A45;margin-left:6px;}
 
 /* CONTACT BOX */
 .contact-box{background:#FAFAF8;border:1.5px solid #E0DAD2;padding:24px 28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;}
-.contact-item-label{font-size:0.62rem;letter-spacing:0.2em;text-transform:uppercase;color:#C4BDB4;margin-bottom:6px;}
+.contact-item-label{font-size:0.62rem;letter-spacing:0.2em;text-transform:uppercase;color:#5E574E;margin-bottom:6px;}
 .contact-item-val{font-size:0.88rem;color:#141210;}
 .contact-item-val a{color:#3D5A45;text-decoration:none;}
 
 /* NOT INCLUDED */
 .not-included{background:#FAFAF8;border:1.5px solid #E0DAD2;padding:20px 24px;}
-.ni-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #E0DAD2;font-size:0.82rem;color:#7A756E;}
+.ni-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #E0DAD2;font-size:0.82rem;color:#5E574E;}
 .ni-item:last-child{border-bottom:none;}
-.ni-item::before{content:'×';color:#C4BDB4;font-weight:700;font-size:0.85rem;flex-shrink:0;width:16px;}
+.ni-item::before{content:'×';color:#5E574E;font-weight:700;font-size:0.85rem;flex-shrink:0;width:16px;}
 
 /* FOOTER */
 .footer{border-top:1px solid #E0DAD2;padding-top:28px;margin-top:48px;display:flex;justify-content:space-between;align-items:center;}
 .footer-logo{font-family:'Syne',sans-serif;font-size:0.82rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#141210;}
-.footer-copy{font-size:0.72rem;color:#C4BDB4;}
+.footer-copy{font-size:0.72rem;color:#5E574E;}
 
 @media(max-width:600px){
   .page{padding:32px 20px;}
@@ -100,7 +105,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   .providers th:nth-child(2),.providers td:nth-child(2){width:50%;}
   .providers td{padding:10px 4px;overflow-wrap:anywhere;}
 }
-.contact-item-val a{display:inline-block;padding:10px 0;margin:-10px 0;}
+.contact-item-val a{display:inline-flex;align-items:center;min-height:44px;padding:0;margin:-15px 0;}
 </style>
 </head>
 <body>
@@ -152,7 +157,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Steg 2</div>
     <h2>Välj webbhotell &amp; domän</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Du behöver ett webbhotell och en domän, och betalar båda direkt till leverantören. Första året är ofta kraftigt rabatterat, så jämför priset <strong>efter</strong> rabatten. Nedan är fyra alternativ. Priserna läste vi på deras sidor den 21 december 2026 och de kan ha ändrats:</p>
+    <p style="font-size:0.85rem;color:#5E574E;margin-bottom:16px;line-height:1.6">Du behöver ett webbhotell och en domän, och betalar båda direkt till leverantören. Första året är ofta kraftigt rabatterat, så jämför priset <strong>efter</strong> rabatten. Nedan är fyra alternativ. Priserna läste vi på deras sidor den 21 december 2026 och de kan ha ändrats:</p>
     <table class="providers">
       <thead>
         <tr><th>Leverantör</th><th>Pris</th><th>Kommentar</th></tr>
@@ -240,7 +245,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Steg 4</div>
     <h2>Bli hittad på Google</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Många hittar ett företag via rutan med karta, öppettider och telefonnummer i Google. Den kommer från Googles företagsprofil, som är gratis. Lägg in din nya hemsida där när den är uppe.</p>
+    <p style="font-size:0.85rem;color:#5E574E;margin-bottom:16px;line-height:1.6">Många hittar ett företag via rutan med karta, öppettider och telefonnummer i Google. Den kommer från Googles företagsprofil, som är gratis. Lägg in din nya hemsida där när den är uppe.</p>
     <div class="steps">
       <div class="step">
         <span class="step-num">01</span>
@@ -272,7 +277,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Att tänka på</div>
     <h2>Din bokningsknapp</h2>
-    <p style="font-size:0.85rem;color:#7A756E;line-height:1.65">Har din hemsida en bokningsknapp som är länkad till Bokadirekt eller en annan bokningssida? Om länken förändras eller om du byter bokningssystem behöver länken i hemsidan uppdateras. Kontakta EnkelWebben för hjälp med det, eller sök på <code>bokadirekt.se</code> i filen för att hitta länken och byta ut den själv.</p>
+    <p style="font-size:0.85rem;color:#5E574E;line-height:1.65">Har din hemsida en bokningsknapp som är länkad till Bokadirekt eller en annan bokningssida? Om länken förändras eller om du byter bokningssystem behöver länken i hemsidan uppdateras. Kontakta EnkelWebben för hjälp med det, eller sök på <code>bokadirekt.se</code> i filen för att hitta länken och byta ut den själv.</p>
   </div>
 
   <!-- SECTION: INGÅR INTE -->
@@ -292,7 +297,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Behöver du hjälp?</div>
     <h2>Kontakta EnkelWebben</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Har du frågor om din hemsida, behöver en ändring eller vill ha hjälp med uppladdning? Hör av dig så hjälper vi dig.</p>
+    <p style="font-size:0.85rem;color:#5E574E;margin-bottom:16px;line-height:1.6">Har du frågor om din hemsida, behöver en ändring eller vill ha hjälp med uppladdning? Hör av dig så hjälper vi dig.</p>
     <div class="contact-box">
       <div>
         <div class="contact-item-label">E-post</div>
