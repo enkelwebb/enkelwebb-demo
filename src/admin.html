@@ -771,6 +771,10 @@ const NICHE_LINE = {
   trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   plumbing: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   painting: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
+// Utan egen demo länkar mejlet en påhittad firmas exempelsida: inget 'era' / 'er bokning' om den (W49i, samma som outreach.js).
+const EXAMPLE_LINE = {
+  salon: 'Den visar tjänster och priser och har en knapp direkt till bokningen.',
+  beauty: 'Den visar behandlingar och priser, adress och öppettider, och har en länk till bokningen.' };
 const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html', painting: '/mall3-maleri.html' };
 // Underskriftens länk: hantverkare får startsidan med sin egen branschs ord (samma som demosidans banner, W48b).
 const HOME_PAGE = { trades: '/?bransch=el', plumbing: '/?bransch=vvs', painting: '/?bransch=maleri' };
@@ -785,8 +789,9 @@ async function ensureDemo(l) {
 function firstMailFor(l, demoUrl = l._demo) {
   const name = l.name || 'er salong';
   const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
-  // En rad per stycke (telefonen bryter själv). Exempelsidan är en påhittad salong: 'era tjänster' bara på egen demo (W49h).
-  const niche = demoUrl ? NICHE_LINE[l.kind] || NICHE_LINE.salon : (NICHE_LINE[l.kind] || NICHE_LINE.salon).replace('Den visar era tjänster', 'Den visar tjänster');
+  // En rad per stycke (telefonen bryter själv). Exempelsidan är en påhittad firma: 'era' bara på egen demo (W49h, W49i).
+  const k = NICHE_LINE[l.kind] ? l.kind : 'salon';
+  const niche = demoUrl ? NICHE_LINE[k] : EXAMPLE_LINE[k] || NICHE_LINE[k];
   const body = ['Hej!', '',
     `Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för ${name} i ${l.city || l.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
     demoUrl || `${SITE}${EXAMPLE_PAGE[l.kind] || '/mall1.html'}`, '',

@@ -40,6 +40,11 @@ const NICHE_LINE = {
   trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   plumbing: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   painting: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
+// W49i (2026-12-22): with no own demo the mail links another, made-up company's example page, so the salon and beauty
+// lines don't call what it shows 'era' / 'er bokning'. Demo mails keep NICHE_LINE. admin.html has the same map.
+const EXAMPLE_LINE = {
+  salon: 'Den visar tjänster och priser och har en knapp direkt till bokningen.',
+  beauty: 'Den visar behandlingar och priser, adress och öppettider, och har en länk till bokningen.' };
 // Example template linked when no own demo could be made (same per kind as the demo pages).
 export const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html', painting: '/mall3-maleri.html' };
 
@@ -56,8 +61,9 @@ export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
   const name = displayName(lead.name) || 'er salong';
   const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
   // W49h (walk 2026-12-22): one line per paragraph, so a phone wraps the text to its own width (fixed lines broke
-  // raggedly mid-sentence). The example page is another, made-up salon: 'era tjänster' only when it is their own demo.
-  const niche = demoUrl ? NICHE_LINE[lead.kind] || NICHE_LINE.salon : (NICHE_LINE[lead.kind] || NICHE_LINE.salon).replace('Den visar era tjänster', 'Den visar tjänster');
+  // raggedly mid-sentence). The example page is another, made-up company: 'era' only when it is their own demo (W49i).
+  const k = NICHE_LINE[lead.kind] ? lead.kind : 'salon';
+  const niche = demoUrl ? NICHE_LINE[k] : EXAMPLE_LINE[k] || NICHE_LINE[k];
   const body = ['Hej!', '',
     `Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för ${name} i ${lead.city || lead.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
     demoUrl || `${site}${EXAMPLE_PAGE[lead.kind] || '/mall1.html'}`, '',

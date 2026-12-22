@@ -42,13 +42,16 @@ let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok
 // 1. The text is word for word the admin's firstMailFor (approved template).
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
-const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/const HOME_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
+const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/const HOME_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
 for (const [lead, demo] of [[{ name: 'Hårstudio Åsa AB', city: 'Gävle', email: 'info@asa.se', kind: 'salon' }, 'https://enkelwebben.se/demo/harstudio-asa-ab'],
   [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null],
   [{ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, 'https://enkelwebben.se/demo/gavle-el-ab'],
   [{ name: 'Falu El AB', area: 'Falun', email: 'a@faluel.se', kind: 'trades' }, null],
   [{ name: 'Gävle Rör AB', city: 'Gävle', email: 'info@gavleror.se', kind: 'plumbing' }, 'https://enkelwebben.se/demo/gavle-ror-ab'],
-  [{ name: 'Gävle Måleri AB', city: 'Gävle', email: 'info@gavlemaleri.se', kind: 'painting' }, null]]) {
+  [{ name: 'Gävle Måleri AB', city: 'Gävle', email: 'info@gavlemaleri.se', kind: 'painting' }, null],
+  [{ name: 'Hår AB', city: 'Gävle', email: 'a@har.se', kind: 'salon' }, null],
+  [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, 'https://enkelwebben.se/demo/skonhet-ab'],
+  [{ name: 'Okänd AB', city: 'Gävle', email: 'a@okand.se', kind: 'car' }, null]]) {
   const a = adminFirstMailFor(lead, demo), w = O.firstMailText(lead, demo);
   eq(a.text, `Till: ${w.to}\nÄmne: ${w.subject}\n\n${w.body.replace(/\r\n/g, '\n')}`, 'same text as the admin for ' + (lead.name || 'no name'));
 }
@@ -93,7 +96,13 @@ ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('nej tack'), 'opt-ou
       ok(lines.includes(`Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för X AB i Gävle, ${demo ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'}`), 'intro on one line: ' + k);
     }
   const sal = demo => O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: 'salon' }, demo).body;
-  ok(!sal(null).includes('era tjänster') && sal(null).includes('\r\nDen visar tjänster och priser och har en knapp direkt till er bokning.\r\n'), 'no-demo mail: "Den visar tjänster"');
+  ok(!sal(null).includes('era tjänster') && sal(null).includes('\r\nDen visar tjänster och priser och har en knapp direkt till bokningen.\r\n'), 'no-demo mail: "Den visar tjänster ... till bokningen"');
+  // W49i: the example page belongs to a made-up company, so the no-demo salon/beauty line says nothing is 'theirs'.
+  for (const k of ['salon', 'beauty', undefined]) {
+    const line = O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, null).body.split('\r\n').find(x => x.startsWith('Den visar'));
+    ok(line && !/\b(era|er|ni)\b/.test(line), `no-demo line about the example page has no era/er/ni (${k}): "${line}"`);
+  }
+  ok(O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: 'beauty' }, null).body.includes('\r\nDen visar behandlingar och priser, adress och öppettider, och har en länk till bokningen.\r\n'), 'no-demo beauty line');
   ok(sal('https://enkelwebben.se/demo/x-ab').includes('\r\nDen visar era tjänster och priser och har en knapp direkt till er bokning.\r\n'), 'own demo keeps "era tjänster"');
   ok(!O.firstMailText({ email: 'x@y.se' }, null).body.includes('era tjänster'), 'no name, no demo: "tjänster"');
 }
@@ -277,7 +286,7 @@ console.log(`outreach: ${n} checks passed`);
 
 // Beauty (W48a): the line describes what the beauty demo (mall1) shows. mall1 has no gallery, so no promise of one.
 {
-  const b = O.firstMailText({ name: 'Skönhet AB', city: 'Falun', email: 'a@b.se', kind: 'beauty' }, null);
+  const b = O.firstMailText({ name: 'Skönhet AB', city: 'Falun', email: 'a@b.se', kind: 'beauty' }, 'https://enkelwebben.se/demo/skonhet-ab');
   assert.ok(b.body.includes('Den visar era behandlingar och priser, var ni finns och när ni har öppet, och har en länk till bokningen.'), 'beauty line: treatments, prices, address, hours, booking');
   assert.ok(!/bilder på ert arbete|galleri/i.test(b.body), 'beauty mail promises no gallery (mall1 has none)');
   assert.ok(!/galleri|gallery/i.test(readFileSync(new URL('../mall1.html', import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/g, '')), 'mall1 really has no gallery');
