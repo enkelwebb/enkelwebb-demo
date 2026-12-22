@@ -42,15 +42,34 @@ let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok
 // 1. The text is word for word the admin's firstMailFor (approved template).
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
-const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
+const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/const HOME_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
 for (const [lead, demo] of [[{ name: 'Hårstudio Åsa AB', city: 'Gävle', email: 'info@asa.se', kind: 'salon' }, 'https://enkelwebben.se/demo/harstudio-asa-ab'],
   [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null],
   [{ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, 'https://enkelwebben.se/demo/gavle-el-ab'],
-  [{ name: 'Falu El AB', area: 'Falun', email: 'a@faluel.se', kind: 'trades' }, null]]) {
+  [{ name: 'Falu El AB', area: 'Falun', email: 'a@faluel.se', kind: 'trades' }, null],
+  [{ name: 'Gävle Rör AB', city: 'Gävle', email: 'info@gavleror.se', kind: 'plumbing' }, 'https://enkelwebben.se/demo/gavle-ror-ab'],
+  [{ name: 'Gävle Måleri AB', city: 'Gävle', email: 'info@gavlemaleri.se', kind: 'painting' }, null]]) {
   const a = adminFirstMailFor(lead, demo), w = O.firstMailText(lead, demo);
   eq(a.text, `Till: ${w.to}\nÄmne: ${w.subject}\n\n${w.body.replace(/\r\n/g, '\n')}`, 'same text as the admin for ' + (lead.name || 'no name'));
 }
 ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('enkelwebben.se/integritet'), 'privacy line');
+// W48b (2026-12-22): the mail says what the front page says. Hosting price 'utan moms'; the signature sends trades
+// leads to the front page in their trade's words (same link as the demo banner), salons and beauty to plain enkelwebben.se.
+{ const { homeLink } = await import('../src/demo.js');
+  const sig = kind => O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind }, null).body.split('\r\n').find(x => x.startsWith('EnkelWebben – '));
+  eq(sig('trades'), 'EnkelWebben – https://enkelwebben.se/?bransch=el', 'electrician signature: el front page');
+  eq(sig('plumbing'), 'EnkelWebben – https://enkelwebben.se/?bransch=vvs', 'plumber signature: vvs front page');
+  eq(sig('painting'), 'EnkelWebben – https://enkelwebben.se/?bransch=maleri', 'painter signature: maleri front page');
+  for (const k of ['trades', 'plumbing', 'painting']) eq(sig(k), 'EnkelWebben – ' + homeLink(k), 'signature = demo banner link for ' + k);
+  for (const k of ['salon', 'beauty', undefined]) eq(sig(k), 'EnkelWebben – enkelwebben.se', 'plain signature for ' + k);
+  for (const k of ['salon', 'trades']) {
+    const b = O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, 'https://enkelwebben.se/demo/x-ab').body.replace(/\r\n/g, ' ');
+    ok(b.includes('från ungefär 350 kr om året utan moms.'), 'hosting price without VAT, like the site: ' + k);
+  }
+  const { textGate } = await import('../src/sequence.js');
+  for (const k of ['salon', 'beauty', 'trades', 'plumbing', 'painting'])
+    eq(textGate(O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, 'https://enkelwebben.se/demo/x-ab')), null, 'textGate passes: ' + k);
+}
 ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('nej tack'), 'opt-out line');
 ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('SCB:s företagsregister'), 'SCB source line');
 

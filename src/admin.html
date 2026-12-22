@@ -772,6 +772,8 @@ const NICHE_LINE = {
   plumbing: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   painting: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
 const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html', painting: '/mall3-maleri.html' };
+// Underskriftens länk: hantverkare får startsidan med sin egen branschs ord (samma som demosidans banner, W48b).
+const HOME_PAGE = { trades: '/?bransch=el', plumbing: '/?bransch=vvs', painting: '/?bransch=maleri' };
 // Egen demosida per salong (enkelwebben.se/demo/<namn>, dold för Google, raderas efter 30 dagar). Den skapas när du
 // trycker Skriv mejl eller Kopiera text. Gick det inte, säger mejlet ärligt att länken är ett exempel.
 async function ensureDemo(l) {
@@ -789,10 +791,10 @@ function firstMailFor(l, demoUrl = l._demo) {
     demoUrl || `${SITE}${EXAMPLE_PAGE[l.kind] || '/mall1.html'}`, '',
     NICHE_LINE[l.kind] || NICHE_LINE.salon, '',
     'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Domän och webbhotell betalar ni',
-    'själva, från ungefär 350 kr om året. Vill ni ha den kan jag anpassa texter och bilder efter er,',
-    'och hjälpa till att lägga upp den om ni vill.', '',
+    'själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa texter och bilder',
+    'efter er, och hjälpa till att lägga upp den om ni vill.', '',
     'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
-    'Vänliga hälsningar', 'Oliver Norr Wass', 'EnkelWebben – enkelwebben.se', '',
+    'Vänliga hälsningar', 'Oliver Norr Wass', `EnkelWebben – ${HOME_PAGE[l.kind] ? SITE + HOME_PAGE[l.kind] : 'enkelwebben.se'}`, '',
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
     'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
   return { href: `mailto:${l.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${l.email}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };

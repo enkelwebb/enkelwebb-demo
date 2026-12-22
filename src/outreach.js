@@ -5,6 +5,7 @@
 // The pick rule and the text are the same as the admin's 'Nya att mejla' list (admin.html firstMail / firstMailFor).
 
 import { displayName } from './names.js';
+import { homeLink } from './demo.js';
 
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
@@ -42,6 +43,14 @@ const NICHE_LINE = {
 // Example template linked when no own demo could be made (same per kind as the demo pages).
 export const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html', painting: '/mall3-maleri.html' };
 
+// Signature link (W48b, 2026-12-22): plain enkelwebben.se shows salon words, so trades leads get the front page in
+// their own trade's words (demo.homeLink, same link as the demo banner). Salons and beauty keep plain enkelwebben.se.
+// Price line says 'utan moms' like the front page. admin.html HOME_PAGE must give the same links.
+export function signatureLink(kind) {
+  const home = homeLink(kind);
+  return home.includes('?') ? home : 'enkelwebben.se';
+}
+
 // Word for word the admin's firstMailFor (approved template, outbox/enkelwebben-outreach-template.md).
 export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
   const name = displayName(lead.name) || 'er salong';
@@ -52,10 +61,10 @@ export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
     demoUrl || `${site}${EXAMPLE_PAGE[lead.kind] || '/mall1.html'}`, '',
     NICHE_LINE[lead.kind] || NICHE_LINE.salon, '',
     'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Domän och webbhotell betalar ni',
-    'själva, från ungefär 350 kr om året. Vill ni ha den kan jag anpassa texter och bilder efter er,',
-    'och hjälpa till att lägga upp den om ni vill.', '',
+    'själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa texter och bilder',
+    'efter er, och hjälpa till att lägga upp den om ni vill.', '',
     'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
-    'Vänliga hälsningar', 'Oliver Norr Wass', 'EnkelWebben – enkelwebben.se', '',
+    'Vänliga hälsningar', 'Oliver Norr Wass', `EnkelWebben – ${signatureLink(lead.kind)}`, '',
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
     'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
   return { to: String(lead.email).trim(), subject, body };
