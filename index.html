@@ -530,6 +530,7 @@
     .footer-links { display: flex; flex-wrap: wrap; gap: 0 24px; margin: -12px 0 -4px; }
     .footer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 3px; }
     .footer-links a:hover { color: var(--green); }
+    .footer-trades { grid-column: 1 / -1; align-items: center; margin: 8px 0 -12px; padding-top: 8px; border-top: 1px solid var(--rule); }
 
     /* ── INGLIDNING (bara med skript, se html.js) ── */
     .js .reveal { opacity: 0; transform: translateY(12px); transition: opacity 500ms var(--ease), transform 500ms var(--ease); }
@@ -866,15 +867,16 @@
       <a href="/integritet">Integritet</a>
       <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>
     </div>
-    <div class="footer-links" aria-label="Hemsida för din bransch">
+    <p>© <span id="year">2026</span> EnkelWebben · Alla rättigheter förbehållna</p>
+    <p>Företagsuppgifter: Oliver Norr Wass (enskild firma) · Godkänd för F-skatt · Mjölnaregatan 16 lgh 2407, 461 32 Trollhättan</p>
+    <nav class="footer-links footer-trades" aria-label="Hemsida för din bransch">
+      <span>Hemsida för:</span>
       <a href="/hemsida-for-frisorer">Frisörer</a>
       <a href="/hemsida-for-skonhetssalonger">Skönhetssalonger</a>
       <a href="/hemsida-for-elektriker">Elektriker</a>
       <a href="/hemsida-for-vvs">VVS</a>
       <a href="/hemsida-for-malare">Målare</a>
-    </div>
-    <p>© <span id="year">2026</span> EnkelWebben · Alla rättigheter förbehållna</p>
-    <p>Företagsuppgifter: Oliver Norr Wass (enskild firma) · Godkänd för F-skatt · Mjölnaregatan 16 lgh 2407, 461 32 Trollhättan</p>
+    </nav>
   </footer>
 
   <script>
