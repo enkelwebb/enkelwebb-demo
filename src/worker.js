@@ -1334,6 +1334,10 @@ async function api(req, env, path) {
   }
   if (path === 'leads' && req.method === 'GET') {
     const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
+    // Samma spärr som de automatiska och handskrivna mejlen (sequence.js staticGate): adminens "Nya att mejla" visar inte
+    // företag som spärren stoppar (personlig adress, fel bransch, redan mejlat under en annan post ...). Atlas W46c, 2026-12-22.
+    const gateCtx = { blocklist: await getBlocklist(env), contacted: await contactedSet(env) };
+    for (const r of rows) r.gate = r.source === 'scb' && !r.emailed ? Q.staticGate(r, gateCtx) : null;
     const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
     return json({ leads: rows, demoViews: views, today: stockholmDay() });
   }
