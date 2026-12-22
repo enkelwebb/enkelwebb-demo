@@ -89,6 +89,48 @@ ok(!L.guessDomains('Freddes VVS AB', { email: 'kalle77@gmail.com' }).some(d => d
   eq([none.web_status, none.info.v], ['none', L.CHECK_V], '"ingen hemsida" sparar kontrollens version');
 }
 
+// Falsklarm från W41 (2026-12-22): webbhotellens tomma sidor, LinkedIn och fortnox.se gav "möjlig hemsida"
+{
+  const page = (title, text) => `<html><head><title>${title}</title></head><body>${text}</body></html>`;
+  const ad = 'Registrera en ny domän hos oss. Webbhotell, e-post och hemsidebyggare till bra priser. '.repeat(4);
+  const salon = page('Salong Exempel', 'Salong Exempel i Gävle, ring 026-12 34 56. Klippning och färg. '.repeat(4));
+  const web = {
+    'https://tomwebsupport.se/': page('Websupport | En av Europas största leverantörer av Webbhotell och Domännamn!',
+      '<h1>Det finns inget <br> på den här<br> domänen än</h1><p>Det kan finnas flera anledningar till att inget innehåll visas.</p>' + ad),
+    'https://tomdoman.se/': page('Domänen tomdoman.se är parkerad', '<h1>Domänen tomdoman.se är parkerad</h1>Den här domänen är aktiv, men har ännu inget innehåll. ' + ad),
+    'https://salongexempel.se/': salon,
+    'https://flyttat.se/': page('Flyttat Måleri', 'Domänen flyttat.se är vår nya adress. Flyttat Måleri i Gävle målar hus. '.repeat(3)),
+    'https://magnuslinde.se/': page('Magnus Linde | LinkedIn', 'Magnus Linde, målare i Gävle. Se hela profilen på LinkedIn. '.repeat(3)),
+    'https://fortnox.se/': page('Fortnox – bokföring', 'Bokföring och fakturering för företag i hela Sverige. '.repeat(6)),
+    'https://exempelbygg.se/': page('Exempelbygg', 'Exempelbygg bygger hus. '.repeat(6)),
+  };
+  const f = async u => {
+    if (!web[u]) throw new TypeError('fetch failed');
+    const final = u === 'https://magnuslinde.se/' ? 'https://se.linkedin.com/in/magnuslinde' : u;
+    return { ok: true, status: 200, url: final, headers: new Headers({ 'content-type': 'text/html' }), text: async () => web[u] };
+  };
+  const st = async l => (await L.checkLead({ city: 'Gävle', ...l }, f)).web_status;
+  // 1. Webbhotellens tomma sidor räknas som parkerade, både som angiven hemsida och som egen e-postdomän
+  ok(L.analyzeHtml(web['https://tomwebsupport.se/']).parked, 'Websupports tomma sida känns igen på rubriken');
+  eq(await st({ name: 'Tom AB', website: 'tomwebsupport.se' }), 'parked');
+  eq(await st({ name: 'Tom AB', email: 'info@tomwebsupport.se' }), 'none', 'Websupports tomma sida är ingen hemsida');
+  eq(await st({ name: 'Tom AB', website: 'tomdoman.se' }), 'parked', '"Domänen x.se är parkerad"');
+  eq(await st({ name: 'Tom AB', email: 'info@tomdoman.se' }), 'none');
+  ok(L.analyzeHtml(page('Domanen tomdoman.se ar parkerad', ad)).parked, 'utan å/ä/ö');
+  eq(await st({ name: 'Salong Exempel AB', website: 'salongexempel.se' }), 'ok', 'en vanlig salongssida är fortfarande en hemsida');
+  eq(await st({ name: 'Flyttat Måleri AB', website: 'flyttat.se' }), 'ok', '"Domänen x.se är" utan "parkerad" är en vanlig sida');
+  // 2. LinkedIn räknas som sociala medier
+  eq(L.classifyUrl('https://se.linkedin.com/in/x').kind, 'social');
+  eq(L.classifyUrl('https://www.linkedin.com/company/x').kind, 'social');
+  eq(L.classifyUrl('https://linkedinfo.se/').kind, 'site', 'bara linkedin.com, inte namnar');
+  eq(await st({ name: 'Magnus Linde AB' }), 'none', 'en gissad domän som leder till LinkedIn är ingen hemsida');
+  // 3. fortnox.se räknas som gratis e-post
+  eq(L.emailDomain('kund123@fortnox.se'), null);
+  eq(L.emailDomain('info@exempelbygg.se'), 'exempelbygg.se', 'ett vanligt företags domän är inte gratis e-post');
+  eq(await st({ name: 'Nagelstudio Exempel AB', email: 'kund123@fortnox.se' }), 'none', 'Fortnox sida är inte företagets');
+  eq(await st({ name: 'Annat AB', email: 'info@exempelbygg.se' }), 'possible', 'egen domän provas som förut');
+}
+
 // Låtsade hemsidor
 const sites = {
   'https://modern.se/': { status: 200, html: `<html><head><title>Modern Hår</title><meta name="viewport" content="width=device-width"></head><body>${'Välkommen till Modern Hår i Karlstad. '.repeat(10)} © 2026</body></html>` },

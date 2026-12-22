@@ -17,12 +17,15 @@ const BOOKING_HOSTS = {
   'vagaro.com': 'Vagaro', 'bokamera.se': 'BokaMera', 'boka.se': 'Boka.se', 'planway.com': 'Planway',
   'bokning.nu': 'Bokning.nu', 'zoezi.se': 'Zoezi', 'cliento.com': 'Cliento', 'booksy.com': 'Booksy', 'voady.se': 'Voady',
 };
-const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com'];
+const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com', 'linkedin.com'];
 const NOT_HAIR = /(nagel|naglar|nail|frans|lash|brow|\bspa\b|skönhet|skonhet|massage|tatuer|tattoo|hudvård|hudvard|klinik|solarium|piercing)/i;
 const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff)/i;
 const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
 // Webbhotellens egna "tom domän"-sidor, känns igen på titeln (deras text är lång nog att annars se ut som en riktig sida).
 const PARKED_TITLE = /(parkerad hos|domain reserved|hosted by one\.com|^internet\.se$)/i;
+// Samma sak känd på rubriken i sidans text: Websupports "Det finns inget på den här domänen än" (titeln är bara deras
+// reklam) och "Domänen x.se är parkerad" (2026-12-22, W41: båda räknades som "möjlig hemsida").
+const PARKED_TEXT = /(det finns inget p[åa] den h[äa]r dom[äa]nen [äa]n|dom[äa]nen [a-z0-9.-]+\.[a-z]{2,} [äa]r parkerad)/i;
 const BUILDERS = [[/wixstatic\.com|wix\.com/i, 'Wix'], [/squarespace/i, 'Squarespace'], [/wp-content|wordpress/i, 'WordPress'],
   [/one\.com/i, 'One.com'], [/jimdo/i, 'Jimdo'], [/webnode/i, 'Webnode'], [/hemsida24/i, 'Hemsida24'], [/strikingly/i, 'Strikingly'],
   [/shopify/i, 'Shopify'], [/sites\.google\.com/i, 'Google Sites']];
@@ -169,8 +172,9 @@ export function analyzeHtml(html, now = new Date()) {
   info.booking = other ? other[1] : null;
   const b = BUILDERS.find(([re]) => re.test(html));
   info.builder = b ? b[1] : null;
-  info.parked = (PARKED.test(html.slice(0, 60000)) && html.length < 60000) || PARKED_TITLE.test(info.title);
-  info.textLength = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ').replace(/\s+/g, ' ').trim().length;
+  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ').replace(/\s+/g, ' ').trim();
+  info.parked = (PARKED.test(html.slice(0, 60000)) && html.length < 60000) || PARKED_TITLE.test(info.title) || PARKED_TEXT.test(text.slice(0, 20000));
+  info.textLength = text.length;
   return info;
 }
 
@@ -447,8 +451,9 @@ export function googleTypeNote(p) {
 // kedjor når aldrig databasen. Koderna (juridisk form, storleksklass) läses från SCB:s kodtabeller och skickas in i
 // ctx, de hårdkodas inte. Fältnamn enligt SCB:s OpenAPI-fil (apiafr.scb.se/swagger/v1/swagger.json, 2026-12-16).
 
-// E-post hos stora e-posttjänster säger inget om salongens egen domän.
-const FREE_MAIL = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
+// E-post hos stora e-posttjänster säger inget om salongens egen domän. fortnox.se (bokföringstjänsten) är aldrig
+// företagets egen sida (W41, 2026-12-22: fyra företag i poolen hade en adress där).
+const FREE_MAIL = ['fortnox.se', 'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
   'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'yahoo.se', 'telia.com', 'spray.se', 'bredband.net', 'bahnhof.se',
   'comhem.se', 'tele2.se', 'post.com', 'mail.com', 'glocalnet.net', 'passagen.se', 'home.se', 'protonmail.com', 'proton.me', 'gmx.com', 'aol.com'];
 
