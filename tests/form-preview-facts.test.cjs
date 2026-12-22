@@ -1,0 +1,59 @@
+// W54b (customer walk W54, 2026-12-22): the order forms' live preview (desktop, right-hand panel) said "Est. 2012 · Karlstad"
+// and "sedan 2012" about the customer's own company. It now shows only what the customer typed: the town from the address
+// field, or nothing. Same file on main and the release (facts-only fix on main). Trades look: tests/form-preview.test.cjs.
+// Runs the forms' own scripts on a small fake DOM. Run: node --test tests/form-preview-facts.test.cjs
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
+const FORMS = ['enkel-webb-formular-public.html', 'enkel-webb-formular.html'];
+
+function load(file, search = '') {
+  const html = fs.readFileSync(path.join(root, file), 'utf8');
+  const nodes = new Map();
+  const el = id => {
+    if (!nodes.has(id)) nodes.set(id, { id, value: '', checked: false, disabled: false, style: {}, dataset: {}, textContent: '', innerHTML: '',
+      addEventListener() {}, removeAttribute() {}, classList: { toggle() {}, add() {}, remove() {} } });
+    return nodes.get(id);
+  };
+  const ctx = { console: { error() {} }, URLSearchParams, URL, AbortController, Date, location: { search },
+    setTimeout() { return 1; }, clearTimeout() {}, alert() {},
+    document: { getElementById: el, createElement: () => ({ style: {}, textContent: '' }), querySelectorAll: () => [], querySelector: () => null, addEventListener() {} },
+    window: { addEventListener() {}, scrollTo() {} }, HTMLFormElement: { prototype: {} } };
+  vm.createContext(ctx);
+  for (const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) vm.runInContext(m[1], ctx, { filename: file });
+  return { ctx, el, html };
+}
+
+for (const file of FORMS) {
+  test(file + ': the preview markup and script invent no year or town', () => {
+    const { html } = load(file);
+    const panel = html.slice(html.indexOf('id="preview-panel"'), html.indexOf('<!-- /page-layout -->'));
+    assert.ok(panel.length > 500, 'found the preview panel');
+    for (const bad of ['2012', 'Karlstad', 'Storgatan 22', 'Est.']) assert.ok(!panel.includes(bad), 'preview markup says ' + bad);
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
+    for (const bad of ['Karlstad', 'sedan 2012', 'Est. 2012']) assert.ok(!scripts.includes(bad), 'script writes ' + bad);
+  });
+
+  test(file + ': the preview tag shows the town from the address, or nothing', () => {
+    const { ctx, el } = load(file);
+    for (const [adress, town] of [['Kungsgatan 3, 461 30 Trollhättan', 'Trollhättan'], ['Kungsgatan 3, 46130 Trollhättan', 'Trollhättan'],
+      ['Drottninggatan 5, Uppsala', 'Uppsala'], ['Kungsgatan 3 461 30 Ödeshög', 'Ödeshög'], ['Kungsgatan 3', ''], ['', ''], ['Box 12, 461 30', '']]) {
+      el('f-adress').value = adress;
+      ctx.syncPreview();
+      assert.equal(el('p-tag').textContent, town, JSON.stringify(adress));
+    }
+    el('f-adress').value = '';
+    ctx.syncPreview();
+    assert.ok(!/Karlstad|Storgatan/.test(el('p-iv1').innerHTML), 'empty address shows no made-up street: ' + el('p-iv1').innerHTML);
+  });
+
+  test(file + ': a trades firm is not called "Salongen" in the preview', () => {
+    const { ctx, el } = load(file, '?bransch=el');
+    el('f-namn').value = '';
+    ctx.syncPreview();
+    assert.equal(el('p-logo').textContent, 'Företaget');
+  });
+}

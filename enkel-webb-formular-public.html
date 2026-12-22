@@ -170,6 +170,7 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .mini-logo{font-size:0.78rem;letter-spacing:0.05em;transition:color 0.4s,font-family 0.3s;}
 .mini-navbtn{font-size:0.5rem;letter-spacing:0.12em;text-transform:uppercase;padding:5px 11px;transition:background 0.4s,color 0.4s;}
 .mini-hero{min-height:180px;display:flex;flex-direction:column;justify-content:flex-end;padding:14px 16px;background-size:cover;background-position:center;transition:background 0.5s;}
+.mini-tag:empty{display:none;}
 .mini-tag{font-size:0.48rem;letter-spacing:0.22em;text-transform:uppercase;margin-bottom:5px;transition:color 0.4s,font-family 0.3s;}
 .mini-h1{font-size:1.5rem;line-height:0.95;margin-bottom:7px;transition:color 0.4s,font-family 0.3s;}
 .mini-h1 span{transition:color 0.4s;}
@@ -573,7 +574,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     </div>
     <!-- hero -->
     <div class="mini-hero" id="p-hero">
-      <div class="mini-tag" id="p-tag">Est. 2012 · Karlstad</div>
+      <div class="mini-tag" id="p-tag"></div>
       <div class="mini-h1" id="p-h1">Känn dig<br><span id="p-accent">Bäst.</span></div>
       <div class="mini-sub" id="p-sub">Professionell hårvård för dig. Boka din tid idag.</div>
       <div class="mini-cta" id="p-cta">Boka din tid →</div>
@@ -584,7 +585,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="mini-about-text" id="p-about-text">
         <div class="mini-about-label" id="p-about-label">Om oss</div>
         <div class="mini-about-h" id="p-about-h">Passion för ditt hår</div>
-        <div class="mini-about-p" id="p-about-p">Vi har tagit hand om stadens hår sedan 2012. Varje besök är en upplevelse.</div>
+        <div class="mini-about-p" id="p-about-p">Vi tar hand om ditt hår. Varje besök är en upplevelse.</div>
       </div>
     </div>
     <!-- services -->
@@ -599,7 +600,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="mini-info-row" id="p-info">
       <div class="mini-info-block" id="p-ib1">
         <div class="mini-info-label" id="p-il1">Adress</div>
-        <div class="mini-info-val" id="p-iv1">Storgatan 22<br>Karlstad</div>
+        <div class="mini-info-val" id="p-iv1">Adress</div>
       </div>
       <div class="mini-info-block" id="p-ib2">
         <div class="mini-info-label" id="p-il2">Öppettider</div>
@@ -788,9 +789,21 @@ function updatePreview() {
 // ══════════════════════════════════════════
 // SYNC TEXT FIELDS → PREVIEW
 // ══════════════════════════════════════════
+// Orten i förhandsvisningens överrad kommer från adressfältet ("Gatan 1, 123 45 Ort"). Okänd ort = ingen rad.
+// W54b, 2026-12-22: förut stod det ett påhittat grundår och en påhittad ort om kundens eget företag.
+function townOf(adress) {
+  const s = String(adress || '').trim();
+  const zip = s.match(/\d{3}\s?\d{2}\s+([^\d,]+)$/);
+  if (zip) return zip[1].trim();
+  const parts = s.split(',').map(p => p.trim()).filter(Boolean);
+  const last = parts.length > 1 ? parts[parts.length - 1] : '';
+  return /\d/.test(last) ? '' : last;
+}
+
 function syncPreview() {
-  const namn = document.getElementById('f-namn')?.value.trim() || 'Salongen';
-  const adress = document.getElementById('f-adress')?.value.trim() || 'Storgatan 22, Karlstad';
+  const namn = document.getElementById('f-namn')?.value.trim() || (TRADE ? 'Företaget' : 'Salongen');
+  const adress = document.getElementById('f-adress')?.value.trim() || 'Adress';
+  document.getElementById('p-tag').textContent = townOf(document.getElementById('f-adress')?.value);
   const telefon = document.getElementById('f-telefon')?.value.trim() || 'Telefon';
   const epost = document.getElementById('f-epost')?.value.trim() || 'E-post';
 
