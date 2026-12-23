@@ -64,7 +64,10 @@ ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('enkelwebben.se/inte
   eq(sig('plumbing'), 'EnkelWebben – https://enkelwebben.se/?bransch=vvs', 'plumber signature: vvs front page');
   eq(sig('painting'), 'EnkelWebben – https://enkelwebben.se/?bransch=maleri', 'painter signature: maleri front page');
   for (const k of ['trades', 'plumbing', 'painting']) eq(sig(k), 'EnkelWebben – ' + homeLink(k), 'signature = demo banner link for ' + k);
-  for (const k of ['salon', 'beauty', undefined]) eq(sig(k), 'EnkelWebben – enkelwebben.se', 'plain signature for ' + k);
+  for (const k of ['salon', 'barber', undefined]) eq(sig(k), 'EnkelWebben – enkelwebben.se', 'plain signature for ' + k);
+  // EW-WALK-b (2026-12-23): beauty leads get the beauty landing page, same link as their demo banner
+  eq(sig('beauty'), 'EnkelWebben – https://enkelwebben.se/hemsida-for-skonhetssalonger', 'beauty signature: beauty landing page');
+  eq(sig('beauty'), 'EnkelWebben – ' + homeLink('beauty'), 'signature = demo banner link for beauty');
   for (const k of ['salon', 'trades']) {
     const b = O.firstMailText({ name: 'X AB', city: 'Gävle', email: 'a@b.se', kind: k }, 'https://enkelwebben.se/demo/x-ab').body.replace(/\r\n/g, ' ');
     ok(b.includes('från ungefär 350 kr om året utan moms.'), 'hosting price without VAT, like the site: ' + k);

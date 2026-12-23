@@ -87,6 +87,8 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .field label{font-size:0.65rem;font-weight:400;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);}
 .field input,.field textarea,.field select{background:var(--white);border:1.5px solid var(--rule);color:var(--ink);font-family:'Epilogue',sans-serif;font-size:0.85rem;font-weight:300;padding:10px 12px;outline:none;transition:border-color 0.2s;width:100%;}
 .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--ink);}
+/* EW-WALK-b (WCAG 2.4.7): keyboard focus on fields gets the same 3 px ring as buttons, not only the darker border */
+.field input:focus-visible,.field textarea:focus-visible,.field select:focus-visible,.hours-table select:focus-visible,.svc-row input:focus-visible,.svc-row select:focus-visible,.team-member-header input:focus-visible{outline:3px solid #8B6517;outline-offset:3px;}
 .field textarea{resize:vertical;min-height:72px;}
 .field select{cursor:pointer;}
 

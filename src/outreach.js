@@ -49,11 +49,12 @@ const EXAMPLE_LINE = {
 export const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html', painting: '/mall3-maleri.html' };
 
 // Signature link (W48b, 2026-12-22): plain enkelwebben.se shows salon words, so trades leads get the front page in
-// their own trade's words (demo.homeLink, same link as the demo banner). Salons and beauty keep plain enkelwebben.se.
+// their own trade's words (demo.homeLink, same link as the demo banner), beauty leads the beauty landing page (EW-WALK-b,
+// 2026-12-23). Salons and barbers keep plain enkelwebben.se.
 // Price line says 'utan moms' like the front page. admin.html HOME_PAGE must give the same links.
 export function signatureLink(kind) {
   const home = homeLink(kind);
-  return home.includes('?') ? home : 'enkelwebben.se';
+  return home === 'https://enkelwebben.se' ? 'enkelwebben.se' : home;
 }
 
 // Word for word the admin's firstMailFor (approved template, outbox/enkelwebben-outreach-template.md).

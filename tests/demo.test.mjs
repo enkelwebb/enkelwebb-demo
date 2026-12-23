@@ -273,6 +273,11 @@ test("demo banner 'EnkelWebben' link: trades demos open the front page in trade 
   assert.equal(home(renderDemoFor(mall3vvsFile, { kind: 'plumbing', name: 'X Rör AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=vvs');
   assert.equal(home(renderDemoFor(mall3maleri, { kind: 'painting', name: 'X Måleri AB', city: 'Falun', slug: 'x' })), 'https://enkelwebben.se/?bransch=maleri');
   assert.equal(home(renderDemoFor(mall1, { name: 'Hår AB', city: 'Falun', slug: 'har-ab' })), 'https://enkelwebben.se');
+  // EW-WALK-b (release walk 2026-12-23 finding 4): beauty demos link the beauty landing page, not the hair salon front page
+  assert.equal(home(renderDemoFor(mall1, { kind: 'beauty', name: 'Nagelstudio Lilja AB', city: 'Gävle', slug: 'nagelstudio-lilja-ab' })), 'https://enkelwebben.se/hemsida-for-skonhetssalonger');
+  assert.ok(fs.existsSync(new URL('../hemsida-for-skonhetssalonger.html', import.meta.url)), 'the beauty landing page exists');
+  assert.equal(home(renderDemoFor(mall1, { kind: 'beauty', name: 'Kungsgatans Barber', city: 'Gävle', slug: 'kungsgatans-barber' })), 'https://enkelwebben.se', 'a barber name on a beauty lead gets the barber demo and the plain front page');
+  assert.equal(home(renderDemoFor(mall1, { kind: 'salon', name: 'Falu Barbershop AB', city: 'Falun', slug: 'falu-barbershop-ab' })), 'https://enkelwebben.se');
 });
 
 test('front page trade mode and the order forms know the same trades, services and templates', () => {

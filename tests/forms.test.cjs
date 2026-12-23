@@ -151,5 +151,15 @@ function makeContext(file, search = '') {
     ok(words.every(w=>text.includes(w)),file+': same trades package words');
   }
   ok(!/Den har plats för bilder/.test(fs.readFileSync(path.join(root,'src/admin.html'),'utf8')),'admin beauty line promises no gallery');
+  // EW-WALK-b (release walk 2026-12-23 finding 5, WCAG 2.4.7): text fields, selects and textareas get the same 3 px ring
+  // as buttons on keyboard focus, not only a darker border (.field input has outline:none).
+  for(const file of ['enkel-webb-formular.html','enkel-webb-formular-public.html']){
+    const css=fs.readFileSync(path.join(root,file),'utf8');
+    const m=css.match(/\.field input:focus-visible,\.field textarea:focus-visible,\.field select:focus-visible[^{]*\{([^}]*)\}/);
+    ok(m&&/outline:3px solid #8B6517/.test(m[1])&&/outline-offset:\s*\d/.test(m[1]),file+': text fields get the 3 px focus ring');
+    ok(/\.field input:focus,\.field textarea:focus,\.field select:focus\{border-color:var\(--ink\);\}/.test(css),file+': darker border on focus stays');
+    for(const sel of ['.hours-table select','.svc-row input','.svc-row select','.team-member-header input'])
+      ok(css.includes(sel+':focus-visible'),file+': '+sel+' gets the focus ring too');
+  }
   console.log(checks+' form behavior checks passed; all inline JavaScript parses.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
