@@ -1715,7 +1715,7 @@ function sameCompany(l) {
 }
 function deletePanel(l, box, done) {
   const no = saidNo(l), others = no ? [] : sameCompany(l);
-  const keep = h('input', { type: 'checkbox', checked: true, disabled: no });
+  const keep = h('input', { type: 'checkbox', checked: true, disabled: no, style: 'margin-top:3px;flex-shrink:0' });
   const go = h('button', { class: 'btn danger', type: 'button', onclick: async () => {
     go.disabled = true;
     try {
@@ -1726,14 +1726,14 @@ function deletePanel(l, box, done) {
         : 'Raderad. Org.nr och företagsdomän ligger kvar i den varaktiga spärren.');
     } catch (err) { go.disabled = false; toast(err.message, true); }
   } }, 'Radera för gott');
-  box.replaceChildren(
+  box.replaceChildren(...[
     h('p', {}, h('strong', {}, `Radera ${nm(l)} helt?`), ' Det går inte att ångra.'),
-    h('label', { class: 'field ut-check' }, keep, h('span', { class: 'small' }, no
+    h('label', { style: 'display:flex;gap:10px;align-items:flex-start;cursor:pointer' }, keep, h('span', { class: 'small' }, no
       ? 'Företaget har sagt nej tack: org.nr och företagsdomän sparas i den varaktiga spärren, så att det aldrig hämtas eller mejlas igen.'
       : 'Spara org.nr och företagsdomän i den varaktiga spärren, så att företaget aldrig hämtas eller mejlas igen. Rätt när de bett oss radera sina uppgifter. Bocka bara ur om posten är fel eller en dubblett.')),
     others.length ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, `${others.length === 1 ? '1 annan post' : others.length + ' andra poster'} har samma org.nr eller e-post. `
       + `Sparas spärren slutar ${others.length === 1 ? 'den' : 'de'} också att mejlas. Är det här en dubblett: bocka ur rutan.`)) : null,
-    h('div', { class: 'row' }, go, h('button', { class: 'btn', type: 'button', onclick: () => { box.hidden = true; } }, 'Avbryt')));
+    h('div', { class: 'row' }, go, h('button', { class: 'btn', type: 'button', onclick: () => { box.hidden = true; } }, 'Avbryt'))].filter(Boolean));
   box.hidden = false;
   box.scrollIntoView({ block: 'nearest' });
   go.focus();

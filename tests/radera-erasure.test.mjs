@@ -66,8 +66,9 @@ class FakeEl extends FakeNode {
   constructor(tag) { super(); this.tag = tag; this.attrs = {}; this.kids = []; this.on = {}; this.hidden = false; this.checked = false; this.disabled = false; }
   setAttribute(k, v) { this.attrs[k] = v; if (k === 'checked') this.checked = true; if (k === 'disabled') this.disabled = true; if (k === 'hidden') this.hidden = true; }
   addEventListener(t, f) { this.on[t] = f; }
-  append(...k) { this.kids.push(...k); }
-  replaceChildren(...k) { this.kids = k.filter(x => x != null && x !== false); }
+  // Like the real DOM: anything that is not a node becomes text (so a stray null shows as "null", as it did in Chrome).
+  append(...k) { this.kids.push(...k.map(x => x instanceof FakeNode ? x : String(x))); }
+  replaceChildren(...k) { this.kids = k.map(x => x instanceof FakeNode ? x : String(x)); }
   set textContent(v) { this.kids = [String(v)]; }
   get text() { return this.kids.map(k => typeof k === 'string' ? k : k instanceof FakeEl ? k.text : k.data || '').join(''); }
   scrollIntoView() {} focus() {}
@@ -93,6 +94,7 @@ function panelKit(leads) {
     const box = new FakeEl('div'); box.hidden = true;
     let doneMsg = null;
     kit.deletePanel(l, box, m => { doneMsg = m; });
+    assert.doesNotMatch(box.text, /null|undefined|NaN/, 'no stray null/undefined text in the panel');
     const box_ = box.find(e => e.tag === 'input' && e.attrs.type === 'checkbox');
     const btn = txt => box.find(e => e.tag === 'button' && e.text === txt);
     return { box, keep: box_, go: btn('Radera för gott'), cancel: btn('Avbryt'), done: () => doneMsg };
