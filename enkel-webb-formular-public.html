@@ -781,11 +781,10 @@ const FONTS = {
   elegant:   { head:"'Playfair Display',serif",      body:"'Jost',sans-serif" }
 };
 
+// getThemeKey(stil, farg) gives the theme for a pick that is not checked (EW-WALK-EL-b); the body stays self-contained
 function getThemeKey() {
-  return themeKeyFor(document.querySelector('input[name="stil"]:checked')?.value || 'dark',
-    document.querySelector('input[name="farg"]:checked')?.value || 'gold');
-}
-function themeKeyFor(stil, farg) {
+  const stil = arguments[0] || document.querySelector('input[name="stil"]:checked')?.value || 'dark';
+  const farg = arguments[1] || document.querySelector('input[name="farg"]:checked')?.value || 'gold';
   if (stil === 'dark') {
     if (farg === 'forest') return 'dark_forest';
     if (farg === 'sand')   return 'soft_sand';   // treat sand as soft when dark chosen
@@ -816,7 +815,7 @@ function tradeColourName() {
   if (!TRADE) return;
   const stil = document.querySelector('input[name="stil"]:checked')?.value || 'dark';
   [['farg1', 'sand'], ['farg2', 'pink'], ['farg3', 'gold'], ['farg4', 'forest']].forEach(([id, farg]) => {
-    const key = themeKeyFor(stil, farg), [deep, , , button] = TRADE_LOOK[key];
+    const key = getThemeKey(stil, farg), [deep, , , button] = TRADE_LOOK[key];
     document.getElementById(id + '-name').textContent = TRADE_COLOUR_NAME[key];
     document.getElementById(id + '-swatch').style.background = `linear-gradient(135deg,${deep},${button})`;
   });
