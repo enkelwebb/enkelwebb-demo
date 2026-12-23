@@ -25,7 +25,7 @@ test('trades demos (with and without phone): the contact button leads to the ord
     const h = renderDemoFor(tpl(kind), row), c = contact(h), order = bannerOrder(h), who = kind + (row.phone ? ' with phone' : ' no phone');
     assert.ok(!c.includes('Begär offert via mejl</a>'), who + ': no mail button without an e-mail to send to');
     assert.equal(c.split(`<a class="btn btn-dark" href="${order}">Beställ den här sidan</a>`).length, 2, who + ': exactly one order button in the contact section\n' + c);
-    assert.ok(c.includes('<p class="note">På er färdiga sida blir knappen Begär offert via mejl, till er e-post.</p>'), who + ': says what the button becomes');
+    assert.ok(c.includes('<p class="note" style="margin-top:12px">På er färdiga sida blir knappen Begär offert via mejl, till er e-post.</p>'), who + ': says what the button becomes');
     assert.ok(c.includes('<dt>E-post</dt><dd>Er e-post</dd>'), who + ': e-mail placeholder is plain text');
     // the buttons elsewhere that lead here (hero "Begär offert", phone bar "Offert") keep going here: now there is an action
     assert.ok(/<a class="btn btn-outline" href="#kontakt">Begär offert<\/a>/.test(h) && /<a class="btn btn-ghost" href="#kontakt">Offert<\/a>/.test(h), who);

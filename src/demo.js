@@ -254,7 +254,7 @@ export function markExamples(html, { kind, website } = {}) {
   if (trades) {
     mark(/<dt>E-post<\/dt><dd><a href="#kontakt">Er e-post<\/a><\/dd>/, () => '<dt>E-post</dt><dd>Er e-post</dd>', 'e-mail row');
     mark(/(id="kontakt"[^]*?)<div class="actions"><a class="btn btn-dark" href="#kontakt"><svg class="icon" aria-hidden="true"><use href="#i-mail"\/><\/svg>Begär offert via mejl<\/a><\/div>/,
-      (m, a) => `${a}<div class="actions"><a class="btn btn-dark" href="${order}">Beställ den här sidan</a></div>\n          <p class="note">På er färdiga sida blir knappen Begär offert via mejl, till er e-post.</p>`, 'offer button');
+      (m, a) => `${a}<div class="actions"><a class="btn btn-dark" href="${order}">Beställ den här sidan</a></div>\n          <p class="note" style="margin-top:12px">På er färdiga sida blir knappen Begär offert via mejl, till er e-post.</p>`, 'offer button');
     const at = h.indexOf('id="kontakt"'), own = h.slice(at, h.indexOf('</section>', at)).match(/.{0,60}href="#kontakt".{0,40}/);
     if (own) throw new Error(`Template changed: "${own[0]}" links the contact section to itself (example marks)`);
   }
