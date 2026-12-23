@@ -50,6 +50,20 @@ for (const [name, kind] of [['ANDERS EDH VVS OCH KYLA AKTIEBOLAG', 'plumbing'], 
   eq(L.judgeLead({ name, kind }).unsure, null, name + ' unsure');
 }
 eq(L.wrongTrade({ name: 'Säkerhetsfrisören', kind: 'salon' }), null, 'only trade kinds');
+// EW-DEMO-SWEEP 2026-12-23: real pool names that got a demo for the wrong trade
+for (const [name, kind] of [['Mariebergs Brasvärme & Solenergi i Kungens Kurva AB', 'plumbing'], ['Breids Kaminer AB', 'plumbing'], ['7H Kamincenter AB', 'plumbing'],
+  ['FIREPROTECTION SWEDEN AB', 'plumbing'], ['LIDKÖPINGS BRANDSERVICE AB', 'trades'], ['SÖRÄNGETS BLÄSTERSERVICE AKTIEBOLAG', 'painting'],
+  ['Svenska takmontage AB', 'trades'], ['Adams Cistern & Rörisolering AB', 'painting'], ['J.R Kabel-TV AB', 'trades'], ['Östjim Invest Holding AB', 'trades'],
+  ['Aurora Event & Produktion AB', 'salon'], ['Little italy barbersupplier AB', 'salon']]) {
+  ok(L.wrongTrade({ name, kind }), name);
+  ok(/annan bransch/.test(L.judgeLead({ name, kind }).unsure), name + ' unsure');
+}
+// ... and the real firms next to them in the same pool stay
+for (const [name, kind] of [['Kyl & VVS-teknik i Gävle AB', 'plumbing'], ['Brandt El AB', 'trades'], ['El - Tele & Dataservice M S i Gävle AB', 'trades'],
+  ['Koppla El & Larm i Uppland AB', 'trades'], ['Investera Måleri AB', 'painting'], ['Hair & Health Investment i Gävle AB', 'salon'],
+  ['Klinik Pangea Hud & Spa i Uddevalla AB', 'beauty'], ['Johnsson\'s Herrfrisering AB', 'salon'], ['Eventyr Frisör AB', 'salon'], ['Takt El AB', 'trades']]) {
+  eq(L.wrongTrade({ name, kind }), null, name);
+}
 eq(L.wrongTrade({ name: 'Maskin AB' }), null, 'no kind = not a trade');
 
 // Domängissningar

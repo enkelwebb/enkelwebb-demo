@@ -11,7 +11,8 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 
 // URL part from the company name: å/ä/ö -> a/a/o, lower case, dashes, at most 60 characters cut at a word.
 export function demoSlug(company) {
-  let slug = String(company || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  // An apostrophe joins the word ("Johnsson's" -> johnssons, not johnsson-s: EW-DEMO-SWEEP 2026-12-23, 8 of 999 names)
+  let slug = String(company || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’´`]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (slug.length > 60) slug = slug.slice(0, 61).replace(/-[^-]*$/, '') || slug.slice(0, 60);
   return slug;
@@ -289,11 +290,14 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/Björkvik/g, town, 'town');
   sub(/<address>[^<]*<br>[^<]*<\/address><span class="note">[^<]*<\/span>/,
     `<address>${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</address>`, 'address');
-  const mapQ = encodeURIComponent((st ? `${String(street).trim()}, ` : '') + String(city || '').trim() + ', Sverige');
+  // A post box ("Box 5038", "Nobelvägen 2 Box 975") is no place on a map: the map shows the street without it, or the town
+  // (EW-DEMO-SWEEP 2026-12-23: 'Karta över Box 5038, Borlänge'; 13 of 999 pool leads have a box). The address text keeps it.
+  const visit = String(street || '').replace(/(^|\s)box\s+\d+\b/i, ' ').replace(/\s+/g, ' ').trim();
+  const mapQ = encodeURIComponent((visit ? `${visit}, ` : '') + String(city || '').trim() + ', Sverige');
   // The map comes from Google first when the visitor presses 'Visa karta' (W29, 2026-12-21)
   sub(/<p class="map-ask-address">[^<]*<\/p>/, `<p class="map-ask-address">${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</p>`, 'map address');
   sub(/data-map="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `data-map="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
-  sub(/data-title="[^"]*"/, `data-title="Karta över ${st ? st + ', ' : ''}${town}"`, 'map title');
+  sub(/data-title="[^"]*"/, `data-title="Karta över ${visit ? esc(visit) + ', ' : ''}${town}"`, 'map title');
   sub(/maps\/search\/\?api=1&amp;query=[^"]*"/, `maps/search/?api=1&amp;query=${mapQ}"`, 'map link');
   sub(/\s*<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, '', 'map caption');
   sub(/<p class="note">Demotext:[^<]*<\/p>/, '<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter innan sidan publiceras.</p>', 'about note');

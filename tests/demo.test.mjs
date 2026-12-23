@@ -61,6 +61,29 @@ test('demo slug: Swedish letters, punctuation, 60-character cap at a word', () =
   assert.equal(DEMO_DAYS, 30);
 });
 
+test('demo slug: an apostrophe joins the word (EW-DEMO-SWEEP: johnssons, not johnsson-s)', () => {
+  assert.equal(demoSlug("Johnsson's Herrfrisering AB"), 'johnssons-herrfrisering-ab');
+  assert.equal(demoSlug("ÖBERG'S GM MÅLERI AKTIEBOLAG"), 'obergs-gm-maleri-aktiebolag');
+  assert.equal(demoSlug('L’Anima Hudvård AB'), 'lanima-hudvard-ab');
+  assert.equal(demoSlug("Style n' Lab AB"), 'style-n-lab-ab');
+});
+
+test('trades demo: a post box stays in the address but never becomes the map pin (EW-DEMO-SWEEP)', () => {
+  for (const [file, kind] of [['mall3', 'trades'], ['mall3-vvs', 'plumbing'], ['mall3-maleri', 'painting']]) {
+    const tpl = fs.readFileSync(new URL(`../${file}.html`, import.meta.url), 'utf8');
+    const box = renderDemoFor(tpl, { kind, name: 'X AB', city: 'Borlänge', street: 'BOX 5038', postcode: '78105', slug: 'x-ab' });
+    assert.match(box, /<address>Box 5038<br>781 05 Borlänge<\/address>/, kind);
+    assert.ok(!/Box(%20| )5038(%2C|,)/.test(box.replace(/<address>[^]*?<\/address>|<p class="map-ask-address">[^]*?<\/p>/g, '')), kind + ': box in map');
+    assert.match(box, /data-title="Karta över Borlänge"/, kind);
+    assert.match(box, /query=Borl%C3%A4nge%2C%20Sverige"/, kind);
+    const both = renderDemoFor(tpl, { kind, name: 'X AB', city: 'Gävle', street: 'NOBELVÄGEN 2  BOX 975', slug: 'x-ab' });
+    assert.match(both, /data-title="Karta över Nobelvägen 2, Gävle"/, kind);
+    assert.match(both, /query=Nobelv%C3%A4gen%202%2C%20G%C3%A4vle%2C%20Sverige"/, kind);
+    const plain = renderDemoFor(tpl, { kind, name: 'X AB', city: 'Gävle', street: 'BOXHOLMSGATAN 4', slug: 'x-ab' });
+    assert.match(plain, /data-title="Karta över Boxholmsgatan 4, Gävle"/, kind + ': a street named Box... stays');
+  }
+});
+
 test('demo v2: real address, phone and Bokadirekt page when the lead has them (2026-12-17)', () => {
   const h = renderDemo(mall1, { name: 'Hårstudio Åsa', city: 'Gävle', street: 'Drottninggatan 5', postcode: '803 20',
     phone: '+4626123456', phone_display: '026-12 34 56', website: 'https://www.bokadirekt.se/places/harstudio-asa-12345' });

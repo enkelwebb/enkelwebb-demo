@@ -23,11 +23,18 @@ const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff
 // Hantverkare (el, VVS, måleri) vars namn visar en annan bransch: solceller, fordonskylare, personaluthyrning på linjer,
 // industriell underentreprenad, säkerhet/larm, maskinuthyrning. Matchas på fold(namn). 2026-12-22 (Atlas W46): fångade 6 av 7
 // fel bransch bland 18 handkollade och 0 av de 172 andra mejlbara hantverksnamnen.
-const NOT_TRADE = /(solcell|kylar|linje|underentrepren|sakerhet|maskin)/;
+// EW-DEMO-SWEEP 2026-12-23: 42 real leads rendered as demos; these got a 'Din rörmokare/elektriker/målare' page for another
+// business: kaminer/brasvärme (fireplace shops), fireprotection/brandservice, blästring, takmontage, isolering, kabel-tv,
+// holding/invest companies. Over all 999 pool names the added words hold no plain el/VVS/måleri firm.
+const NOT_TRADE = /(solcell|kylar|linje|underentrepren|sakerhet|maskin|kamin|brasvarme|fireprot|brandservice|blaster|takmontage|isolering|kabel tv|holding|\binvest\b)/;
 const TRADE_KINDS = ['trades', 'plumbing', 'painting'];
+// Salons and beauty (same sweep): an event company and a barber wholesaler were registered as hairdressers.
+const NOT_SALON = /(\bevent\b|produktion|supplier|grossist|partihandel)/;
 export function wrongTrade(lead) {
-  if (!TRADE_KINDS.includes(lead && lead.kind)) return null;
-  const m = fold(lead.name).match(NOT_TRADE);
+  const kind = lead && lead.kind;
+  const re = TRADE_KINDS.includes(kind) ? NOT_TRADE : ['salon', 'beauty', 'barber'].includes(kind) ? NOT_SALON : null;
+  if (!re) return null;
+  const m = fold(lead.name).match(re);
   return m ? 'Namnet tyder på annan bransch (' + m[1] + ')' : null;
 }
 const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;

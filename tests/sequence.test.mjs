@@ -56,6 +56,9 @@ eq(Q.staticGate(lead({ kind: 'trades', name: 'TNT Säkerhet AB', unsure: null })
 eq(Q.staticGate(lead({ kind: 'plumbing', name: 'EKA Solceller AB' })), 'namnet tyder på annan bransch');
 eq(Q.staticGate(lead({ kind: 'plumbing', name: 'Dellenbygdens VVS & Kyla AB' })), null, 'kyla is not kylar');
 eq(Q.staticGate(lead({ kind: 'salon', name: 'Maskinfrisören AB' })), null, 'salons keep their own rules');
+// EW-DEMO-SWEEP 2026-12-23: a fireplace shop and an event company got a plumber/salon demo
+eq(Q.staticGate(lead({ kind: 'plumbing', name: 'Breids Kaminer AB' })), 'namnet tyder på annan bransch');
+eq(Q.staticGate(lead({ kind: 'salon', name: 'Aurora Event & Produktion AB' })), 'namnet tyder på annan bransch');
 for (const e of ['anna.svensson@salong.se', 'a_b@x.se'.replace('a_b', 'per_olsson'), 'karin-lund@gmail.com']) eq(Q.staticGate(lead({ email: e })), 'personlig e-postadress (bara allmänna företagsadresser)', e);
 // 2026-12-21: also without a separator, with digits, or only a first name; a word about the work makes it a company address again.
 for (const e of ['annasvensson@gmail.com', 'anna.svensson1@gmail.com', 'anna@salong.se', 'peter72@hotmail.com', 'johansson.exempel@x.se']) eq(Q.staticGate(lead({ email: e })), 'personlig e-postadress (bara allmänna företagsadresser)', e);
