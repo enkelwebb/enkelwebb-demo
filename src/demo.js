@@ -48,6 +48,7 @@ export function orderLink({ name, city, street, postcode, phone, phone_display, 
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
   else if (isBarber({ name, kind })) q.set('tjanster', 'barber');   // the form pre-fills barber services, not colouring (2026-12-20)
+  else if (isNails({ name, kind })) q.set('tjanster', 'nails');   // nail studios their nail services (EW-NAILS, 2026-12-23)
   else if (isBeauty({ name, kind })) q.set('tjanster', 'beauty');   // and beauty salons their beauty services (2026-12-20)
   if (/^[a-z0-9-]{1,72}$/.test(String(slug || ''))) q.set('demo', String(slug));   // the order mail names the demo it came from
   if (/^\+46\d{6,12}$/.test(String(phone || ''))) q.set('telefon', sameNumber(phone_display, String(phone)) ? String(phone_display).trim() : String(phone));
@@ -119,6 +120,21 @@ const BEAUTY_SERVICES = [
   ['Manikyr', 'Formning, nagelbandsvård och lack.', '450 kr'],
   ['Bryn & fransar', 'Formning, färg och lyft av bryn och fransar.', '350 kr'],
 ];
+// Nail studios (EW-NAILS, 2026-12-23): 15 of the 118 beauty leads in the pool are nail studios (all 15 say nail/nails in
+// the name) and got a facial treatment first. A beauty lead whose name says nails gets nail services; the order form has
+// the same set (?tjanster=nails). Only beauty leads switch (a hair salon "Hår & Nails" keeps hair), a barber name still wins.
+// "nail" needs a word start and a known ending (not Snail, Nailah); nagel/naglar/manikyr also inside Swedish compounds (Lyxnaglar).
+const NAILS_NAME = /\bnails?\b|\bnail(?=studio|bar|art|design|salon|lounge|spa|room|house|care)|nagel|naglar|manikyr/i;
+export function isNails({ name, kind } = {}) {
+  return isBeauty({ name, kind }) && NAILS_NAME.test(String(name || ''));
+}
+// Prices in the middle of six public price lists (Stockholm, Göteborg, Uppsala, Jönköping, Karlstad, Malmö; read 2026-12-23,
+// sources in the vault: projects/enkelwebben/nails-services-2026-12-23.md). Marked as examples on the page like the others.
+const NAILS_SERVICES = [
+  ['Gellack', 'Manikyr med formning, nagelbandsvård och gellack i valfri färg.', '450 kr'],
+  ['Nagelförlängning', 'Nytt set i gelé eller akryl, med gellack i valfri färg.', '600 kr'],
+  ['Påfyllning', 'Påfyllning av gelé eller akryl efter 3–4 veckor.', '550 kr'],
+];
 function servicesHtml(list) {
   return '<div class="services-grid">\n' + list.map(([n, d, p], i) =>
     `      <div class="service-item reveal reveal-delay-${i + 1}">\n        <p class="service-name">${n}</p>\n        <p class="service-desc">${d}</p>\n        <p class="service-price">${p}</p>\n      </div>`).join('\n') + '\n    </div>';
@@ -168,11 +184,12 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
     sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/barber-haircut-600.webp')", 'barber photo');
     if (/<p class="service-name">(Färgning|Klippning & Färg)/.test(h)) throw new Error('Template changed: salon colouring left in a barber demo');
   } else if (isBeauty({ name: company, kind })) {
-    sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, servicesHtml(BEAUTY_SERVICES), 'beauty services');
+    const nails = isNails({ name: company, kind });
+    sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, servicesHtml(nails ? NAILS_SERVICES : BEAUTY_SERVICES), 'beauty services');
     sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
       '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'beauty services note');
     sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/makeup-portrait-600.webp')", 'beauty photo');
-    sub(/Professionell hårvård för dig\./, 'Professionell skönhetsvård för dig.', 'beauty hero text');
+    sub(/Professionell hårvård för dig\./, nails ? 'Professionell nagelvård för dig.' : 'Professionell skönhetsvård för dig.', 'beauty hero text');
     sub(/Passion för<br>ditt hår/, 'Tid för<br>dig själv', 'beauty about title');
     if (/Färgning|Klippning|hårvård|ditt hår|frisör/i.test(h)) throw new Error('Template changed: hair salon words left in a beauty demo');
   }
