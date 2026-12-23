@@ -1744,6 +1744,7 @@ function deletePanel(l, box, done) {
 function drawDrawer(id) {
   const l = S.byId.get(id); if (!l) return;
   const dlg = $('#drawer');
+  const gateSlot = l.gate === undefined && l.source === 'scb' && !l.emailed ? h('div', { hidden: true }) : null;   // se slutet
   const L = links(l), info = webInfo(l);
   const f = (label, key, type = 'text', attrs = {}) => {
     const input = h(type === 'textarea' ? 'textarea' : 'input', { type: type === 'textarea' ? null : type, ...attrs });
@@ -1772,6 +1773,7 @@ function drawDrawer(id) {
       l.chain_reason ? h('div', { class: 'notice bad' }, h('span', {}, l.chain_reason)) : null,
       l.unsure ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, l.unsure)) : null,
       l.gate && l.gate !== 'kedja' ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, 'Mejlas inte: ' + l.gate)) : null,
+      gateSlot,
       h('div', { class: 'row' },
         CALLS_ON && l.phone && callable(l) ? h('button', { class: 'btn primary', type: 'button', onclick: () => { S.ringId = l.id; S.keepRing = true; close(); show('ring'); } }, 'Öppna i ring-läget') : null,
         h('a', { class: 'btn', href: L.google, target: '_blank', rel: 'noopener' }, 'Google'),
@@ -1845,6 +1847,13 @@ function drawDrawer(id) {
       delBox));
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
+  // Leadlistan räknar bara ut spärren för poster som kan hamna i "Nya att mejla" (EW-GATE-CPU-b, CPU-gränsen): för andra
+  // SCB-poster som inte är mejlade hämtas "Mejlas inte"-raden här och sätts in på samma plats (inget annat ritas om).
+  if (gateSlot) api('leads/' + l.id + '/gate').then(d => {
+    if (d.gate === undefined) return;
+    if (l.gate === undefined) l.gate = d.gate;
+    if (d.gate && d.gate !== 'kedja' && gateSlot.isConnected) gateSlot.replaceWith(h('div', { class: 'notice' }, icon('warn'), h('span', {}, 'Mejlas inte: ' + d.gate)));
+  }).catch(() => {});
 }
 $('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 

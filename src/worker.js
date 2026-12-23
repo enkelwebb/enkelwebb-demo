@@ -1466,7 +1466,8 @@ async function api(req, env, path) {
     // Samma spärr som de automatiska och handskrivna mejlen (sequence.js staticGate): adminens "Nya att mejla" visar inte
     // företag som spärren stoppar (personlig adress, fel bransch, redan mejlat under en annan post ...). Atlas W46c, 2026-12-22.
     const gateCtx = { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() };   // now: e-postserverkontrollens ålder
-    for (const r of rows) r.gate = r.source === 'scb' && !r.emailed ? Q.staticGate(r, gateCtx) : null;
+    // Bara raderna som kan hamna i "Nya att mejla" (EW-GATE-CPU-b, CPU-gränsen 10 ms); lådan frågar leads/<id>/gate för resten.
+    Q.gateLeadRows(rows, gateCtx);
     const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
     return json({ leads: rows, demoViews: views, today: stockholmDay() });
   }
@@ -1486,6 +1487,12 @@ async function api(req, env, path) {
   }
   if ((m = path.match(/^leads\/(\d+)$/)) && req.method === 'POST') return updateLead(env, Number(m[1]), body);
   if ((m = path.match(/^leads\/(\d+)\/call$/)) && req.method === 'POST') return logCall(env, Number(m[1]), body);
+  // Spärrens svar för en enda post, med samma lista och regler som leadlistan (lådans "Mejlas inte", EW-GATE-CPU-b).
+  if ((m = path.match(/^leads\/(\d+)\/gate$/)) && req.method === 'GET') {
+    const r = await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(Number(m[1])).first();
+    if (!r) return json({ error: 'Posten finns inte.' }, 404);
+    return json({ id: r.id, gate: Q.leadGate(r, { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() }) });
+  }
   if ((m = path.match(/^leads\/(\d+)\/recheck$/)) && req.method === 'POST') {
     await env.DB.prepare('UPDATE leads SET web_checked_at = NULL WHERE id = ?').bind(Number(m[1])).run();
     await verifyLeads(env, [Number(m[1])], 1);

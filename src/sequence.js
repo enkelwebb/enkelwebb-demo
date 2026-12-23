@@ -3,7 +3,7 @@
 // Unknown is always "skip" with a reason that is logged. No sending happens here.
 
 import { wrongTrade } from './leads.js';
-import { blockedEmail } from './outreach.js';
+import { blockedEmail, FIRST_WEB } from './outreach.js';
 import { holdReason as mailHostHold } from './mailhost.js';
 import * as SC from './sendcal.js';
 
@@ -81,6 +81,29 @@ export function staticGate(lead, ctx = {}) {
   const mh = mailHostHold(lead, ctx.now);
   if (mh) return mh;
   return null;
+}
+
+// The admin's lead list (GET /api/admin/leads, EW-GATE-CPU-b 2026-12-23). The list reads r.gate in two places: 'Nya att
+// mejla' (admin.html firstMail: the gate is its last condition, after the lead's own flags) and the drawer's 'Mejlas inte'
+// line. So the gate runs here only for rows whose own flags let them into 'Nya att mejla' (gateShown: firstMail without
+// the e-mail and gate tests, so never narrower); those rows get exactly staticGate's answer. Every other SCB row that was
+// never mailed gets no gate field, and the drawer asks GET leads/<id>/gate (leadGate) when it opens one, so it shows the
+// same line as before. Rows that are not from SCB or already mailed get null, as before.
+// Why: staticGate costs ~3 us a row cold; 5 000 rows took ~15 ms against Workers Free's 10 ms per request.
+export function gateShown(r) {
+  return r.source === 'scb' && !r.emailed && !r.email_ok && !r.interested && !r.ordered && !r.do_not_call && !r.chain
+    && !r.wrong_reason && !r.outcome && FIRST_WEB.includes(r.web_status);
+}
+export function leadGate(r, ctx) {
+  return r.source === 'scb' && !r.emailed ? staticGate(r, ctx) : null;
+}
+export function gateLeadRows(rows, ctx) {
+  for (const r of rows) {
+    if (gateShown(r)) r.gate = staticGate(r, ctx);
+    else if (r.source === 'scb' && !r.emailed) delete r.gate;   // not worked out here: the drawer asks leadGate
+    else r.gate = null;
+  }
+  return rows;
 }
 
 // General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
