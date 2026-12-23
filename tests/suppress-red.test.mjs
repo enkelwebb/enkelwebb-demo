@@ -172,6 +172,8 @@ test('a phone "nej tack" on a lead with only a website (no e-mail, no org.nr) ke
   const w = await makeWorld();
   const id = Number(w.db.prepare("INSERT INTO leads (source, source_id, name, norm_name, website, city, kind, phone) VALUES ('osm', 'n1', 'Webbsalongen', 'webbsalongen', 'https://www.webbsalongen.se/', 'Sandviken', 'salon', '0261234567')").run().lastInsertRowid);
   assert.equal((await w.admin(`leads/${id}`, { outcome: 'no_contact', do_not_call: true })).status, 200);
+  assert.deepEqual(w.db.prepare('SELECT kind, key FROM suppress').all().map(r => r.kind + ':' + r.key), ['domain:webbsalongen.se'], 'the Nej tack button keeps it at once');
+  w.db.exec('DELETE FROM suppress');   // Radera must keep it by itself too
   const del = await (await w.admin(`leads/${id}/delete`, { erasure: true })).json();
   assert.equal(del.kept, 1, 'the own website domain is kept: ' + JSON.stringify(del));
   const out = await refill(w, [scbRow('559123-4561', 'Webbsalongen AB', 'info@webbsalongen.se'), scbRow('559123-4562', 'Annan Salong AB', 'info@annansalong.se')]);
