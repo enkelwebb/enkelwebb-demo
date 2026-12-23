@@ -2177,6 +2177,8 @@ async function scbFindSites(btn) {
     }
     $('#scb-log').append(h('div', { class: 'ok' }, `Google: ${fmt(sum.found)} hade en hemsida (kontrollerad), ${fmt(sum.noSite)} saknar hemsida hos Google, ${fmt(sum.noPlace)} finns inte på Google Maps.`));
     if (stopped) $('#scb-log').append(h('div', { class: 'err' }, stopped));
+    // Raderna ovan saknar spärrens svar (firstMail mejlar då inget): ladda listan igen så "Nya att mejla" stämmer (EW-GATE-CPU-b-review).
+    await loadLeads();
   } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); updateRingCount(); }
 }

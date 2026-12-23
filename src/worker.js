@@ -301,15 +301,8 @@ async function gateList(env) {
 // En enda lead-rad till adminen (spara, samtal, kontrollera igen, ny post) bär samma spärrsvar som leadlistan (sequence.js
 // leadGate). Utan fältet läste admin.html firstMail raden som "inget stoppar" (EW-GATE-CPU-b-review, 2026-12-23).
 async function withGate(env, row) {
-  if (row) await withGates(env, [row]);
+  if (row) row.gate = Q.leadGate(row, { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() });
   return row;
-}
-// Samma för en lista rader (Google findsite skickar tillbaka SCB-poster som läggs in i listan med putLead).
-async function withGates(env, rows) {
-  if (!rows || !rows.length) return rows;
-  const ctx = { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() };
-  for (const r of rows) r.gate = Q.leadGate(r, ctx);
-  return rows;
 }
 // Skriver nej tack / radering för ett företag (en lead-rad eller en optout.csv-rad). Svar: antal nycklar.
 // src.id = lead-raden: en hemsidevärd som ett annat företag i listan också har sparas inte (EW-SEC-d-b, delad boknings-
@@ -804,11 +797,7 @@ async function googleApi(req, env, path, body) {
   }
   if (path === 'import') return json(await googleImport(env, body));
   if (path === 'verify') return json(await googleVerify(env, body));
-  if (path === 'findsite') {
-    const out = await googleFindSite(env, body);
-    await withGates(env, out.leads);   // SCB-poster: samma spärrsvar som leadlistan (EW-GATE-CPU-b-review)
-    return json({ ...out, usage: await googleUsage(env) });
-  }
+  if (path === 'findsite') return json({ ...(await googleFindSite(env, body)), usage: await googleUsage(env) });
   if (path === 'area') {
     const area = String(body.area || '').trim().slice(0, 60);
     if (!area) return json({ error: 'Område saknas.' }, 400);

@@ -269,8 +269,6 @@ eq([rb.place_id, rb.web_status, !!rb.google_checked_at], ['ChIJ_place_without_si
 eq([rc.place_id, rc.web_status, !!rc.google_checked_at], [null, 'none', true]);
 eq(r.data.usage.idsearch.day, 3); eq(r.data.usage.details.day, 2);
 eq(r.data.leads.map(l => l.id).sort((x, y) => x - y), [a, b, c].sort((x, y) => x - y));
-// Raderna läggs in i adminens lista (putLead): de bär spärrens svar, annars läste "Nya att mejla" dem som fria (EW-GATE-CPU-b-review).
-ok(r.data.leads.every(l => 'gate' in l && (l.gate === null || typeof l.gate === 'string')), 'findsite-raderna bär gate');
 // Inget Google-anrop för den som redan är kontrollerad.
 const callsBefore = stub.gCalls.length;
 r = await call('google/findsite', { ids: [a, b, c] });
