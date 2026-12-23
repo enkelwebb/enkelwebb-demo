@@ -6,7 +6,7 @@
 
 import { displayName } from './names.js';
 import { homeLink } from './demo.js';
-import { normDomain } from './suppress.js';
+import { fromGate, suppressedBy } from './suppress.js';
 
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
@@ -16,7 +16,8 @@ const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
 // mode 'hand' = picked for a hand-sent mail (H1, below): Atlas has drafted it in Oliver's mailbox; no machine may mail it too.
 // Same rule as admin.html `firstMail`, in SQL: SCB, has e-mail, never e-mailed, not asked/ordered/refused/chain/wrong,
 // no outcome, no own website. Highest score first, oldest first on a tie.
-export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, kind, org_nr FROM leads
+// website: the send gate (blocked) holds a company by its own website key too (EW-SEC-d-b).
+export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, kind, org_nr, website FROM leads
   WHERE source = 'scb' AND email IS NOT NULL AND email <> '' AND coalesce(emailed, '') = '' AND coalesce(email_ok, 0) = 0
     AND coalesce(interested, 0) = 0 AND coalesce(ordered, 0) = 0 AND coalesce(do_not_call, 0) = 0 AND coalesce(chain, 0) = 0
     AND coalesce(wrong_reason, '') = '' AND coalesce(outcome, '') = '' AND web_status IN (${FIRST_WEB.map(w => `'${w}'`).join(', ')})
@@ -24,20 +25,21 @@ export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, ki
   ORDER BY coalesce(score, 0) DESC, id ASC LIMIT ?`;
 
 // Blocklist (chains, opt-outs): e-mail domain or normalized name. Bad-looking addresses are skipped too.
+const SUPP_WHY = { org: 'nej tack sparat (org.nr)', domain: 'nej tack sparat (domän)', site: 'nej tack sparat (hemsida)' };
 export function blocked(lead, blocklist) {
   const email = String(lead.email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return 'ogiltig e-post';
   const dom = email.split('@')[1];
-  const org = String(lead.org_nr || '').replace(/\D/g, '').slice(-10);
   for (const b of blocklist || []) {
     if (b.kind === 'domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'spärrad domän';
-    // Den varaktiga spärren (src/suppress.js, EW-SUPPRESS): nej tack eller radering, sparat på org.nr eller företagsdomän.
-    if (b.kind === 'supp_org' && org && org === b.pattern) return 'nej tack sparat (org.nr)';
-    // Same form as the stored key (punycode, no www., no trailing dot), so frisör.se and xn--frisr-mua.se match (EW-SUPPRESS-b).
-    if (b.kind === 'supp_domain') { const nd = normDomain(dom) || dom; if (nd === b.pattern || nd.endsWith('.' + b.pattern)) return 'nej tack sparat (domän)'; }
     if (b.kind === 'name' && lead.norm_name && lead.norm_name === b.pattern) return 'spärrat namn';
   }
-  return null;
+  // Den varaktiga spärren (src/suppress.js, EW-SUPPRESS): nej tack eller radering, sparat på org.nr eller företagsdomän.
+  // Same check as the demo page, ensureDemo and the imports (suppressedBy): org.nr in any form, the e-mail domain in the
+  // key form (punycode, no www.) and the lead's own website (EW-SEC-d-b: a company held only by its website key got a
+  // follow-up, which never passes ensureDemo). Platforms and link pages are never keys there (EW-SEC-d D2).
+  const why = suppressedBy({ org_nr: lead.org_nr, email, website: lead.website }, fromGate(blocklist));
+  return why ? SUPP_WHY[why] : null;
 }
 
 const NICHE_LINE = {
@@ -100,7 +102,7 @@ export function pickFirstMails(rows, blocklist, cap = DAILY_CAP) {
 // kind, no "nej tack", no order), only while their demo is still up, never twice.
 // Old nightly engine (OUTREACH_ENGINE=nightly): reminders only with OUTREACH_FOLLOW_UPS = 'on' (unset = one mail per
 // company, Oliver 2026-12-18). The 5-minute queue uses settings.followUps instead.
-export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, l.org_nr, d.slug FROM leads l
+export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, l.org_nr, l.website, d.slug FROM leads l
   JOIN demos d ON d.lead_id = l.id AND d.created >= datetime('now', '-30 days')
   WHERE l.source = 'scb' AND l.email IS NOT NULL AND l.email <> ''
     AND l.emailed IS NOT NULL AND l.emailed <> '' AND l.emailed <= date(?, '-7 days') AND l.emailed >= date(?, '-21 days')

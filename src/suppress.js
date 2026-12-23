@@ -111,17 +111,31 @@ export function suppressStmts(db, keys, reason) {
     ON CONFLICT(kind, key) DO UPDATE SET reason = CASE WHEN excluded.reason = 'erasure' THEN 'erasure' ELSE suppress.reason END`).bind(k.kind, k.key, why));
 }
 
-// Rows from the table -> the shape O.blocked reads next to the blocklist (kinds supp_org / supp_domain).
+// Rows from the table -> the shape O.blocked reads next to the blocklist (kinds supp_org / supp_domain), and back
+// (fromGate: the send gate hands its supp_* rows to suppressedBy, so it holds a company by the same keys as the demo page).
 export const asGate = rows => (rows || []).map(r => ({ pattern: r.key, kind: r.kind === 'org' ? 'supp_org' : 'supp_domain' }));
+export const fromGate = list => (list || []).filter(b => b.kind === 'supp_org' || b.kind === 'supp_domain')
+  .map(b => ({ kind: b.kind === 'supp_org' ? 'org' : 'domain', key: b.pattern }));
+
+// The domain of an address in the key form. An address normDomain refuses (e.g. an underscore in a subdomain,
+// shop_x.firma.se) still compares by its plain domain, as the send gate always did (EW-SEC-d-b).
+const mailDomain = v => {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  return normDomain(s) || (s.includes('@') ? s.slice(s.lastIndexOf('@') + 1).replace(/\.+$/, '') || null : null);
+};
 
 // Is this company on the list? lead = { org_nr, email, website } (an SCB row: { orgNr, epost }). list = table rows.
+// Answer: 'org', 'domain' (its e-mail domain), 'site' (its own website, EW-SEC-d-b) or null. Every path that mails or
+// shows a demo asks this, the send gate too (outreach.js blocked).
 export function suppressedBy(lead, list) {
   if (!list || !list.length) return null;
   const org = orgKey(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
-  const doms = [normDomain(lead && (lead.email ?? lead.epost)), siteHost(lead && lead.website)].filter(Boolean);
+  const mail = mailDomain(lead && (lead.email ?? lead.epost)), site = siteHost(lead && lead.website);
+  const under = (d, key) => !!d && (d === key || d.endsWith('.' + key));
   for (const r of list) {
     if (r.kind === 'org' && org && r.key === org) return 'org';
-    if (r.kind === 'domain' && doms.some(d => d === r.key || d.endsWith('.' + r.key))) return 'domain';
+    if (r.kind === 'domain' && under(mail, r.key)) return 'domain';
+    if (r.kind === 'domain' && under(site, r.key)) return 'site';
   }
   return null;
 }

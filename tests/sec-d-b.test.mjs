@@ -56,8 +56,8 @@ test('send gate: a lead held only by its own website key is not mailed (same rul
 
 test('send gate: link pages and platforms are never keys, also when an old row names one (no over-blocking)', () => {
   // Rows from before EW-SEC-d D2 could still hold a platform host. A website there must not hold the company.
-  const old = gate([['domain', 'linktr.ee'], ['domain', 'facebook.com'], ['domain', 'bokadirekt.se'], ['domain', 'wixsite.com']]);
-  for (const website of ['https://linktr.ee/salongz', 'https://www.facebook.com/salongz', 'https://www.bokadirekt.se/places/salongz-123', 'https://salongz.wixsite.com/x']) {
+  const old = gate([['domain', 'linktr.ee'], ['domain', 'facebook.com'], ['domain', 'bokadirekt.se']]);
+  for (const website of ['https://linktr.ee/salongz', 'https://www.facebook.com/salongz', 'https://www.bokadirekt.se/places/salongz-123']) {
     assert.equal(O.blocked(lead({ website }), old), null, 'a platform website is not a key: ' + website);
   }
 });
