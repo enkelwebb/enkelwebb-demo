@@ -236,7 +236,23 @@ export function markExamples(html, { kind, website } = {}) {
     mark(/<\/head>/, () => '<style>@media (max-width:560px){.demo-banner{white-space:normal;height:44px;line-height:16px;padding:6px}.demo-banner+nav{top:44px}}</style>\n</head>', 'banner room');
     mark(/(<p class="info-block-value" id="demo-hours">[\s\S]*?)(\s*<\/p>)/, (m, a, b) => `${a}<br>\n          <small style="opacity:.7">Exempel på öppettider</small>${b}`, 'hours');
     if (!h.includes('Exempel på tjänster och priser.')) mark(/<h2 class="section-title">Det vi erbjuder<\/h2>/, () => SERVICES_NOTE, 'services note');
-    if (!bookingUrl(website)) mark(/Boka via Bokadirekt/g, () => 'Boka online', 'booking button');   // we don't know that they are on Bokadirekt
+    if (!bookingUrl(website)) {
+      // EW-SALON-BOOKING (2026-12-23, legal rows 19 and 22): we found no booking page, so the demo may not say "bokning
+      // online" with buttons to Bokadirekt's home page. The buttons call the salon, as ew-deliver.mjs does on a delivered
+      // page without a booking link (same words); with no number they show the contact section, like the trades demos.
+      // A note under the button says what the buttons do and what happens with a booking page. Delivery keeps the template.
+      const tel = (h.match(/<a href="(tel:\+46\d{6,12})">/) || [])[1];
+      let btns = 0;
+      h = h.replace(/<a href="https:\/\/www\.bokadirekt\.se" target="_blank" rel="noopener" class="(nav-book|hero-cta|btn-gold)">/g,
+        (m, cls) => (btns++, `<a href="${tel || '#kontakt'}" class="${cls}">`));
+      if (btns !== 3) throw new Error(`Template changed: ${btns} of 3 booking buttons matched (example marks)`);
+      mark(/Boka via Bokadirekt/, () => tel ? 'Ring och boka' : 'Kontakta oss', 'booking button');
+      mark(/(<p class="section-body">)Enkel och snabb bokning online\. Välj tjänst, välj tid — vi tar hand om resten\.(<\/p>)/,
+        (m, a, b) => `${a}${tel ? 'Ring' : 'Kontakta'} oss så hittar vi en tid som passar dig.${b}`, 'booking text');
+      mark(/(<section class="booking-section">[^]*?<svg[^>]*><path[^>]*\/><\/svg>\s*<\/a>)/, (m, a) => `${a}\n      <p class="section-body" style="margin:24px auto 0;font-size:14px">${tel ? 'Knapparna ringer er' : 'Knapparna visar era kontaktuppgifter'}. Har ni en bokningssida, till exempel Bokadirekt, leder de dit i stället.</p>`, 'booking note');
+      const left = h.match(/bokning online|href="https:\/\/www\.bokadirekt\.se|Bokadirekt(?!, leder de dit)/i);
+      if (left) throw new Error(`Template changed: "${left[0]}" still stands in a demo without a booking page`);
+    }
     return h;
   }
   // Credentials: the list under "Om", then the short row under the hero

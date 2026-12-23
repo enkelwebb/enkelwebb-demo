@@ -381,6 +381,44 @@ test('demos state no credentials, hours or prices as facts; a delivery gets the 
   }
 });
 
+// EW-SALON-BOOKING (2026-12-23): a salon we found no booking page for may not be shown with "Enkel och snabb bokning online"
+// and buttons to Bokadirekt's home page (legal rows 19 and 22). The buttons call the salon (as ew-deliver.mjs does on a
+// delivered page without a booking link), or show the contact section when we have no number; a note says so. With an
+// own Bokadirekt page nothing changes, and the delivered page keeps the template.
+test('salon demos without a booking link say what the booking buttons do; with one they stay as they are', () => {
+  const lead = { name: 'Provsalongen AB', city: 'Falun', phone: '+46231234567', phone_display: '023-12 34 567', slug: 'provsalongen-ab' };
+  const text = h => h.replace(/<(script|style)[^]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const section = h => (h.match(/<section class="booking-section">[^]*?<\/section>/) || [''])[0];
+  const bookBtns = h => h.match(/<a href="[^"]*"[^>]*class="(?:nav-book|hero-cta|btn-gold)"/g) || [];
+  for (const kind of ['salon', 'barber', 'beauty']) {
+    // With a phone: every booking button calls, the section says so
+    const h = renderDemoFor(mall1, { ...lead, kind }), t = text(h), s = text(section(h));
+    assert.ok(!h.includes('href="https://www.bokadirekt.se'), kind + ': no button to Bokadirekt\'s home page');
+    assert.deepEqual(bookBtns(h).map(b => b.match(/href="([^"]*)"/)[1]), ['tel:+46231234567', 'tel:+46231234567', 'tel:+46231234567'], kind + ': menu, hero and booking button call');
+    assert.ok(!bookBtns(h).some(b => b.includes('target=')), kind + ': a call does not open a new tab');
+    assert.ok(!/bokning online|Boka online|Boka via Bokadirekt/i.test(t), kind + ': no online booking claimed: ' + (t.match(/.{30}(bokning online|Boka online).{20}/i) || [''])[0]);
+    assert.match(s, /Ring oss så hittar vi en tid som passar dig\. Ring och boka/, kind + ': text and button say call');
+    assert.match(s, /Knapparna ringer er\. Har ni en bokningssida, till exempel Bokadirekt, leder de dit i stället\./, kind + ': note');
+    assert.equal(t.split('Bokadirekt').length, 2, kind + ': Bokadirekt only named in the note');
+    // Without a phone: the buttons show the contact section, no number made up
+    const n = renderDemoFor(mall1, { name: lead.name, city: lead.city, slug: lead.slug, kind }), ns = text(section(n));
+    assert.deepEqual(bookBtns(n).map(b => b.match(/href="([^"]*)"/)[1]), ['#kontakt', '#kontakt', '#kontakt'], kind + ': no phone: contact section');
+    assert.ok(!/href="tel:/.test(n) && !n.includes('href="https://www.bokadirekt.se'), kind + ': no phone: no tel link, no Bokadirekt');
+    assert.match(ns, /Kontakta oss så hittar vi en tid som passar dig\. Kontakta oss/, kind + ': no phone: text and button');
+    assert.match(ns, /Knapparna visar era kontaktuppgifter\. Har ni en bokningssida, till exempel Bokadirekt, leder de dit i stället\./, kind + ': no phone: note');
+    assert.ok(!/bokning online|Boka online/i.test(text(n)), kind + ': no phone: no online booking claimed');
+    // With their own Bokadirekt page: the template's words and buttons, pointing at their page
+    const own = 'https://www.bokadirekt.se/places/provsalongen-1';
+    const b = renderDemoFor(mall1, { ...lead, kind, website: own });
+    assert.deepEqual(bookBtns(b).map(x => x.match(/href="([^"]*)"/)[1]), [own, own, own], kind + ': own page on every booking button');
+    assert.match(text(section(b)), /Enkel och snabb bokning online\. Välj tjänst, välj tid — vi tar hand om resten\. Boka via Bokadirekt/, kind + ': own page keeps the words');
+    assert.ok(!b.includes('Knapparna ringer er') && !b.includes('Knapparna visar'), kind + ': own page: no note');
+    // The delivered page is built by ew-deliver.mjs from the customer's answers: unmarked
+    assert.equal(renderDemoFor(mall1, { ...lead, kind, delivery: true }), renderDemo(mall1, { ...lead, kind }), kind + ': delivery unchanged');
+    assert.ok(renderDemo(mall1, { ...lead, kind }).includes('Enkel och snabb bokning online.'), kind + ': the template text is still there for delivery');
+  }
+});
+
 // EW-ROW19-b (2026-12-23): legal row 19 names promises. Under a real company's name no fixed price, "no surprises" or
 // guarantee stands unmarked; the hero's promise carries an example line; the delivered page keeps the template's words.
 test('trades demos promise nothing unmarked under the company name (fixed price, no surprises, guarantee)', async () => {
