@@ -1519,11 +1519,12 @@ async function api(req, env, path) {
     const want = new Map();   // kind|key -> reason: each key written once, an erasure in any row wins (EW-SEC-d)
     // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
     // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
-    // "Markera matchande" was confirmed. One query for the whole paste (D1's 50 per call), only when a row has an address.
-    // The whole lead table in the same one query also answers which leads the paste holds (matched, below), and which
-    // website hosts more than one company uses (those never become keys, EW-SEC-d-b).
+    // "Markera matchande" was confirmed. One query for the whole paste (D1's 50 per call): the whole lead table, which also
+    // answers which leads the paste holds (matched, below) and which website hosts more than one company uses (those
+    // never become keys, EW-SEC-d-b).
     const leads = (await env.DB.prepare('SELECT id, org_nr, norm_name, email, website, do_not_call FROM leads').all()).results;
-    const byMail = new Map(), sites = SUP.siteIndex(leads);
+    const byMail = new Map();
+    let sites = null;   // website host -> leads, built only when a matched lead has a website (CPU time)
     for (const l of leads) {
       const m = SUP.mailboxOf(l.email);
       if (m) (byMail.get(m) || byMail.set(m, []).get(m)).push(l);
@@ -1534,7 +1535,7 @@ async function api(req, env, path) {
       const same = (r.email && byMail.get(SUP.mailboxOf(r.email))) || [];
       for (const l of same) held.add(l.id);
       const k = SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
-        .concat(...same.map(l => SUP.suppressKeys(l, sites))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i);
+        .concat(...same.map(l => SUP.suppressKeys(l, l.website ? (sites ??= SUP.siteIndex(leads)) : null))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i);
       for (const x of k) hold.set(x.kind + '|' + x.key, x);
       if (!why || !k.length) { skipped++; continue; }
       for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
@@ -1542,8 +1543,8 @@ async function api(req, env, path) {
     // Which leads this paste holds, by the same rule as the send gate and the demo page (suppressedBy) plus the leads
     // whose mailbox a row names. The admin's "Markera matchande" marks exactly these (EW-SEC-d-b: it compared addresses
     // exactly, so a Gmail nej written with other dots was not marked, and a pasted "gmail.com" marked every gmail lead).
-    const holdList = [...hold.values()];
-    for (const l of leads) if (!held.has(l.id) && holdList.length && SUP.suppressedBy(l, holdList)) held.add(l.id);
+    const holds = SUP.suppressMatcher([...hold.values()]);
+    for (const l of leads) if (!held.has(l.id) && holds(l)) held.add(l.id);
     const matched = leads.filter(l => held.has(l.id) && !Number(l.do_not_call)).map(l => l.id);
     // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past D1's 50 queries half-way: 500, part of the list
     // written, and the admin then marked no company. A paste that can't fit in one call is refused before anything is

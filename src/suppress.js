@@ -39,7 +39,9 @@ export function normDomain(v) {
   if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);
   s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
   if (!s || /[\s@<>"'`,;()\\]/.test(s)) return null;
-  try { s = new URL('http://' + s).hostname; } catch { return null; }
+  // Plain ASCII names (almost all) are already in URL's form; only Swedish letters, punycode and odd forms go through URL
+  // (EW-SEC-d-b: the paste now checks every lead, and URL parsing was most of its CPU time).
+  if (!/^[a-z0-9.-]+$/.test(s) || s.includes('xn--')) { try { s = new URL('http://' + s).hostname; } catch { return null; } }
   s = s.replace(/\.+$/, '').replace(/^www\./, '');
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/.test(s) ? s : null;
 }
@@ -48,7 +50,11 @@ export function normDomain(v) {
 // for free mail only loses its domain key, its org.nr key still holds it.
 const FREE_STEM = /^(hotmail|outlook|live|msn|windowslive|yahoo|ymail|rocketmail|gmail|googlemail|gmx|aol|aim|icloud|me|mac|yandex|ya|mail|email|inbox|protonmail|proton|tutanota|tutamail|tuta|zoho|zohomail|fastmail|hushmail|web|wp|o2|onet|interia|seznam|libero|virgilio|tiscali|orange|wanadoo|laposte|sfr|t-online|freenet|rambler|ukr|abv|qq|163|126|naver|daum|rediffmail|lycos)\.([a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/;
 const tail = (d, n) => d.split('.').slice(-n).join('.');
-const isFree = d => MORE_FREE_MAIL.some(f => d === f || d.endsWith('.' + f)) || !emailDomain('x@' + d) || FREE_STEM.test(tail(d, 2)) || FREE_STEM.test(tail(d, 3));
+// d or any parent domain of d is in the set (a Set walk instead of .some(endsWith) over a long list: the paste checks
+// every lead, EW-SEC-d-b).
+const inOrUnder = (set, d) => { for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x)) return true; return false; };
+const MORE_FREE_SET = new Set(MORE_FREE_MAIL);
+const isFree = d => inOrUnder(MORE_FREE_SET, d) || !emailDomain('x@' + d) || FREE_STEM.test(tail(d, 2)) || FREE_STEM.test(tail(d, 3));
 // Hosts where the address or the page path names the company, not the host (EW-SUPPRESS-RED): a row like
 // "https://www.facebook.com/salongx" or a "nej" from no-reply@bokadirekt.se must never hold every company with a Facebook
 // page or a Bokadirekt link. Our own domain neither. Subdomains of the site builders (salongx.wixsite.com) are the company's own.
@@ -68,7 +74,8 @@ export const PLATFORM_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'facebookmail.
 // is shared, the subdomain is the company's own, as with the site builders in leads.js SHARED_HOSTS [assumption: from how
 // these services hand out booking pages; checked against no live page].
 export const BUILDER_HOSTS = ['setmore.com', 'simplybook.me', 'sumupbookings.com', 'zoezi.se'];
-const isPlatform = d => isSharedHost(d) || BUILDER_HOSTS.includes(d) || PLATFORM_HOSTS.some(p => d === p || d.endsWith('.' + p));
+const PLATFORM_SET = new Set(PLATFORM_HOSTS);
+const isPlatform = d => isSharedHost(d) || BUILDER_HOSTS.includes(d) || inOrUnder(PLATFORM_SET, d);
 // A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes, platforms and junk give null.
 const domainKey = v => {
   const d = normDomain(v);
@@ -154,17 +161,25 @@ const mailDomain = v => {
 // Is this company on the list? lead = { org_nr, email, website } (an SCB row: { orgNr, epost }). list = table rows.
 // Answer: 'org', 'domain' (its e-mail domain), 'site' (its own website, EW-SEC-d-b) or null. Every path that mails or
 // shows a demo asks this, the send gate too (outreach.js blocked).
+// suppressMatcher(list) builds the lookup once (sets, a domain matches its key or any parent domain's key), for checking
+// many leads against one list: the paste's "which leads does this hold" runs 5 000 leads against up to 20 000 keys,
+// which compared one by one would take far over a Worker's CPU time.
+export function suppressMatcher(list) {
+  const orgs = new Set(), doms = new Set();
+  for (const r of list || []) { if (r.kind === 'org') orgs.add(r.key); else if (r.kind === 'domain') doms.add(r.key); }
+  const under = d => !!d && inOrUnder(doms, d);
+  return lead => {
+    if (!orgs.size && !doms.size) return null;
+    const org = orgKey(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
+    if (org && orgs.has(org)) return 'org';
+    if (under(mailDomain(lead && (lead.email ?? lead.epost)))) return 'domain';
+    if (under(siteHost(lead && lead.website))) return 'site';
+    return null;
+  };
+}
 export function suppressedBy(lead, list) {
   if (!list || !list.length) return null;
-  const org = orgKey(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
-  const mail = mailDomain(lead && (lead.email ?? lead.epost)), site = siteHost(lead && lead.website);
-  const under = (d, key) => !!d && (d === key || d.endsWith('.' + key));
-  for (const r of list) {
-    if (r.kind === 'org' && org && r.key === org) return 'org';
-    if (r.kind === 'domain' && under(mail, r.key)) return 'domain';
-    if (r.kind === 'domain' && under(site, r.key)) return 'site';
-  }
-  return null;
+  return suppressMatcher(list)(lead);
 }
 
 // Release day (EW-SUPPRESS-b): leads that said nej tack before this table existed are copied in once, so a later reset,
