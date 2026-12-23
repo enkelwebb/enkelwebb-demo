@@ -83,6 +83,7 @@ test('EW-NAIL-PHOTO: only nail studios get the nail photo; beauty, hair and barb
   const credits = fs.readFileSync(new URL('../img/CREDITS.md', import.meta.url), 'utf8');
   assert.match(credits, /`nails-polish-600\.webp` \| https:\/\/images\.unsplash\.com\/photo-1457972729786-0411a3b2b626[^|]*Kris Atomic, Unsplash License/);
   assert.match(credits, /naglar = nails-polish-600/);
+  assert.match(credits, /unsplash\.com\/photos\/person-doing-manicure-Xa8fX8bQCgs[^|]*unsplash\.com\/license read 2026-12-23/, 'photo page and licence page with the date read');
 });
 
 test('the order form opened from a nail demo pre-fills the same services and prices as the demo', () => {

@@ -38,7 +38,7 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `painter-facade-900.webp` | https://images.unsplash.com/photo-1742900280864-bcc27353ceba?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Savannah du Toit, Unsplash License) |
 | `painter-prep-900.webp` | https://images.unsplash.com/photo-1768839725085-829e6ac7ac26?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Sasun Bughdaryan, Unsplash License) |
 | `painter-window-900.webp` | https://images.unsplash.com/photo-1734475318787-b2b737296469?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Patrick, Unsplash License) |
-| `nails-polish-600.webp` | https://images.unsplash.com/photo-1457972729786-0411a3b2b626?fm=jpg&w=1200&q=90 (Kris Atomic, Unsplash License; page https://unsplash.com/photos/person-doing-manicure-Xa8fX8bQCgs, licence read 2026-12-23; EW-NAIL-PHOTO: Pillow 600x400 WebP q80, hands only, no logos or text) |
+| `nails-polish-600.webp` | https://images.unsplash.com/photo-1457972729786-0411a3b2b626?fm=jpg&w=1200&q=90 (Kris Atomic, Unsplash License; page https://unsplash.com/photos/person-doing-manicure-Xa8fX8bQCgs ("Free to use under the Unsplash License"), licence https://unsplash.com/license read 2026-12-23; EW-NAIL-PHOTO: Pillow 600x400 WebP q80, hands only, no logos or text) |
 
 The `dela-*.jpg` files (preview when a demo link is shared) are 1200:630 crops of photos above: salong = salon-interior-1200, barber = barber-haircut-600, skonhet = makeup-portrait-600, naglar = nails-polish-600 (same source, 600x315), el = electrician-socket-1000, vvs = plumber-pipe-1000, maleri = painter-roller-900.
 
