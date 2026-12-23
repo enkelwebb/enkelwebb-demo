@@ -27,8 +27,12 @@ export function blocked(lead, blocklist) {
   const email = String(lead.email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return 'ogiltig e-post';
   const dom = email.split('@')[1];
+  const org = String(lead.org_nr || '').replace(/\D/g, '').slice(-10);
   for (const b of blocklist || []) {
     if (b.kind === 'domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'spärrad domän';
+    // Den varaktiga spärren (src/suppress.js, EW-SUPPRESS): nej tack eller radering, sparat på org.nr eller företagsdomän.
+    if (b.kind === 'supp_org' && org && org === b.pattern) return 'nej tack sparat (org.nr)';
+    if (b.kind === 'supp_domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'nej tack sparat (domän)';
     if (b.kind === 'name' && lead.norm_name && lead.norm_name === b.pattern) return 'spärrat namn';
   }
   return null;

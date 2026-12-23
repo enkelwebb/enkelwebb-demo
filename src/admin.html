@@ -864,7 +864,8 @@ function parseOptout(text) {
   return (hasHead ? lines.slice(1) : lines).map(line => {
     const c = line.split(',').map(x => x.trim().replace(/^"|"$/g, ''));
     if (!hasHead) { const v = c[0].toLowerCase(); return v.includes('@') ? { email: v } : /^\d[\d-]{9,}$/.test(v) ? { orgnr: v.replace(/\D/g, '').slice(-10) } : { domain: v.replace(/^@/, '') }; }
-    return { orgnr: (c[at('orgnr')] || '').replace(/\D/g, '').slice(-10), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, '') };
+    return { orgnr: (c[at('orgnr')] || '').replace(/\D/g, '').slice(-10), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, ''),
+      reason: at('reason') >= 0 ? c[at('reason')] || '' : '', note: at('note') >= 0 ? c[at('note')] || '' : '' };
   }).filter(r => r.orgnr || r.email || r.domain);
 }
 function optoutMatches(rows) {
@@ -880,18 +881,23 @@ function optoutCard(after) {
   const run = async () => {
     const rows = parseOptout(ta.value);
     if (!rows.length) { out.textContent = 'Klistra in optout.csv först.'; return; }
+    // Varaktig spärr (EW-SUPPRESS): alla rader sparas på servern (bara org.nr och företagsdomän), också de som inte
+    // matchar något företag nu, så att nattens SCB-hämtning aldrig lägger in dem igen.
+    let kept = '';
+    try { const r = await api('suppress/add', { rows }); kept = ` ${fmt(r.total)} företag ligger i den varaktiga spärren.`; }
+    catch (err) { out.textContent = 'Spärren kunde inte sparas: ' + err.message; return; }
     const hit = optoutMatches(rows);
-    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Inget företag i listan matchar (eller så är de redan markerade).`; return; }
+    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Inget företag i listan matchar (eller så är de redan markerade).${kept}`; return; }
     if (!confirm(`${fmt(hit.length)} företag matchar spärrlistan. Markera som "kontakta inte"?`)) return;
     let n = 0;
     for (const l of hit) { try { await save(l.id, { ...outcomePatch('no_contact'), notes: [l.notes, `Spärrlista ${today()}`].filter(Boolean).join('\n') }); n++; } catch { break; } }
-    out.textContent = `${fmt(n)} av ${fmt(hit.length)} markerade som kontakta inte.`;
+    out.textContent = `${fmt(n)} av ${fmt(hit.length)} markerade som kontakta inte.${kept}`;
     toast(`${fmt(n)} markerade som kontakta inte`);
     after && after();
   };
   return h('details', { class: 'card optout', style: 'margin-bottom:16px' },
     h('summary', {}, h('strong', {}, 'Spärrlista (nej tack)')),
-    h('p', { class: 'sub', style: 'margin:8px 0' }, 'Klistra in optout.csv. Salonger med samma org.nr, e-post eller domän markeras som kontakta inte och försvinner från mejllistorna.'),
+    h('p', { class: 'sub', style: 'margin:8px 0' }, 'Klistra in optout.csv. Salonger med samma org.nr, e-post eller domän markeras som kontakta inte och försvinner från mejllistorna. Org.nr och företagsdomän sparas också för gott, så att de inte kommer tillbaka med nästa hämtning från SCB.'),
     ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: run }, 'Markera matchande')), out);
 }
 // Automatiska mejl i Trial (plan C3 steg 3): vad nattjobbet skulle ha skickat i natt. Inget skickas härifrån.
@@ -1780,7 +1786,7 @@ function drawDrawer(id) {
           close(); await resetCallInfo([l.id], 'Samtalsinfon är rensad');
         } }, 'Rensa samtalsinfo') : null,
         h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-          if (!confirm(`Radera ${nm(l)} helt? Det går inte att ångra.`)) return;
+          if (!confirm(`Radera ${nm(l)} helt? Det går inte att ångra.` + (l.do_not_call || l.outcome === 'not_interested' ? '\n\nFöretaget har sagt nej tack: bara org.nr och företagsdomän sparas i spärren, så att det inte läggs in igen.' : ''))) return;
           try { await api(`leads/${l.id}/delete`, {}); S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast('Raderad'); render(); updateRingCount(); } catch (err) { toast(err.message, true); }
         } }, 'Radera'))));
   if (!dlg.open) dlg.showModal();

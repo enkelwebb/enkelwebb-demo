@@ -6,6 +6,7 @@
 // Fält och sökvägar enligt SCB:s OpenAPI-fil (apiafr.scb.se/swagger/v1/swagger.json, läst 2026-12-16).
 
 import * as L from './leads.js';
+import { suppressedBy } from './suppress.js';
 
 // retry = a passing failure (no answer, a 5xx, an answer cut off or unreadable): the nightly refill tries again in
 // 15 minutes instead of stopping for the night. Key, request and 429 errors stop at once, as before.
@@ -108,11 +109,14 @@ export async function scbPage(env, body, deps = {}) {
   const pg = (page && page.pagination) || {};
 
   const blocklist = (await env.DB.prepare('SELECT pattern, kind FROM blocklist').all()).results;
+  // Den varaktiga spärren (EW-SUPPRESS): företag som sagt nej tack eller bett om radering läggs aldrig in igen.
+  const suppress = (await env.DB.prepare('SELECT kind, key FROM suppress').all()).results;
   const ctx = { kommun: multi ? null : kommun, sni, okJur, okSize, blocklist };
   const dropped = { form: 0, closed: 0, kommun: 0, block: 0, size: 0, sni: 0, chain: 0, duplicate: 0, invalid: 0 };
   const kept = [], nowBlocked = [], nowClosed = [];
   for (const row of rows) {
     if (multi && !inKommun(row)) { dropped.kommun++; continue; }
+    if (suppress.length && suppressedBy(row, suppress)) { dropped.suppressed = (dropped.suppressed || 0) + 1; continue; }
     const k = L.scbKeep(row, ctx);
     if (!k.keep) {
       dropped[k.reason] = (dropped[k.reason] || 0) + 1;

@@ -14,6 +14,7 @@ import * as S from './safety.js';
 import * as R from './refill.js';
 import * as ORD from './orders.js';
 import * as MH from './mailhost.js';
+import * as SUP from './suppress.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -42,6 +43,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS calls (id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER, ts TEXT DEFAULT (datetime('now')), result TEXT)`,
   `CREATE INDEX IF NOT EXISTS calls_ts ON calls(ts)`,
   `CREATE TABLE IF NOT EXISTS blocklist (pattern TEXT NOT NULL, kind TEXT NOT NULL, note TEXT, added_at TEXT DEFAULT (datetime('now')), PRIMARY KEY(pattern, kind))`,
+  // Varaktig spärr (src/suppress.js, EW-SUPPRESS): bara org.nr eller företagsdomän + skäl + datum. Rörs aldrig av
+  // radering, rensning eller gallring av leads, så nej tack och radering gäller också efter en ny SCB-hämtning.
+  `CREATE TABLE IF NOT EXISTS suppress (kind TEXT NOT NULL, key TEXT NOT NULL, reason TEXT NOT NULL, added TEXT DEFAULT (date('now')), PRIMARY KEY(kind, key))`,
   `CREATE TABLE IF NOT EXISTS hits (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, day TEXT, path TEXT, ref TEXT, country TEXT, device TEXT, vid TEXT, ev TEXT)`,
   `CREATE INDEX IF NOT EXISTS hits_day ON hits(day)`,
   `CREATE TABLE IF NOT EXISTS salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL)`,
@@ -283,6 +287,20 @@ async function visitorStats(env, days) {
 async function getBlocklist(env) {
   return (await env.DB.prepare('SELECT pattern, kind, note, added_at FROM blocklist ORDER BY added_at DESC').all()).results;
 }
+// Spärren för allt som mejlar eller gör demosidor: blocklistan plus den varaktiga spärren (supp_org / supp_domain).
+// Importernas kedjekontroll (judgeLead) läser bara getBlocklist, så en sparad domän gör inget företag till "kedja".
+async function getSuppress(env) {
+  return (await env.DB.prepare('SELECT kind, key, reason, added FROM suppress ORDER BY added DESC, kind, key').all()).results;
+}
+async function gateList(env) {
+  return [...await getBlocklist(env), ...SUP.asGate(await getSuppress(env))];
+}
+// Skriver nej tack / radering för ett företag (en lead-rad eller en optout.csv-rad). Svar: antal nycklar.
+async function suppressLead(env, src, reason) {
+  const keys = SUP.suppressKeys(src);
+  if (keys.length) await env.DB.batch(SUP.suppressStmts(env.DB, keys, reason));
+  return keys.length;
+}
 
 const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
@@ -399,6 +417,10 @@ async function updateLead(env, id, body) {
   if (!sets.length) return json({ error: 'Inget att spara.' }, 400);
   sets.push("updated_at = datetime('now')");
   await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
+  // Nej tack (knappen, Spärrlistan, "Kontakta inte"): sparas också i den varaktiga spärren (EW-SUPPRESS).
+  if ((body.do_not_call === true || body.do_not_call === 1) || body.outcome === 'not_interested') {
+    await suppressLead(env, { org_nr: lead.org_nr, email: 'email' in body ? body.email || lead.email : lead.email }, 'optout');
+  }
 
   // Lärdomar till verktyget: kedjor hamnar i spärrlistan och slår igenom på andra poster.
   // För Google-poster finns namn och hemsida bara i webbläsaren (live_name, live_website); i databasen ligger en hash.
@@ -821,7 +843,7 @@ async function demoPage(req, env, p) {
 }
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
 async function createDemo(req, env, id) {
-  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call FROM leads WHERE id = ?').bind(id).first();
+  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
@@ -829,6 +851,8 @@ async function createDemo(req, env, id) {
 // Gemensam för adminens knapp och nattens skarpa utskick. template() läses bara när en ny demo behövs.
 async function ensureDemo(env, lead, site, template) {
   const id = lead.id;
+  // Aldrig en demosida för ett företag på den varaktiga spärren (EW-SUPPRESS), vem som än ber om den.
+  if (SUP.suppressedBy(lead, await getSuppress(env))) throw new HttpError(409, 'Företaget har sagt nej tack.');
   const own = await env.DB.prepare(`SELECT slug, created FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id).first();
   if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
   let slug = demoSlug(lead.name);
@@ -849,7 +873,7 @@ async function outreachTrial(env, site = env.SITE_URL || 'https://enkelwebben.se
   if (env.OUTREACH_MODE !== 'trial') return { mode: env.OUTREACH_MODE || 'off', picks: 0 };
   const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
   const day = stockholmDay();
-  const block = await getBlocklist(env);
+  const block = await gateList(env);
   const stmts = [env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'")];
   // Påminnelser först (en gång, 7-21 dagar efter första mejlet, bara utan svar); de räknas in i dagens tak.
   const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
@@ -885,7 +909,7 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
   let left = cap - today, sent = 0, failed = 0, inRow = 0;
   if (left <= 0) return { mode: 'live', sent, failed, day };
-  const block = await getBlocklist(env);
+  const block = await gateList(env);
   const one = async (lead, kind, slug, m, inReplyTo) => {
     const messageId = O.messageId(lead.id, kind, day);
     const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
@@ -1027,7 +1051,7 @@ async function planOutreachDay(env, s, date, mode, site) {
   const stmts = [env.DB.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)').bind('outreach_plan_' + date, String(limit))];
   if (mode === 'trial') stmts.push(env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'"));
   if (limit <= 0) { await env.DB.batch(stmts); return { date, limit, planned: 0 }; }
-  const block = await getBlocklist(env), contacted = await contactedSet(env);
+  const block = await gateList(env), contacted = await contactedSet(env);
   const items = [], skipped = [];
   const consider = async (lead, step) => {
     const demo = step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}`
@@ -1124,7 +1148,7 @@ async function outreachTick(env, now = new Date(), deps = {}) {
   if (paused) return { ...out, stopped: paused };
   const due = (await env.DB.prepare("SELECT * FROM outreach_queue WHERE status = 'planned' AND day = ? AND planned_at <= ? ORDER BY planned_at, id LIMIT 5").bind(date, now.toISOString()).all()).results;
   if (!due.length) return out;
-  const ctx = { block: await getBlocklist(env), contacted: await contactedSet(env), fetch: deps.fetch || fetch, templates: {}, sent: 0, failed: 0,
+  const ctx = { block: await gateList(env), contacted: await contactedSet(env), fetch: deps.fetch || fetch, templates: {}, sent: 0, failed: 0,
     send: mode === 'live' ? O.mailSender(env) : null };
   for (const row of due) {
     if (ctx.failed >= 2) { console.error('outreach: två misslyckade utskick i rad, väntar till nästa körning'); break; }
@@ -1250,7 +1274,7 @@ const HANDSEND_MAX = 10;   // not exported: newer Workers runtimes refuse to sta
 async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   const s = await loadOutreachSettings(env);
   if (s.emergencyStop) return { picks: [], stopped: 'nödstopp i admin' };
-  const day = stockholmDay(), block = await getBlocklist(env), templates = {};
+  const day = stockholmDay(), block = await gateList(env), templates = {};
   const tpl = async k => (templates[templatePath(k)] ??= await demoTemplate(site, env, k));
   const item = async (lead, logId, since) => {
     const demo = await ensureDemo(env, lead, site, tpl);   // finns en färsk demo återanvänds den, annars ny (30 dagar)
@@ -1348,7 +1372,7 @@ async function demoAgain(env, body, site) {
   const ids = [...new Set(rows.map(r => r.id))];
   if (ids.length > 1) return { status: 409, body: { error: 'Flera företag passar, ange id.', ids } };
   const lead = rows[0], no = (await leadEvents(env, lead.id)).find(e => DEMO_AGAIN_NO[e.kind]);
-  const why = Number(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await getBlocklist(env));
+  const why = Number(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await gateList(env));
   if (why) return { status: 409, body: { error: 'Visas inte igen: ' + why, id: lead.id } };
   const found = { ok: true, id: lead.id, name: lead.name, to: lead.email, org_nr: lead.org_nr };
   if (body.dry) return { status: 200, body: { ...found, dry: true } };
@@ -1416,7 +1440,7 @@ async function api(req, env, path) {
     const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
     // Samma spärr som de automatiska och handskrivna mejlen (sequence.js staticGate): adminens "Nya att mejla" visar inte
     // företag som spärren stoppar (personlig adress, fel bransch, redan mejlat under en annan post ...). Atlas W46c, 2026-12-22.
-    const gateCtx = { blocklist: await getBlocklist(env), contacted: await contactedSet(env), now: new Date() };   // now: e-postserverkontrollens ålder
+    const gateCtx = { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() };   // now: e-postserverkontrollens ålder
     for (const r of rows) r.gate = r.source === 'scb' && !r.emailed ? Q.staticGate(r, gateCtx) : null;
     const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
     return json({ leads: rows, demoViews: views, today: stockholmDay() });
@@ -1443,6 +1467,10 @@ async function api(req, env, path) {
   }
   if (path === 'reset' && req.method === 'POST') return resetLeads(env, body);
   if ((m = path.match(/^leads\/(\d+)\/delete$/)) && req.method === 'POST') {
+    // Raderas ett företag som sagt nej tack (eller med erasure: true): org.nr och företagsdomän sparas som 'erasure',
+    // så att nattens SCB-hämtning inte lägger in det igen. Annars (fel post, dubblett) sparas inget. EW-SUPPRESS.
+    const gone = await env.DB.prepare('SELECT org_nr, email, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
+    if (gone && (body.erasure === true || Number(gone.do_not_call) === 1 || gone.outcome === 'not_interested')) await suppressLead(env, gone, 'erasure');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(Number(m[1])),
       env.DB.prepare('DELETE FROM demos WHERE lead_id = ?').bind(Number(m[1])),
@@ -1451,6 +1479,22 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
   if (path === 'blocklist' && req.method === 'GET') return json({ blocklist: await getBlocklist(env) });
+  // Den varaktiga spärren (EW-SUPPRESS): visa, fyll på från optout.csv (Spärrlistan), ta bort en rad (ångra).
+  if (path === 'suppress' && req.method === 'GET') return json({ suppress: await getSuppress(env) });
+  if (path === 'suppress/add' && req.method === 'POST') {
+    const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000);
+    let keys = 0, skipped = 0;
+    for (const r of rows) {
+      const why = SUP.reasonOf(r && r.reason, r && r.note);
+      const n = why ? await suppressLead(env, { orgnr: r.orgnr, email: r.email, domain: r.domain }, why) : 0;
+      if (n) keys += n; else skipped++;
+    }
+    return json({ ok: true, rows: rows.length, keys, skipped, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
+  }
+  if (path === 'suppress/delete' && req.method === 'POST') {
+    await env.DB.prepare('DELETE FROM suppress WHERE kind = ? AND key = ?').bind(String(body.kind || ''), String(body.key || '')).run();
+    return json({ ok: true });
+  }
   if (path === 'outreach/trial' && req.method === 'GET') {
     const rows = (await env.DB.prepare("SELECT lead_id, kind, to_addr, subject, body, demo_slug, day, created FROM mail_log WHERE mode = 'trial' ORDER BY id").all()).results;
     return json({ mode: env.OUTREACH_MODE || 'off', rows });
