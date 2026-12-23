@@ -367,7 +367,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
             <div class="pkg-price">3 000 kr</div>
             <ul class="pkg-features">
               <li>En sida med all viktig info</li>
-              <li>Bokningsknapp till Bokadirekt</li>
+              <li>Bokningsknapp till din bokningssida</li>
               <li>Adress, öppettider &amp; kontakt</li>
               <li>Mobilanpassad &amp; snabb</li>
               <li>Förhandsvisning inom 48 h från komplett underlag</li>
@@ -670,8 +670,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <!-- booking cta -->
     <div class="mini-booking" id="p-booking">
       <div class="mini-booking-h" id="p-booking-h">Boka din<br><span id="p-booking-accent">nästa tid</span></div>
-      <div class="mini-booking-sub" id="p-booking-sub">Enkel och snabb bokning online via Bokadirekt.</div>
-      <div class="mini-booking-btn" id="p-booking-btn">Boka via Bokadirekt →</div>
+      <div class="mini-booking-sub" id="p-booking-sub">Ring oss så hittar vi en tid som passar dig.</div>
+      <div class="mini-booking-btn" id="p-booking-btn">Ring och boka →</div>
     </div>
     <!-- info -->
     <div class="mini-info-row" id="p-info">
@@ -893,6 +893,17 @@ function townOf(adress) {
   return /\d/.test(last) ? '' : last;
 }
 
+// Bokningsrutan säger det som den levererade sidan säger (ew-deliver.mjs): en egen Bokadirekt-sida behåller orden, en
+// annan bokningssida får ord som inte nämner någon tjänst, ingen sida ger telefonen (e-post om bara den finns).
+// EW-BOOKING-TRUE-b, 2026-12-23 (förut stod det alltid "via Bokadirekt").
+function bookingWords(link, tel, mail) {
+  const s = String(link || '').trim();
+  let host = '';
+  try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s); if (s && /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/\s/.test(s)) host = u.hostname; } catch (_) {}
+  if (host) return /(^|\.)bokadirekt\.se$/i.test(host) ? ['Enkel och snabb bokning online via Bokadirekt.', 'Boka via Bokadirekt →'] : ['Enkel och snabb bokning online.', 'Boka online →'];
+  return !tel && mail ? ['Mejla oss så hittar vi en tid som passar dig.', 'Mejla och boka →'] : ['Ring oss så hittar vi en tid som passar dig.', 'Ring och boka →'];
+}
+
 function syncPreview() {
   const namn = document.getElementById('f-namn')?.value.trim() || (TRADE ? 'Företaget' : 'Salongen');
   const adress = document.getElementById('f-adress')?.value.trim() || 'Adress';
@@ -905,9 +916,14 @@ function syncPreview() {
   document.getElementById('p-footer-copy').textContent = `© ${new Date().getFullYear()} ${namn}`;
   document.getElementById('p-iv1').innerHTML = esc(adress).replace(/, /g,'<br>');
   document.getElementById('p-iv3').innerHTML = `${esc(telefon)}<br>${esc(epost)}`;
+  if (!TRADE) {
+    const [sub, btn] = bookingWords(document.getElementById('f-bokning')?.value, document.getElementById('f-telefon')?.value.trim(), document.getElementById('f-epost')?.value.trim());
+    document.getElementById('p-booking-sub').textContent = sub;
+    document.getElementById('p-booking-btn').textContent = btn;
+  }
 }
 
-['f-namn','f-adress','f-telefon','f-epost'].forEach(id => {
+['f-namn','f-adress','f-telefon','f-epost','f-bokning'].forEach(id => {
   document.getElementById(id)?.addEventListener('input', syncPreview);
 });
 
