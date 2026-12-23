@@ -753,7 +753,7 @@ const toEmail = l => !!l.email_ok && !l.emailed && !l.do_not_call && !l.ordered;
 // (outbox/enkelwebben-outreach-template.md) med rad om var adressen kommer ifrån och hur man slipper fler mejl.
 const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
 const firstMail = l => l.source === 'scb' && EMAIL_RE.test(l.email || '') && !l.emailed && !l.email_ok && !l.interested
-  && !l.ordered && !l.do_not_call && !l.chain && !l.wrong_reason && !l.outcome && FIRST_WEB.includes(l.web_status) && !l.gate;
+  && !l.ordered && !l.do_not_call && !l.chain && !l.wrong_reason && !l.outcome && FIRST_WEB.includes(l.web_status) && l.gate === null;   // bara ett uträknat "inget stoppar" (null); saknas fältet mejlas inget
 // Dagens tak för första mejl: en ny avsändare som skickar många kalla mejl på en gång hamnar lätt i skräpposten.
 // Räknar dagens "Skickat" på SCB-salonger som inte själva bett om mejl. Taket går att ändra och sparas i webbläsaren.
 function getMailCap() { try { return Math.max(1, Number(localStorage.getItem('ew-mail-cap')) || 15); } catch { return 15; } }

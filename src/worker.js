@@ -298,6 +298,19 @@ async function getSuppress(env) {
 async function gateList(env) {
   return Object.freeze([...await getBlocklist(env), ...SUP.asGate(await getSuppress(env))]);
 }
+// En enda lead-rad till adminen (spara, samtal, kontrollera igen, ny post) bär samma spärrsvar som leadlistan (sequence.js
+// leadGate). Utan fältet läste admin.html firstMail raden som "inget stoppar" (EW-GATE-CPU-b-review, 2026-12-23).
+async function withGate(env, row) {
+  if (row) await withGates(env, [row]);
+  return row;
+}
+// Samma för en lista rader (Google findsite skickar tillbaka SCB-poster som läggs in i listan med putLead).
+async function withGates(env, rows) {
+  if (!rows || !rows.length) return rows;
+  const ctx = { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() };
+  for (const r of rows) r.gate = Q.leadGate(r, ctx);
+  return rows;
+}
 // Skriver nej tack / radering för ett företag (en lead-rad eller en optout.csv-rad). Svar: antal nycklar.
 // src.id = lead-raden: en hemsidevärd som ett annat företag i listan också har sparas inte (EW-SEC-d-b, delad boknings-
 // eller länksida som ingen lista känner till). En fråga till, bara när leaden har en hemsida som kan bli en nyckel.
@@ -448,7 +461,7 @@ async function updateLead(env, id, body) {
       .bind(id, nm || '-', nmKey || '-', usableHost || '-', hostKey || '-', (isG && lead.web_host) || '-').run();
   }
   if ('website' in body && L.fixUrl(body.website)) await verifyLeads(env, [id], 1);
-  return json({ lead: await rescore(env, id) });
+  return json({ lead: await withGate(env, await rescore(env, id)) });
 }
 
 // Rensar allt som hör till samtalen (samtalslogg, resultat, anteckningar, e-post, Kontrollerad).
@@ -477,7 +490,7 @@ async function logCall(env, id, body) {
     env.DB.prepare(`UPDATE leads SET attempts = attempts + 1, last_call = datetime('now'), reviewed = 1,
       answered = CASE WHEN ? = 'answered' THEN 1 ELSE answered END, updated_at = datetime('now') WHERE id = ?`).bind(result, id),
   ]);
-  return json({ lead: await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(id).first() });
+  return json({ lead: await withGate(env, await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(id).first()) });
 }
 
 async function summary(env, days) {
@@ -791,7 +804,11 @@ async function googleApi(req, env, path, body) {
   }
   if (path === 'import') return json(await googleImport(env, body));
   if (path === 'verify') return json(await googleVerify(env, body));
-  if (path === 'findsite') return json({ ...(await googleFindSite(env, body)), usage: await googleUsage(env) });
+  if (path === 'findsite') {
+    const out = await googleFindSite(env, body);
+    await withGates(env, out.leads);   // SCB-poster: samma spärrsvar som leadlistan (EW-GATE-CPU-b-review)
+    return json({ ...out, usage: await googleUsage(env) });
+  }
   if (path === 'area') {
     const area = String(body.area || '').trim().slice(0, 60);
     if (!area) return json({ error: 'Område saknas.' }, 400);
@@ -1478,7 +1495,7 @@ async function api(req, env, path) {
     const r = await importLeads(env, { area: body.city || 'Manuellt tillagda', leads: [{ ...body, source: 'manual', source_id: l.source_id }] });
     const id = await env.DB.prepare('SELECT id FROM leads WHERE source = ? AND source_id = ?').bind('manual', l.source_id).first('id');
     if (id) await verifyLeads(env, [id], 1);
-    return json({ ...r, lead: id ? await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(id).first() : null });
+    return json({ ...r, lead: id ? await withGate(env, await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(id).first()) : null });
   }
   if (path === 'import' && req.method === 'POST') return json(await importLeads(env, body));
   if (path === 'verify' && req.method === 'POST') {
@@ -1491,12 +1508,12 @@ async function api(req, env, path) {
   if ((m = path.match(/^leads\/(\d+)\/gate$/)) && req.method === 'GET') {
     const r = await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(Number(m[1])).first();
     if (!r) return json({ error: 'Posten finns inte.' }, 404);
-    return json({ id: r.id, gate: Q.leadGate(r, { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() }) });
+    return json({ id: r.id, gate: (await withGate(env, r)).gate });
   }
   if ((m = path.match(/^leads\/(\d+)\/recheck$/)) && req.method === 'POST') {
     await env.DB.prepare('UPDATE leads SET web_checked_at = NULL WHERE id = ?').bind(Number(m[1])).run();
     await verifyLeads(env, [Number(m[1])], 1);
-    return json({ lead: await rescore(env, Number(m[1])) });
+    return json({ lead: await withGate(env, await rescore(env, Number(m[1]))) });
   }
   if (path === 'reset' && req.method === 'POST') return resetLeads(env, body);
   if ((m = path.match(/^leads\/(\d+)\/delete$/)) && req.method === 'POST') {
