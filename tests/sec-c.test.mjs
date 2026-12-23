@@ -8,6 +8,7 @@ import * as demo from '../src/demo.js';
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const KINDS = ['salon', 'barber', 'beauty', ...Object.keys(demo.TEMPLATE_FOR_KIND)];
 const PHRASE = 'Ert telefonnummer';
+const NO_PHONE_TEXT = /Ert nummer (och er e-post )?läggs in här/;   // trades / salon wording
 
 test('a name, town or street that says "Ert telefonnummer" does not break the demo of a company with a number', () => {
   // EW-NOPHONE-CTA chose the no-phone layout with h.includes('Ert telefonnummer') over the whole page, company text included.
@@ -24,10 +25,10 @@ test('a name, town or street that says "Ert telefonnummer" does not break the de
       let h;
       assert.doesNotThrow(() => { h = demo.renderDemoFor(tpl, row); }, who + ': demo throws');
       assert.ok(h.includes('tel:+46705550103'), who + ': the number is on the page');
-      assert.ok(!h.includes('Ert nummer läggs in här'), who + ': a company with a number got the no-phone text');
+      assert.ok(!NO_PHONE_TEXT.test(h), who + ': a company with a number got the no-phone text');
       // the same lead without a number still gets the no-phone layout
       const none = demo.renderDemoFor(tpl, { ...row, phone: null, phone_display: null });
-      assert.ok(none.includes('Ert nummer läggs in här'), who + ': no-phone text missing without a number');
+      assert.ok(NO_PHONE_TEXT.test(none), who + ': no-phone text missing without a number');
     }
   }
 });

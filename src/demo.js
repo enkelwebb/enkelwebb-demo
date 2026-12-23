@@ -253,7 +253,9 @@ export function markExamples(html, { kind, website } = {}) {
   const order = (h.match(/<div class="demo-banner">[^]*?<a href="(\/enkel-webb-formular[^"]*)">Beställ sidan<\/a>/) || [])[1];
   if (!order) throw new Error('Template changed: nothing matched for "order link" (example marks)');
   const trades = !!TEMPLATE_FOR_KIND[kind];
-  const noPhone = h.includes('Ert telefonnummer');
+  // The placeholder markup the renderers write, not the bare words: company text is escaped, so it can never hold these
+  // tags, while a name, town or street saying "Ert telefonnummer" on a lead with a number made its demo throw (EW-SEC-c).
+  const noPhone = (trades ? /<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/ : /Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/).test(h);
   // EW-NOPHONE-CTA (2026-12-23): no number in the register (most leads). The call and contact buttons lead to the contact
   // section, which only said "Ert telefonnummer"; there the owner now finds the order button, with the same link and look
   // as the one at the end. A lead with a number keeps its page as it was; delivery never comes here (ew-deliver fills it).
