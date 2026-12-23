@@ -1508,8 +1508,8 @@ async function api(req, env, path) {
     const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map(r => (r && typeof r === 'object' ? r : {}));
     // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad slog i D1:s gräns (50 frågor per anrop på
     // Workers Free), så en optout.csv med fler än ~45 rader sparades inte och adminen markerade då inga företag alls.
-    let keys = 0, skipped = 0;
-    const stmts = [];
+    let skipped = 0;
+    const want = new Map();   // kind|key -> reason: each key written once, an erasure in any row wins (EW-SEC-d)
     // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
     // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
     // "Markera matchande" was confirmed. One query for the whole paste (D1's 50 per call), only when a row has an address.
@@ -1525,10 +1525,20 @@ async function api(req, env, path) {
       const same = (r.email && byMail.get(SUP.mailboxOf(r.email))) || [];
       const k = why ? SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
         .concat(...same.map(l => SUP.suppressKeys(l))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i) : [];
-      if (k.length) { keys += k.length; stmts.push(...SUP.suppressStmts(env.DB, k, why)); } else skipped++;
+      if (!k.length) { skipped++; continue; }
+      for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
+    }
+    // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past D1's 50 queries half-way: 500, part of the list
+    // written, and the admin then marked no company. A paste that can't fit in one call is refused before anything is
+    // written (EW-SEC-d); 40 batches of 500 leave room for the session, the lead lookup and the count.
+    if (want.size > 40 * 500) return json({ error: `För många rader på en gång (${want.size} nycklar). Klistra in högst 3 000 rader åt gången; inget sparades.` }, 413);
+    const stmts = [];
+    for (const why of SUP.REASONS) {
+      const k = [...want].filter(([, r]) => r === why).map(([id]) => { const i = id.indexOf('|'); return { kind: id.slice(0, i), key: id.slice(i + 1) }; });
+      stmts.push(...SUP.suppressStmts(env.DB, k, why));
     }
     for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
-    return json({ ok: true, rows: rows.length, keys, skipped, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
+    return json({ ok: true, rows: rows.length, keys: want.size, skipped, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
   }
   if (path === 'suppress/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM suppress WHERE kind = ? AND key = ?').bind(String(body.kind || ''), String(body.key || '')).run();

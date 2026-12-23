@@ -108,6 +108,10 @@ test('Spärrlista: a big paste is written whole or not at all, never half', asyn
   const n = db.prepare('SELECT count(*) n FROM suppress').get().n;
   if (r.status === 200) assert.equal(n, 25000, 'every key written');
   else { assert.equal(r.status, 413, JSON.stringify(r.body)); assert.equal(n, 0, 'nothing written when refused'); assert.match(r.body.error, /rader/); }
+  // What the refusal promises: 3 000 such rows at a time are written whole.
+  const part = await admin('suppress/add', { rows: rows.slice(0, 3000) });
+  assert.equal(part.status, 200, JSON.stringify(part.body));
+  assert.equal(db.prepare('SELECT count(*) n FROM suppress').get().n, 15000, '3 000 rows x (org.nr, two domains, the lead\'s org.nr and website)');
 });
 test('Spärrlista: the same key in many rows is written once, the strongest reason wins', async () => {
   db.exec('DELETE FROM suppress; DELETE FROM leads');

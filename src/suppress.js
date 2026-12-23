@@ -54,7 +54,12 @@ const isFree = d => MORE_FREE_MAIL.some(f => d === f || d.endsWith('.' + f)) || 
 // page or a Bokadirekt link. Our own domain neither. Subdomains of the site builders (salongx.wixsite.com) are the company's own.
 export const PLATFORM_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'facebookmail.com', 'instagram.com', 'linkedin.com', 'tiktok.com', 'youtube.com',
   'twitter.com', 'x.com', 'pinterest.com', 'snapchat.com', 'google.com', 'goo.gl', 'g.page', 'bokadirekt.se', 'timma.se', 'fresha.com', 'booksy.com',
-  'treatwell.se', 'hitta.se', 'eniro.se', 'allabolag.se', 'ratsit.se', 'merinfo.se', 'reco.se', 'enkelwebben.se'];
+  'treatwell.se', 'hitta.se', 'eniro.se', 'allabolag.se', 'ratsit.se', 'merinfo.se', 'reco.se', 'enkelwebben.se',
+  // Link pages, booking sites, chat links and directories where the path names the company (EW-SEC-d: a website host is a
+  // key since EW-SUPPRESS-RED, so one "nej tack" from a salon whose website is linktr.ee/<name> held every linktr.ee salon).
+  'linktr.ee', 'linkin.bio', 'lnk.bio', 'beacons.ai', 'bio.link', 'taplink.cc', 'campsite.bio', 'solo.to', 'bokamera.se', 'vagaro.com',
+  'calendly.com', 'wa.me', 'm.me', 't.me', 'messenger.com', 'yelp.com', 'yelp.se', 'tripadvisor.com', 'tripadvisor.se', 'gulasidorna.se',
+  'proff.se', 'mittanbud.se', 'offerta.se', 'servicefinder.se', 'blocket.se'];
 const isPlatform = d => isSharedHost(d) || PLATFORM_HOSTS.some(p => d === p || d.endsWith('.' + p));
 // A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes, platforms and junk give null.
 const domainKey = v => {
@@ -80,9 +85,15 @@ export function suppressKeys(src) {
 }
 
 // An address in one comparable form: lower case, trimmed, "+tag" dropped (info+nej@firma.se is the info@ mailbox).
+// Gmail also ignores dots in the name and googlemail.com is gmail.com (EW-SEC-d: a "nej" from salong.prick@gmail.com did
+// not find the lead salongprick@gmail.com, so it kept no key). Other providers keep their dots.
 export const mailboxOf = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase(), at = s.lastIndexOf('@');
-  return at > 0 ? s.slice(0, at).replace(/\+.*$/, '') + s.slice(at) : '';
+  if (at <= 0) return '';
+  let name = s.slice(0, at).replace(/\+.*$/, ''), dom = s.slice(at + 1);
+  if (dom === 'googlemail.com') dom = 'gmail.com';
+  if (dom === 'gmail.com') name = name.replace(/\./g, '');
+  return name + '@' + dom;
 };
 
 // optout.csv reason/note -> 'optout', 'erasure' or null (a bounce is not a wish: it is not kept here).
