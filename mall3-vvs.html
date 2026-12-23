@@ -290,11 +290,11 @@
   <a class="skip-link" href="#innehall">Hoppa till innehållet</a>
   <header class="site-header">
     <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-    <div class="demo-banner">Demo · Påhittat företag · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=grund&amp;bransch=vvs">Beställ en sida som den här</a><script>document.addEventListener('DOMContentLoaded',function(){var o=document.querySelector('.demo-banner a.example-order'),f=document.querySelector('footer');if(!o||!f)return;var p=document.createElement('p');p.id='example-end';p.style.cssText='text-align:center;margin:0;padding:40px 16px 40px';var a=document.createElement('a');a.className='btn btn-dark';a.href=o.getAttribute('href');a.textContent=o.textContent;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:52px;box-sizing:border-box';p.appendChild(a);f.parentNode.insertBefore(p,f)})</script></div>
+    <div class="demo-banner">Demo · Påhittat företag · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=grund&amp;bransch=vvs">Beställ en sida som den här</a><script>document.addEventListener('DOMContentLoaded',function(){var o=document.querySelector('.demo-banner a.example-order'),f=document.querySelector('main');if(!o||!f)return;var p=document.createElement('p');p.id='example-end';p.style.cssText='text-align:center;margin:0;padding:40px 16px 40px';var a=document.createElement('a');a.className='btn btn-dark';a.href=o.getAttribute('href');a.textContent=o.textContent;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:52px;box-sizing:border-box';p.appendChild(a);f.appendChild(p)})</script></div>
     <nav class="site-nav" aria-label="Huvudmeny">
       <div class="container nav-inner">
         <a href="#top" class="logo"><span class="logo-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-drop"/></svg></span><span>Norrbergs Rör AB<small>Din rörmokare i Björkvik</small></span></a>
-        <button class="nav-toggle" type="button" aria-label="Öppna menyn" aria-controls="nav-links" aria-expanded="false">Meny <span aria-hidden="true">+</span></button>
+        <button class="nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false">Meny <span aria-hidden="true">+</span></button>
         <ul class="nav-links" id="nav-links">
           <li><a href="#tjanster">Tjänster</a></li>
           <li><a href="#om-oss">Om oss</a></li>
@@ -508,7 +508,6 @@
     const links = document.querySelector('.nav-links');
     function setMenu(open) {
       toggle.setAttribute('aria-expanded', String(open));
-      toggle.setAttribute('aria-label', open ? 'Stäng menyn' : 'Öppna menyn');
       toggle.querySelector('span').textContent = open ? '−' : '+';
       links.classList.toggle('is-open', open);
     }

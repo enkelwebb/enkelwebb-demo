@@ -141,7 +141,7 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(isBeauty({ name: company, kind }) ? 'beauty' : 'salon'))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner"><span role="region" aria-label="Om den här sidan">Förslag från <a href="${esc(homeLink(isBeauty({ name: company, kind }) ? 'beauty' : 'salon'))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></span></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:#111;color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
@@ -155,7 +155,7 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');
   sub(/<p class="section-body">Drop-in välkomnas\.[^<]*<\/p>/, '', 'drop-in claim');
-  sub(/<footer>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Priser, öppettider och bilder på den här sidan är exempel.</p>\n  <footer>', 'footer');
+  sub(/<\/main>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Priser, öppettider och bilder på den här sidan är exempel.</p>\n  </main>', 'footer');
   sub(/<p class="info-block-label">Öppettider<\/p>\s*<p class="info-block-value">/, '<p class="info-block-label">Öppettider</p>\n        <p class="info-block-value" id="demo-hours">', 'hours block');
   sub(/<\/body>/, FACTS_SCRIPT + '\n</body>', 'body end');
   if (isBarber({ name: company, kind })) {
@@ -349,7 +349,7 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   // E-mail: like mall1, the company's address is not put on the page; the buttons go to the contact section.
   sub(/href="mailto:hej@norrbergs(?:el|ror|maleri)\.example[^"]*"/g, 'href="#kontakt"', 'mail links');
   sub(/>hej@norrbergs(?:el|ror|maleri)\.example</, '>Er e-post<', 'mail text');
-  sub(/<footer class="site-footer">/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Öppettider, priser, omdömen och bilder på den här sidan är exempel.</p>\n  <footer class="site-footer">', 'footer');
+  sub(/<\/main>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Öppettider, priser, omdömen och bilder på den här sidan är exempel.</p>\n  </main>', 'footer');
   if (/Norrberg|norrbergs|Björkvik|Påhittad adress/.test(h)) throw new Error('Template changed: invented sample facts left in mall3.html');
   const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;
   if (!asset.test(h)) throw new Error('Template changed: nothing matched for "asset paths" in mall3.html');

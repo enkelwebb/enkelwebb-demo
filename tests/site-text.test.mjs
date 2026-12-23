@@ -85,12 +85,13 @@ test('W49h: every example page ends with a big order button, gone from demos', a
     assert.ok(js.includes("querySelector('.demo-banner a.example-order')") && js.includes("a.href=o.getAttribute('href')") && js.includes('a.textContent=o.textContent'), f + ': same link and words as the banner order link');
     assert.ok(js.includes(`a.className='${c}'`), f + ': the template\'s own button style');
     assert.ok(js.includes('min-height:52px') && js.includes('display:inline-flex'), f + ': at least 44 px tall (52, like the demos)');
-    assert.ok(js.includes('f.parentNode.insertBefore(p,f)'), f + ': placed right before the footer');
-    // Run it against a tiny fake page: one button before the footer
+    // EW-LH 2026-12-23: last thing inside <main> (right above the footer, but inside a landmark: axe 'region')
+    assert.ok(js.includes("f=document.querySelector('main')") && js.includes('f.appendChild(p)'), f + ': placed at the end of main, right before the footer');
+    // Run it against a tiny fake page: one button at the end of main
     const made = []; let parent = null;
-    const footer = { parentNode: { insertBefore: (node, ref) => { made.push(node); parent = ref; } } };
+    const footer = { appendChild(node) { made.push(node); parent = this; } };
     const doc = { addEventListener: (e, fn) => { assert.equal(e, 'DOMContentLoaded'); fn(); },
-      querySelector: q => q === 'footer' ? footer : { getAttribute: () => '/enkel-webb-formular-public.html?paket=x', textContent: 'Beställ en sida som den här' },
+      querySelector: q => q === 'main' ? footer : { getAttribute: () => '/enkel-webb-formular-public.html?paket=x', textContent: 'Beställ en sida som den här' },
       createElement: t => ({ tag: t, style: {}, kids: [], appendChild(k) { this.kids.push(k); } }) };
     new Function('document', js)(doc);
     assert.equal(made.length, 1, f); assert.equal(parent, footer, f);
