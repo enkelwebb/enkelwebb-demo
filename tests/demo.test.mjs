@@ -381,6 +381,32 @@ test('demos state no credentials, hours or prices as facts; a delivery gets the 
   }
 });
 
+// EW-ROW19-b (2026-12-23): legal row 19 names promises. Under a real company's name no fixed price, "no surprises" or
+// guarantee stands unmarked; the hero's promise carries an example line; the delivered page keeps the template's words.
+test('trades demos promise nothing unmarked under the company name (fixed price, no surprises, guarantee)', async () => {
+  const { renderTradesDemo } = await import('../src/demo.js');
+  const file = k => fs.readFileSync(new URL(`..${templatePath(k)}.html`, import.meta.url), 'utf8');
+  const lead = { name: 'Provström El AB', city: 'Trollhättan', street: 'Provgatan 3', postcode: '46130', slug: 'provstrom-el-ab' };
+  const text = h => h.replace(/<(script|style)[^]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  for (const kind of ['trades', 'plumbing', 'painting']) {
+    const h = renderDemoFor(file(kind), { ...lead, kind }), t = text(h);
+    assert.match(h, /<\/h1>\s*<p class="note"[^>]*>Exempel på löfte\. Byts mot ert eget\.<\/p>/, kind + ': hero promise marked as example');
+    // "Fast pris" may stand only in the hero promise (marked) and in the quote card, which says 'Exempel' in its head
+    const quote = (h.match(/<aside class="quote"[^]*?<\/aside>/) || [''])[0];
+    assert.match(quote, /<span>Exempel · nr \d+<\/span>/, kind + ': quote card is an example');
+    const rest = text(h.replace(/<h1[^]*?<\/h1>/, '').replace(quote, ''));
+    assert.ok(!/fast pris/i.test(rest), kind + ': "fast pris" outside the marked hero and the example quote: ' + (rest.match(/.{40}fast pris.{20}/i) || [''])[0]);
+    for (const p of [/Inga överraskningar/i, /garantivillkor/i, /Slutkontroll & garanti/, /vi garanterar/i, /alltid/i, /försäkrat/i, /år i branschen/i, /\bsedan (19|20)\d\d\b/i])
+      assert.ok(!p.test(t), `${kind}: unmarked promise ${p}: ${(t.match(new RegExp('.{30}' + p.source + '.{20}', 'i')) || [''])[0]}`);
+    assert.match(t, /Slutkontroll .*Här står vilken dokumentation och garanti ni lämnar\./, kind + ': guarantee is the company\'s slot');
+    assert.match(t, /Skriftlig offert \(exempel\)/, kind + ': strip row marked');
+    assert.match(t, /Exempeltext: texten om er och uppgifterna om behörighet/, kind + ': about text marked');
+    const d = renderDemoFor(file(kind), { ...lead, kind, delivery: true });
+    assert.equal(d, renderTradesDemo(file(kind), { ...lead, kind }), kind + ': delivery unchanged');
+    assert.ok(d.includes('Fast pris innan vi börjar.') && d.includes('Slutkontroll &amp; garanti') && !d.includes('Exempel på löfte'), kind + ': the customer\'s page keeps the template words');
+  }
+});
+
 // W49b (2026-12-22): the customer walk. An order button at the end of every demo, a footer that does not claim the
 // company's copyright, the trades call bar out of the way of the hero's own buttons, and the form showing the demo's phone
 test('every demo ends with the banner\'s order link and a footer that is not the company\'s own; delivery keeps its footer', () => {

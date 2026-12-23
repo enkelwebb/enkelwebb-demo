@@ -247,6 +247,17 @@ export function markExamples(html, { kind, website } = {}) {
   if (kind !== 'painting') mark(/<\/svg>(?:Auktoriserad elinstallatör|Säker Vatten-auktoriserat)<\/li>/, () => '</svg>Er behörighet (fylls i)</li>', 'authorisation');
   mark(/<\/svg>Kostnadsfritt hembesök<\/li>/, () => '</svg>Hembesök före offert</li>', 'free visit');
   mark(/ett kostnadsfritt hembesök/, () => 'ett hembesök', 'free visit text');
+  // Promises (EW-ROW19-b, 2026-12-23; legal row 19 names promises): fixed price, "no surprises" and a guarantee are the
+  // company's to give. The hero's promise stays (it sells the design) with an example line under it, like the services
+  // note on salon demos; the other lines say the same without promising. Delivery keeps the template's words.
+  mark(/<h1 id="hero-title">[^]*?<\/h1>/, m => `${m}\n          <p class="note" style="margin-top:12px;color:var(--pale)">Exempel på löfte. Byts mot ert eget.</p>`, 'hero promise');
+  mark(/ Inga överraskningar på fakturan\.(?=<\/p>)/, () => '', 'no surprises');
+  mark(/<\/svg>Skriftlig offert med fast pris<\/li>/, () => '</svg>Skriftlig offert (exempel)</li>', 'fixed price row');
+  mark(/Du får en skriftlig offert med fast pris och omfattning\./, () => 'Du får en skriftlig offert med pris och omfattning.', 'fixed price step');
+  mark(/<h3>Slutkontroll &amp; garanti<\/h3>(<p>[^<]*?) Du får dokumentation och de garantivillkor vi avtalat om\./,
+    (m, a) => `<h3>Slutkontroll</h3>${a} Här står vilken dokumentation och garanti ni lämnar.`, 'guarantee step');
+  mark(/<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter/,
+    () => '<p class="note">Exempeltext: texten om er och uppgifterna om behörighet, försäkring och F-skatt fylls i med era egna', 'about note');
   // Opening hours: the static texts and the lamp's
   mark(/(js-status-text">)Öppet vardagar 07–16</, (m, a) => `${a}Exempel: öppet vardagar 07–16<`, 'menu hours');
   mark(/(js-status-text">)Vardagar 07–16</, (m, a) => `${a}Exempel: vardagar 07–16<`, 'call bar hours');
@@ -256,7 +267,7 @@ export function markExamples(html, { kind, website } = {}) {
   mark(/'Öppet nu' : 'Stängt just nu'/, () => "'Exempel: öppet nu' : 'Exempel: stängt just nu'", 'menu lamp');
   mark(/'Öppet nu, vi svarar i telefon till 16\.00' : 'Stängt just nu\. Mejla, så ringer vi upp nästa vardag'/,
     () => "'Exempel: öppet nu, vi svarar i telefon till 16.00' : 'Exempel: stängt just nu. Mejla, så ringer vi upp nästa vardag'", 'hero lamp');
-  const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri/);
+  const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
   if (left) throw new Error(`Template changed: "${left[0]}" still stands as a fact in a demo`);
   return h;
 }
