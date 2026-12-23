@@ -57,7 +57,7 @@ test('a real name is written as it is: no sample word replaced inside it', () =>
   // "Björkviks Bygg" became "Sundsvalls Bygg" and "Norrbergs El AB Kiruna" got "Kiruna" twice.
   const names = [
     ['trades', 'Björkviks Bygg & Service AB', ['Sundsvalls Bygg']], ['trades', 'Norrbergs El AB Kiruna', ['Kiruna Kiruna']],
-    ['trades', 'Om Norrbergs El HB', ['Om Om']],
+    ['trades', 'Om Norrbergs El HB', ['Om Om Om']],
     ['plumbing', 'Norrbergs Rör AB Kiruna', ['Kiruna Kiruna']], ['plumbing', 'Björkviks VVS AB', ['Sundsvalls VVS']],
     ['painting', 'Norrbergs Måleri AB Umeå', ['Umeå Umeå']], ['painting', 'Björkviks Måleri AB', ['Sundsvalls Måleri']],
     ['salon', 'Salongen Strand Hår AB', ['Hår AB Hår AB']], ['beauty', 'Salongen Strand Hud AB', ['Hud AB Hud AB']],

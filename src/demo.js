@@ -144,8 +144,52 @@ function servicesHtml(list) {
 }
 function barberServicesHtml() { return servicesHtml(BARBER_SERVICES); }
 
+// ── Template guards see only the template's own text ── EW-GUARD-TEXT 2026-12-23
+// The guards below stop a template's leftover sample words (Norrbergs El AB, Björkvik, "Påhittad adress", hair words on a
+// beauty demo, a credential left as a fact) from reaching a real company's demo. They used to look over the finished page,
+// company text included, so a real company on "Norrbergsvägen", in Björkvik or named "Norrbergs ..." got no demo and no
+// mail. Now they look at the same template rendered for a made-up company with the same page type (kind, barber/nails/
+// beauty, phone, booking page, street), which has every leftover the real page has and no company words.
+const NEUTRAL_NAME = { barber: 'Företaget Barber', nails: 'Företaget Nails' };
+function neutralRow(row) {
+  const r = row || {};
+  const type = isBarber(r) ? 'barber' : isNails(r) ? 'nails' : isBeauty(r) ? 'beauty' : 'salon';
+  const n = { kind: r.kind, name: NEUTRAL_NAME[type] || 'Företaget', city: 'Orten', street: displayStreet(r.street) ? 'Gatan 1' : '',
+    postcode: String(r.postcode || '').trim() ? '12345' : '', phone: /^\+46\d{6,12}$/.test(String(r.phone || '')) ? '+46701234567' : null,
+    phone_display: null, website: bookingUrl(r.website) ? 'https://www.bokadirekt.se/places/foretaget-1' : '', slug: 'foretaget' };
+  if (r.delivery) n.delivery = true;
+  const nType = isBarber(n) ? 'barber' : isNails(n) ? 'nails' : isBeauty(n) ? 'beauty' : 'salon';
+  if (nType !== type) throw new Error(`Guard page is a ${nType} page for a ${type} lead`);   // the check would test the wrong page
+  return n;
+}
+// A check that passed is kept for this template text and page type (the template is the same for every lead of a kind,
+// so the Worker does the extra render once per kind, not on every demo visit).
+const CHECKED = new Map();
+function checkTemplate(template, row, trades, examples) {
+  const n = neutralRow(row), key = JSON.stringify([n, trades, examples]), tpl = String(template);
+  let seen = CHECKED.get(tpl);
+  if (seen && seen.has(key)) return;
+  const h = trades ? tradesPage(tpl, n) : salonPage(tpl, n);
+  (trades ? tradesLeftovers : salonLeftovers)(h, n);
+  if (examples) examplesLeftovers(examplesPage(h, n), n);
+  if (!seen) { if (CHECKED.size >= 16) CHECKED.clear(); CHECKED.set(tpl, seen = new Set()); }
+  seen.add(key);
+}
+// Company text goes into the page as marks and is written out at the very end, so no later replacement of a sample word
+// ("Salongen Strand", "Norrbergs El AB", "Björkvik") can match inside a real name, town or street (EW-GUARD-TEXT: a real
+// "Björkviks Bygg" in Sundsvall became "Sundsvalls Bygg"). esc() never writes these private-use characters.
+function companyText() {
+  const vals = [];
+  return { put: s => (vals.push(String(s)), `\uE000${vals.length - 1}\uE001`), out: h => h.replace(/\uE000(\d+)\uE001/g, (m, i) => vals[i]) };
+}
+
 // Real public facts are used only when they look right; otherwise the neutral placeholder stays (never invented).
-export function renderDemo(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, website, slug, kind }) {
+export function renderDemo(template, row) {
+  const h = salonPage(template, row);
+  checkTemplate(template, row, false, false);
+  return h;
+}
+function salonPage(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, website, slug, kind }) {
   const company = displayName(rawName), street = displayStreet(rawStreet);   // SCB writes in capitals (2026-12-21)
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
@@ -154,26 +198,27 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
     re.lastIndex = 0;
     h = h.replace(re, () => to);
   };
-  const name = esc(String(company).trim());
-  const town = esc(String(city || '').trim()) || 'er ort';
+  const { put, out } = companyText();
+  const name = put(esc(String(company).trim()));
+  const town = put(esc(String(city || '').trim()) || 'er ort');
 
   sub(/<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex, nofollow"/>', 'robots');
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner"><span role="region" aria-label="Om den här sidan">Förslag från <a href="${esc(homeLink(isBeauty({ name: company, kind }) ? 'beauty' : 'salon'))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></span></div>`, 'banner');
+    `<div class="demo-banner"><span role="region" aria-label="Om den här sidan">Förslag från <a href="${esc(homeLink(isBeauty({ name: company, kind }) ? 'beauty' : 'salon'))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${put(esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind })))}">Beställ sidan</a></span></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:#111;color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
   sub(/Vi har tagit hand om Karlstads hår sedan 2012\./, `Välkommen till ${name} i ${town}.`, 'about text');
   // No staff claim under a real name: many leads are one-chair salons (EW-DEMO-WALK 2026-12-23; beauty said this since 2026-12-20).
   sub(/Våra frisörer lyssnar, rådgiver och levererar\./, 'Vi lyssnar, ger råd och tar hand om dig.', 'about staff claim');
-  const st = esc(String(street || '').trim()), pc = esc(String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2'));
-  sub(/Storgatan 22<br>\s*652 24 Karlstad<br>\s*Sverige/, st ? `${st}<br>\n          ${pc ? pc + ' ' : ''}${town}` : town, 'address');
+  const st = put(esc(String(street || '').trim())), pc = put(esc(String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2')));
+  sub(/Storgatan 22<br>\s*652 24 Karlstad<br>\s*Sverige/, String(street || '').trim() ? `${st}<br>\n          ${String(postcode || '').trim() ? pc + ' ' : ''}${town}` : town, 'address');
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
-  sub(/<a href="tel:\+46544567890">[^<]*<\/a>/, tel ? `<a href="tel:${tel}">${esc(phone_display || tel)}</a>` : 'Ert telefonnummer', 'phone');
+  sub(/<a href="tel:\+46544567890">[^<]*<\/a>/, tel ? `<a href="tel:${tel}">${put(esc(phone_display || tel))}</a>` : 'Ert telefonnummer', 'phone');
   const book = bookingUrl(website);
-  if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${esc(book)}"`, 'booking links');
+  if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${put(esc(book))}"`, 'booking links');
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');
   sub(/<p class="section-body">Drop-in välkomnas\.[^<]*<\/p>/, '', 'drop-in claim');
@@ -185,7 +230,6 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
     sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
       '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'barber services note');
     sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/barber-haircut-600.webp')", 'barber photo');
-    if (/<p class="service-name">(Färgning|Klippning & Färg)/.test(h)) throw new Error('Template changed: salon colouring left in a barber demo');
   } else if (isBeauty({ name: company, kind })) {
     const nails = isNails({ name: company, kind });
     sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, servicesHtml(nails ? NAILS_SERVICES : BEAUTY_SERVICES), 'beauty services');
@@ -195,14 +239,21 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
     sub(/url\('img\/long-hair-900\.webp'\)/, nails ? "url('img/nails-polish-600.webp')" : "url('img/makeup-portrait-600.webp')", 'beauty photo');
     sub(/Professionell hårvård för dig\./, nails ? 'Professionell nagelvård för dig.' : 'Professionell skönhetsvård för dig.', 'beauty hero text');
     sub(/Passion för<br>ditt hår/, 'Tid för<br>dig själv', 'beauty about title');
-    if (/Färgning|Klippning|hårvård|ditt hår|frisör/i.test(h)) throw new Error('Template changed: hair salon words left in a beauty demo');
   }
   // The page lives at /demo/<slug>, so the template's relative asset paths must start at the site root.
   // Covers href="fonts/…", src="img/…", srcset and CSS url('img/…').
   const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;
   if (!asset.test(h)) throw new Error('Template changed: nothing matched for "asset paths" in mall1.html');
   h = h.replace(asset, (m, pre, dir) => `${pre}/${dir}/`);
-  return h;
+  return out(h);
+}
+// Sample words a salon template may never leave on a demo. Run on the guard page (neutralRow), never on company text.
+function salonLeftovers(h, row) {
+  if (isBarber(row)) {
+    if (/<p class="service-name">(Färgning|Klippning & Färg)/.test(h)) throw new Error('Template changed: salon colouring left in a barber demo');
+  } else if (isBeauty(row)) {
+    if (/Färgning|Klippning|hårvård|ditt hår|frisör/i.test(h)) throw new Error('Template changed: hair salon words left in a beauty demo');
+  }
 }
 
 // ── Trades (elfirmor, SNI 43.210) get Hantverkarmallen (mall3) ── 2026-12-17
@@ -222,9 +273,11 @@ export function shareTags({ name, kind } = {}) {
     ['og:image', `https://enkelwebben.se/img/dela-${photo}.jpg`]].map(([k, v]) => `  <meta property="${k}" content="${esc(v)}"/>`).join('\n');
 }
 export function renderDemoFor(template, row) {
-  const h = row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
+  const trades = !!(row && TEMPLATE_FOR_KIND[row.kind]);
+  const h = trades ? tradesPage(template, row) : salonPage(template, row);
+  checkTemplate(template, row, trades, !(row && row.delivery));   // the template's own leftovers, never company text (EW-GUARD-TEXT)
   if (row && row.delivery) return h;
-  return markExamples(h, row).replace('</title>', () => '</title>\n' + shareTags(row));   // delivery: ew-deliver.mjs builds the paid page from it
+  return examplesPage(h, row).replace('</title>', () => '</title>\n' + shareTags(row));   // delivery: ew-deliver.mjs builds the paid page from it
 }
 // ── What a demo may say about a real company ── 2026-12-21 (W12)
 // The demo carries a real company's name, so nothing on it may read as a fact we have not checked (marknadsföringslagen
@@ -241,7 +294,13 @@ const SLOTS = {   // heading and text in the template -> what the company's own 
   'Försäkrat arbete': ['Er försäkring', 'Här står er ansvarsförsäkring och vilka garantier ni lämnar.'],
   'Godkänd för F-skatt': ['F-skatt', 'Här står att ni är godkända för F-skatt.'],
 };
-export function markExamples(html, { kind, website } = {}) {
+// markExamples checks the page it is given for leftovers; renderDemoFor runs that check on the guard page only.
+export function markExamples(html, row) {
+  const h = examplesPage(html, row);
+  examplesLeftovers(h, row);
+  return h;
+}
+function examplesPage(html, { kind, website } = {}) {
   let h = html;
   const mark = (re, to, what) => {
     const next = h.replace(re, to);
@@ -306,8 +365,6 @@ export function markExamples(html, { kind, website } = {}) {
       mark(/(<p class="section-body">)Enkel och snabb bokning online\. Välj tjänst, välj tid — vi tar hand om resten\.(<\/p>)/,
         (m, a, b) => `${a}${tel ? 'Ring' : 'Kontakta'} oss så hittar vi en tid som passar dig.${b}`, 'booking text');
       mark(/(<section class="booking-section">[^]*?<svg[^>]*><path[^>]*\/><\/svg>\s*<\/a>)/, (m, a) => `${a}\n      <p class="section-body" style="margin:24px auto 0;font-size:14px">${tel ? 'Knapparna ringer er' : 'Knapparna visar era kontaktuppgifter'}. Har ni en bokningssida, till exempel Bokadirekt, leder de dit i stället.</p>`, 'booking note');
-      const left = h.match(/bokning online|href="https:\/\/www\.bokadirekt\.se|Bokadirekt(?!, leder de dit)/i);
-      if (left) throw new Error(`Template changed: "${left[0]}" still stands in a demo without a booking page`);
     }
     return h;
   }
@@ -344,12 +401,25 @@ export function markExamples(html, { kind, website } = {}) {
     () => `'Exempel: öppet nu${noPhone ? '' : ', vi svarar i telefon'} till 16.00' : 'Exempel: stängt just nu. Mejla, så ringer vi upp nästa vardag'`, 'hero lamp');
   // EW-WALK-EL-b: the quote card's "villa i Norrby" named a place most towns lack; the demo says "villa" (delivery: ew-deliver)
   mark(/(<p class="quote-job">[^<]*), villa i Norrby(?=<\/p>)/, (m, a) => `${a}, villa`, 'quote place');
-  const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
-  if (left) throw new Error(`Template changed: "${left[0]}" still stands as a fact in a demo`);
   return h;
 }
+// What the example marks must have removed. Run on the guard page (neutralRow), never on company text.
+function examplesLeftovers(h, { kind, website } = {}) {
+  if (!TEMPLATE_FOR_KIND[kind]) {
+    const left = !bookingUrl(website) && h.match(/bokning online|href="https:\/\/www\.bokadirekt\.se|Bokadirekt(?!, leder de dit)/i);
+    if (left) throw new Error(`Template changed: "${left[0]}" still stands in a demo without a booking page`);
+    return;
+  }
+  const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
+  if (left) throw new Error(`Template changed: "${left[0]}" still stands as a fact in a demo`);
+}
 
-export function renderTradesDemo(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, slug, kind = 'trades' }) {
+export function renderTradesDemo(template, row) {
+  const h = tradesPage(template, row);
+  checkTemplate(template, row, true, false);
+  return h;
+}
+function tradesPage(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, slug, kind = 'trades' }) {
   const company = displayName(rawName), street = displayStreet(rawStreet);
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
@@ -358,15 +428,17 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
     re.lastIndex = 0;
     h = h.replace(re, () => to);
   };
-  const name = esc(String(company).trim());
-  const town = esc(String(city || '').trim()) || 'er ort';
-  const st = esc(String(street || '').trim()), pc = esc(String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2'));
+  const { put, out } = companyText();
+  const name = put(esc(String(company).trim()));
+  const town = put(esc(String(city || '').trim()) || 'er ort');
+  const st = String(street || '').trim() ? put(esc(String(street).trim())) : '';
+  const pc = String(postcode || '').trim() ? put(esc(String(postcode).trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2'))) : '';
 
   sub(/<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex, nofollow"/>', 'robots');
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind }))}">Beställ sidan</a></div>`, 'banner');
+    `<div class="demo-banner">Förslag från <a href="${esc(homeLink(kind))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${put(esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind })))}">Beställ sidan</a></div>`, 'banner');
   sub(/<\/head>/, '<style>.logo>span:last-child{overflow-wrap:anywhere;min-width:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:var(--navy);color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   // W49b (2026-12-22): the phone Ring/Offert bar steps aside while the hero buttons show. Since W51 the trades templates do
   // that themselves (CSS + script), so example pages and delivered pages have it too.
@@ -382,11 +454,11 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   // (EW-DEMO-SWEEP 2026-12-23: 'Karta över Box 5038, Borlänge'; 12 of 999 pool leads have a box). The address text keeps it.
   // EW-WALK-TR-b: a floor or apartment ('Skolgatan 2 A vån 1') is left out of the map the same way (names.js mapStreet).
   const visit = mapStreet(street);
-  const mapQ = encodeURIComponent((visit ? `${visit}, ` : '') + String(city || '').trim() + ', Sverige');
+  const mapQ = put(encodeURIComponent((visit ? `${visit}, ` : '') + String(city || '').trim() + ', Sverige'));
   // The map comes from Google first when the visitor presses 'Visa karta' (W29, 2026-12-21)
   sub(/<p class="map-ask-address">[^<]*<\/p>/, `<p class="map-ask-address">${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</p>`, 'map address');
   sub(/data-map="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `data-map="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
-  sub(/data-title="[^"]*"/, `data-title="Karta över ${visit ? esc(visit) + ', ' : ''}${town}"`, 'map title');
+  sub(/data-title="[^"]*"/, `data-title="Karta över ${visit ? put(esc(visit)) + ', ' : ''}${town}"`, 'map title');
   sub(/maps\/search\/\?api=1&amp;query=[^"]*"/, `maps/search/?api=1&amp;query=${mapQ}"`, 'map link');
   sub(/\s*<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, '', 'map caption');
   sub(/<p class="note">Demotext:[^<]*<\/p>/, '<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter innan sidan publiceras.</p>', 'about note');
@@ -394,7 +466,7 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
   if (tel) {
     sub(/tel:\+46000000000/g, `tel:${tel}`, 'phone links');
-    sub(/000-00 00 00/g, esc(phone_display || tel), 'phone text');
+    sub(/000-00 00 00/g, put(esc(phone_display || tel)), 'phone text');
     sub(/ <span class="note">\(demonummer\)<\/span>/, '', 'demo number note');
   } else {
     // Most companies have no number in SCB's register (209 of 250, 2026-12-21). "Ring 000-00 00 00" in three big buttons
@@ -408,9 +480,12 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
   sub(/href="mailto:hej@norrbergs(?:el|ror|maleri)\.example[^"]*"/g, 'href="#kontakt"', 'mail links');
   sub(/>hej@norrbergs(?:el|ror|maleri)\.example</, '>Er e-post<', 'mail text');
   sub(/<\/main>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Öppettider, priser, omdömen och bilder på den här sidan är exempel.</p>\n  </main>', 'footer');
-  if (/Norrberg|norrbergs|Björkvik|Påhittad adress/.test(h)) throw new Error('Template changed: invented sample facts left in mall3.html');
   const asset = /((?:href|src|srcset)="|url\(['"]?)(fonts|img)\//g;
   if (!asset.test(h)) throw new Error('Template changed: nothing matched for "asset paths" in mall3.html');
   h = h.replace(asset, (m, pre, dir) => `${pre}/${dir}/`);
-  return h;
+  return out(h);
+}
+// Sample words a trades template may never leave on a demo. Run on the guard page (neutralRow), never on company text.
+function tradesLeftovers(h) {
+  if (/Norrberg|norrbergs|Björkvik|Påhittad adress/.test(h)) throw new Error('Template changed: invented sample facts left in mall3.html');
 }
