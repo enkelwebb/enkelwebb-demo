@@ -482,3 +482,16 @@ test('every demo ends with the banner\'s order link and a footer that is not the
   assert.equal(link({ phone: '+46705550103' }).get('telefon'), '+46705550103');
   assert.equal(link({ street: 'Provgatan 3', postcode: '461 30', city: 'Trollhättan' }).get('adress'), 'Provgatan 3, 461 30 Trollhättan');
 });
+
+// EW-DEMO-WALK (2026-12-23): real one-chair salons and barbershops read 'Våra frisörer lyssnar, rådgiver och levererar.'
+// under their own name, a claim about staff we never checked (beauty demos already said 'Vi lyssnar ...'). Hair and
+// barber demos now use the same staff-free sentence; delivered pages keep the template.
+test('salon and barber demos claim no staff ("Våra frisörer") under the company name (EW-DEMO-WALK)', () => {
+  for (const lead of [{ name: 'LXT AB', city: 'Gävle', kind: 'salon' }, { name: 'Ronys Barber shop AB', city: 'Trollhättan', kind: 'salon' },
+    { name: 'Klippet', city: 'Gävle', kind: 'barber' }, { name: 'Nagelstudio Lilja AB', city: 'Gävle', kind: 'beauty' }]) {
+    const h = renderDemoFor(mall1, { ...lead, slug: 'x' });
+    assert.doesNotMatch(h, /Våra frisörer|rådgiver och levererar/, lead.name + ': staff claim left');
+    assert.ok(h.includes('Vi lyssnar, ger råd och tar hand om dig.'), lead.name + ': about sentence missing');
+  }
+  assert.match(mall1, /Våra frisörer lyssnar, rådgiver och levererar\./, 'the template itself (delivered pages) keeps its text');
+});
