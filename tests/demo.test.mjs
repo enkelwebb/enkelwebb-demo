@@ -340,7 +340,7 @@ test('beauty demo (SNI 96.220): beauty services and wording, no hair salon text 
   assert.ok(isBeauty({ name: 'Nagelstudio Lilja AB', kind: 'beauty' }));
   assert.ok(!isBeauty({ name: 'Hårstudio Åsa', kind: 'salon' }) && !isBeauty({ name: 'X' }), 'only kind beauty');
   assert.ok(!isBeauty({ name: 'Kungsgatans Barber', kind: 'beauty' }), 'a barber name stays barber');
-  const h = renderDemoFor(mall1, { name: 'Nagelstudio Lilja AB', city: 'Gävle', kind: 'beauty', slug: 'nagelstudio-lilja-ab' });
+  const h = renderDemoFor(mall1, { name: 'Hudstudio Lilja AB', city: 'Gävle', kind: 'beauty', slug: 'hudstudio-lilja-ab' });
   for (const s of ['Ansiktsbehandling', 'Manikyr', 'Bryn &amp; fransar', 'Exempel på tjänster och priser', "url('/img/makeup-portrait-600.webp')",
     'Professionell skönhetsvård för dig.', 'Tid för<br>dig själv', 'Vi lyssnar, ger råd och tar hand om dig.'])
     assert.ok(h.includes(s) || h.includes(s.replace('&amp;', '&')), `missing ${s}`);

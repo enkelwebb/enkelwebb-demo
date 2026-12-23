@@ -1618,6 +1618,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // en skönhetssalong har inga frisörer (W49, 2026-12-22)
     document.getElementById('team-note').textContent = document.getElementById('team-note').textContent.replace('salongens frisörer', 'de som jobbar hos er');
     document.getElementById('team-add').textContent = '+ Lägg till medarbetare';
+  } else if (new URLSearchParams(location.search).get('tjanster') === 'nails') {   // från en nageldemo (EW-NAILS, 2026-12-23)
+    addService('Gellack','450 kr','45min');
+    addService('Nagelförlängning','600 kr','1h 15min');
+    addService('Påfyllning','550 kr','1h');
+    // en nagelstudio har inga frisörer heller
+    document.getElementById('team-note').textContent = document.getElementById('team-note').textContent.replace('salongens frisörer', 'de som jobbar hos er');
+    document.getElementById('team-add').textContent = '+ Lägg till medarbetare';
   } else {
     addService('Klippning','350 kr','30min');
     addService('Färgning','799 kr','1h');
