@@ -951,6 +951,11 @@ const DAY_KEYS = ['mandag','tisdag','onsdag','torsdag','fredag','lordag','sondag
 const DEF_OPEN  = ['09:00','09:00','09:00','09:00','09:00','10:00',''];
 const DEF_CLOSE = ['18:00','18:00','18:00','18:00','18:00','16:00',''];
 const DEF_SHUT  = [false,false,false,false,false,false,true];
+// Hantverkare (?bransch=el|vvs|maleri): samma tider som hantverkardemon (mall3: Måndag–fredag 07.00–16.00, lördag–söndag stängt),
+// inte salongens lördag (EW-TRADES-HOURS, 2026-12-23). Vaultens ew-order-examples.mjs läser de här raderna: ett orört schema flaggas som exempel.
+const TRADE_OPEN  = ['07:00','07:00','07:00','07:00','07:00','',''];
+const TRADE_CLOSE = ['16:00','16:00','16:00','16:00','16:00','',''];
+const TRADE_SHUT  = [false,false,false,false,false,true,true];
 
 // Build 30-min time slots
 function buildTimeOptions(selected) {
@@ -968,14 +973,15 @@ function buildTimeOptions(selected) {
 
 function buildHours() {
   const tbody = document.getElementById('hours-body');
+  const [OPEN, CLOSE, SHUT] = TRADE ? [TRADE_OPEN, TRADE_CLOSE, TRADE_SHUT] : [DEF_OPEN, DEF_CLOSE, DEF_SHUT];
   DAYS.forEach((day, i) => {
     const tr = document.createElement('tr');
     tr.id = `hr-${i}`;
     tr.innerHTML = `
       <td>${day}</td>
-      <td><select aria-label="${day} öppnar" name="oppnar_${DAY_KEYS[i]}" id="ho-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_OPEN[i])}</select></td>
-      <td><select aria-label="${day} stänger" name="stanger_${DAY_KEYS[i]}" id="hc-${i}" ${DEF_SHUT[i]?'disabled':''}>${buildTimeOptions(DEF_CLOSE[i])}</select></td>
-      <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${DAY_KEYS[i]}" value="ja" ${DEF_SHUT[i]?'checked':''} onchange="toggleDay(this,${i})" aria-label="${day} stängt"/><span>Stängt</span></label></td>`;
+      <td><select aria-label="${day} öppnar" name="oppnar_${DAY_KEYS[i]}" id="ho-${i}" ${SHUT[i]?'disabled':''}>${buildTimeOptions(OPEN[i])}</select></td>
+      <td><select aria-label="${day} stänger" name="stanger_${DAY_KEYS[i]}" id="hc-${i}" ${SHUT[i]?'disabled':''}>${buildTimeOptions(CLOSE[i])}</select></td>
+      <td><label class="hours-closed-cb"><input type="checkbox" name="stangt_${DAY_KEYS[i]}" value="ja" ${SHUT[i]?'checked':''} onchange="toggleDay(this,${i})" aria-label="${day} stängt"/><span>Stängt</span></label></td>`;
     tbody.appendChild(tr);
   });
   // listen for changes to update preview
