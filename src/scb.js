@@ -126,7 +126,7 @@ export async function scbPage(env, body, deps = {}) {
       }
       continue;
     }
-    const lead = L.scbToLead(row, areaOf(row));
+    const lead = L.scbToLead(row, areaOf(row), sni);
     if (!lead) { dropped.invalid++; continue; }
     kept.push(lead);
   }
