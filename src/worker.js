@@ -853,9 +853,13 @@ async function demoPage(req, env, p) {
     'referrer-policy': 'same-origin', ...DEMO_SAFETY,
   } });
 }
+// Det demoPage visar för leadet (samma fält från leads), så att ett mallfel som beror på adress, telefon eller bokningssida
+// syns redan här och företaget inte får något mejl, i stället för en länk som svarar 500 (EW-SEC-c).
+const demoRowOf = (lead, city) => ({ name: lead.name, city, kind: lead.kind, street: lead.street, postcode: lead.postcode,
+  phone: lead.phone, phone_display: lead.phone_display, website: lead.website });
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
 async function createDemo(req, env, id) {
-  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email, website FROM leads WHERE id = ?').bind(id).first();
+  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email, website, street, postcode, phone, phone_display FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
@@ -869,7 +873,7 @@ async function ensureDemo(env, lead, site, template) {
   if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
   let slug = demoSlug(lead.name);
   if (!slug) throw new HttpError(400, 'Namnet räcker inte till en adress.');
-  renderDemoFor(await template(lead.kind), { name: lead.name, city: lead.city || lead.area, kind: lead.kind });   // fel i mallen syns här, inte hos salongen
+  renderDemoFor(await template(lead.kind), demoRowOf(lead, lead.city || lead.area));   // fel i mallen syns här, inte hos salongen
   const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
   if (taken && taken.lead_id !== id) slug = `${slug}-${id}`;
   await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
@@ -1392,7 +1396,7 @@ async function demoAgain(env, body, site) {
   let slug = lead.demo_slug;
   if (slug && (!holder || holder.lead_id === lead.id)) {
     const city = lead.city || lead.area || '';
-    renderDemoFor(await demoTemplate(site, env, lead.kind), { name: lead.name, city, kind: lead.kind });   // fel i mallen syns här, inte hos företaget
+    renderDemoFor(await demoTemplate(site, env, lead.kind), demoRowOf(lead, city));   // fel i mallen syns här, inte hos företaget
     await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, lead.id, lead.name, city).run();
   } else {                                                      // adressen i mejlet är nu ett annat företags
     slug = (await ensureDemo(env, lead, site, k => demoTemplate(site, env, k))).slug;
