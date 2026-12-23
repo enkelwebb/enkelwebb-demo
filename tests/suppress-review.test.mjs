@@ -168,3 +168,15 @@ test('undo and paste are plain data: odd input stores nothing and deletes nothin
   assert.equal(r.status, 200);
   assert.ok(keys().every(k => /^[a-z0-9.-]+$/.test(k.key)), 'keys are only digits, letters, dots and dashes');
 });
+
+test('an erasure is never weakened by a later opt-out row, in any order', async () => {
+  clean();
+  await admin('suppress/add', { rows: [{ orgnr: '5591007001', email: 'info@sju.se', domain: '', reason: 'klagomal', note: 'svar radering' }] });
+  await admin('suppress/add', { rows: [{ orgnr: '5591007001', email: 'info@sju.se', domain: '', reason: 'nej tack', note: '' }] });
+  db.prepare("INSERT INTO leads (id, source, source_id, name, norm_name, email, org_nr) VALUES (801, 'scb', '5591007001', 'Sju AB', 'sju', 'info@sju.se', '5591007001')").run();
+  await admin('leads/801', { outcome: 'no_contact', do_not_call: true });
+  assert.deepEqual([...new Set(keys().map(k => k.reason))], ['erasure']);
+  await admin('suppress/add', { rows: [{ orgnr: '5591007002', email: '', domain: '', reason: 'nej tack', note: '' }] });
+  await admin('suppress/add', { rows: [{ orgnr: '5591007002', email: '', domain: '', reason: 'nej tack', note: 'art. 17' }] });
+  assert.equal(keys().find(k => k.key === '5591007002').reason, 'erasure', 'optout upgraded to erasure');
+});
