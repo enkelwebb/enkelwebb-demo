@@ -406,12 +406,16 @@ export function normPlace(p) {
 // utom de som själva bett om något (beställt, intresserade, vill ha mejl, bett om att bli uppringda).
 // Salonger från SCB (mejlutskicket) rörs inte. Körs av nattjobbet från STOP_CALLS_FROM, bara en gång (meta-raden).
 export const STOP_CALLS_FROM = '2026-12-19';
+// Vilka salonger rensningen tar. Samma villkor räknas i /api/stats/outreach (STOP_CALLS_LEFT_SQL), så att Atlas kan
+// visa att rensningen körts och att inget blivit kvar (integritetssidans löfte).
+export const STOP_CALLS_WHERE = `coalesce(source, '') <> 'scb' AND coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
+    AND coalesce(email_ok, 0) = 0 AND coalesce(outcome, '') NOT IN ('ordered', 'interested', 'email_info', 'callback')`;
 export const STOP_CALLS_SQL = [
-  `DELETE FROM leads WHERE coalesce(source, '') <> 'scb' AND coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
-    AND coalesce(email_ok, 0) = 0 AND coalesce(outcome, '') NOT IN ('ordered', 'interested', 'email_info', 'callback')`,
+  `DELETE FROM leads WHERE ${STOP_CALLS_WHERE}`,
   `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
   `INSERT OR IGNORE INTO meta (k, v) VALUES ('call_list_emptied', datetime('now'))`,
 ];
+export const STOP_CALLS_LEFT_SQL = `SELECT COUNT(*) AS n FROM leads WHERE ${STOP_CALLS_WHERE}`;
 
 // ── Gallring (integritetssidan lovar 6 månader) ─────────────
 // Körs varje natt av workern. En salong räknas som inaktiv när inget hänt på 6 månader (skapad, ändrad, uppringd

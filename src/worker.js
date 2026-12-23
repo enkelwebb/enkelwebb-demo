@@ -1454,8 +1454,13 @@ export default {
             return { kind: r.kind, step: r.step, industry: r.industry, kommun: r.kommun, day: t.date, hour: t.time.slice(0, 2), weekday: SC.weekday(t.date) };
           });
         const st = await loadOutreachSettings(env);
+        // Bevis för engångsrensningen av samtalslistan (STOP_CALLS_SQL): när den kördes, och hur många salonger samma
+        // villkor fortfarande träffar (ska vara 0). Bara en tidsstämpel och en siffra.
+        const emptied = await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first('v');
+        const left = await env.DB.prepare(L.STOP_CALLS_LEFT_SQL).first('n');
         return json({ days, settings: { paused: st.paused, pauseReason: st.pauseReason || null, emergencyStop: st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax },
-          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env), ...S.summarize(rows) });
+          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env),
+          callListEmptied: emptied || null, leftoverCallLeads: Number(left) || 0, ...S.summarize(rows) });
       }
       // Handskickade mejl (H1): veckans urval till Atlas (GET) och "skickat"/"borttaget"/"har hemsida" tillbaka (POST). STATS_TOKEN.
       if (p === '/api/stats/handsend' || /^\/api\/stats\/handsend\/\d+\/(sent|drop|hassite)$/.test(p)) {
@@ -1498,7 +1503,10 @@ export default {
       try { await refillTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('lead refill', e); }
       return;
     }
-    await env.DB.batch([
+    // Gallringen i en batch. Om den kastar ska engångsrensningen av samtalslistan ändå köras (Oliver valde B, 2026-12-16):
+    // felet loggas och kastas först när rensningen är gjord.
+    let retentionError = null;
+    try { await env.DB.batch([
       env.DB.prepare('DELETE FROM salts WHERE day < ?').bind(daysAgo(1)),
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
@@ -1509,7 +1517,7 @@ export default {
       ...OUTREACH_ORPHANS_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
       env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
-    ]);
+    ]); } catch (e) { retentionError = e; console.error('nightly retention', e); }
     // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.
     if (env.OUTREACH_ENGINE === 'nightly') {
       if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
@@ -1519,5 +1527,6 @@ export default {
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
       await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
     }
+    if (retentionError) throw retentionError;
   },
 };

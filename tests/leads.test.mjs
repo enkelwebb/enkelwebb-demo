@@ -195,7 +195,11 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   add(10, { source: "'scb'" });            // SCB-lead för mejl: rörs inte
   add(11, { source: "'google'" });         // Google-salong: raderas
   add(12, { outcome: 'NULL', interested: 'NULL' }); // tomma kolumner: raderas ändå
+  // Beviset i /api/stats/outreach räknar med exakt samma villkor som rensningen (ett delat villkor, kan inte glida isär).
+  ok(L.STOP_CALLS_SQL[0].endsWith(L.STOP_CALLS_WHERE) && L.STOP_CALLS_LEFT_SQL.endsWith(L.STOP_CALLS_WHERE), 'samma WHERE i DELETE och räkningen');
+  eq(db.prepare(L.STOP_CALLS_LEFT_SQL).get().n, 6, 'före rensningen: 6 salonger träffas (1, 2, 3, 4, 11, 12)');
   L.STOP_CALLS_SQL.forEach(sql => db.exec(sql));
+  eq(db.prepare(L.STOP_CALLS_LEFT_SQL).get().n, 0, 'efter rensningen: inga kvar');
   const ids = db.prepare('SELECT id FROM leads ORDER BY id').all().map(r => r.id);
   eq(ids, [5, 6, 7, 8, 9, 10], 'samtalslistan tömd utom de som bett om något');
   eq(db.prepare('SELECT lead_id FROM calls ORDER BY lead_id').all().map(r => r.lead_id), ids, 'samtal till raderade salonger borta');
