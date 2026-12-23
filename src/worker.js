@@ -423,7 +423,7 @@ async function updateLead(env, id, body) {
   await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
   // Nej tack (knappen, Spärrlistan, "Kontakta inte"): sparas också i den varaktiga spärren (EW-SUPPRESS).
   if ((body.do_not_call === true || body.do_not_call === 1) || body.outcome === 'not_interested') {
-    await suppressLead(env, { org_nr: lead.org_nr, email: 'email' in body ? body.email || lead.email : lead.email }, 'optout');
+    await suppressLead(env, { org_nr: lead.org_nr, email: 'email' in body ? body.email || lead.email : lead.email, website: lead.website }, 'optout');
   }
 
   // Lärdomar till verktyget: kedjor hamnar i spärrlistan och slår igenom på andra poster.
@@ -1296,7 +1296,8 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     const demo = await ensureDemo(env, lead, site, tpl);   // finns en färsk demo återanvänds den, annars ny (30 dagar)
     const m = O.firstMailText(lead, demo.url, site);
     await env.DB.prepare('UPDATE mail_log SET to_addr = ?, subject = ?, body = ?, demo_slug = ? WHERE id = ?').bind(m.to, m.subject, m.body, demo.slug, logId).run();
-    return { id: lead.id, name: lead.name, to: m.to, subject: m.subject, body: m.body, demo_url: demo.url, since };
+    // org_nr too (EW-SUPPRESS-RED): the vault's optout.csv check (ew-handsend optedOut) matches org.nr-only rows on it.
+    return { id: lead.id, name: lead.name, org_nr: lead.org_nr || null, to: m.to, subject: m.subject, body: m.body, demo_url: demo.url, since };
   };
   // Öppna utkast först (samma företag tills Oliver skickat eller Atlas tagit bort dem), så högst n är öppna samtidigt.
   const open = (await env.DB.prepare("SELECT m.id AS log_id, m.day, l.* FROM mail_log m JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'first' AND m.mode = 'hand' ORDER BY m.id").all()).results;
@@ -1490,7 +1491,7 @@ async function api(req, env, path) {
     // så att nattens SCB-hämtning inte lägger in det igen. Annars (fel post, dubblett) sparas inget. EW-SUPPRESS.
     // Adminens Radera skickar erasure: true om rutan inte bockas ur (EW-RADERA-ERASURE); ett nej tack sparas alltid, vad
     // knappen än skickar. Svaret säger hur många nycklar som sparades (0 = ingen org.nr eller företagsdomän att spara).
-    const gone = await env.DB.prepare('SELECT org_nr, email, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
+    const gone = await env.DB.prepare('SELECT org_nr, email, website, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
     let kept = 0;
     if (gone && (body.erasure === true || Number(gone.do_not_call) === 1 || ['not_interested', 'no_contact'].includes(gone.outcome))) kept = await suppressLead(env, gone, 'erasure');
     await env.DB.batch([
@@ -1509,9 +1510,21 @@ async function api(req, env, path) {
     // Workers Free), så en optout.csv med fler än ~45 rader sparades inte och adminen markerade då inga företag alls.
     let keys = 0, skipped = 0;
     const stmts = [];
+    // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
+    // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
+    // "Markera matchande" was confirmed. One query for the whole paste (D1's 50 per call), only when a row has an address.
+    const byMail = new Map();
+    if (rows.some(r => r.email)) {
+      for (const l of (await env.DB.prepare("SELECT org_nr, email, website FROM leads WHERE coalesce(email, '') LIKE '%@%'").all()).results) {
+        const m = SUP.mailboxOf(l.email);
+        if (m) byMail.set(m, [...(byMail.get(m) || []), l]);
+      }
+    }
     for (const r of rows) {
       const why = SUP.reasonOf(r && r.reason, r && r.note);
-      const k = why ? SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain }) : [];
+      const same = (r.email && byMail.get(SUP.mailboxOf(r.email))) || [];
+      const k = why ? SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
+        .concat(...same.map(l => SUP.suppressKeys(l))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i) : [];
       if (k.length) { keys += k.length; stmts.push(...SUP.suppressStmts(env.DB, k, why)); } else skipped++;
     }
     for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));

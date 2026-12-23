@@ -856,6 +856,9 @@ async function noThanks(l, after) {
 // Spärrlistan (projects/enkelwebben/optout.csv): klistra in den, så markeras matchande salonger "kontakta inte".
 // Matchar på org.nr, e-post eller domän. Inget skickas någonstans utom till adminens egen lista.
 function parseOptout(text) {
+  // Org.nr as 10 digits like src/suppress.js orgTen: 16-prefix and the VAT form SE5591234567 01 too (EW-SUPPRESS-RED:
+  // slice(-10) turned SE559123456701 into 9123456701). Anything else stays digits; the server refuses what is no org.nr.
+  const orgTen = v => { const s = String(v || '').trim(), d = s.replace(/\D/g, ''); return d.length === 12 && /^se/i.test(s) && d.endsWith('01') ? d.slice(0, 10) : d.length === 12 && d.startsWith('16') ? d.slice(2) : d; };
   const lines = String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   if (!lines.length) return [];
   const head = lines[0].toLowerCase().split(',').map(x => x.trim());
@@ -863,8 +866,8 @@ function parseOptout(text) {
   const hasHead = at('orgnr') >= 0 || at('email') >= 0 || at('domain') >= 0;
   return (hasHead ? lines.slice(1) : lines).map(line => {
     const c = line.split(',').map(x => x.trim().replace(/^"|"$/g, ''));
-    if (!hasHead) { const v = c[0].toLowerCase(); return v.includes('@') ? { email: v } : /^\d[\d-]{9,}$/.test(v) ? { orgnr: v.replace(/\D/g, '').slice(-10) } : { domain: v.replace(/^@/, '') }; }
-    return { orgnr: (c[at('orgnr')] || '').replace(/\D/g, '').slice(-10), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, ''),
+    if (!hasHead) { const v = c[0].toLowerCase(); return v.includes('@') ? { email: v } : /^(se)?\s*\d[\d\s-]{9,}$/.test(v) ? { orgnr: orgTen(v) } : { domain: v.replace(/^@/, '') }; }
+    return { orgnr: orgTen(c[at('orgnr')]), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, ''),
       reason: at('reason') >= 0 ? c[at('reason')] || '' : '', note: at('note') >= 0 ? c[at('note')] || '' : '' };
   }).filter(r => r.orgnr || r.email || r.domain);
 }

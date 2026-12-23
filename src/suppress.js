@@ -6,16 +6,23 @@
 // What is kept: only what is needed to honour the wish (GDPR art. 5(1)(c), art. 21(3); legal.md row 4;
 // vault note projects/enkelwebben/suppress-2026-12-23.md):
 //   kind 'org'    = the company's org.nr, only for AB/HB/KB (a legal person; a personnummer-shaped number is never kept)
-//   kind 'domain' = the company's own e-mail domain (firma.se), never a free mailbox domain (gmail.com, outlook.com ...)
+//   kind 'domain' = the company's own e-mail or website domain (firma.se), never a free mailbox domain (gmail.com, outlook.com ...)
+//                   nor a platform (facebook.com, bokadirekt.se, wixsite.com itself ...)
 // plus a reason code ('optout' or 'erasure') and the date. No names, no e-mail addresses, no notes, no free text.
 // A sole trader or a free-mail address with no org.nr gives no key at all: nothing personal is ever written here.
 import { emailDomain, isLegalEntityNr, isSharedHost } from './leads.js';
 
 export const REASONS = ['optout', 'erasure'];
 
+// The 10 digits of an org.nr in any form people write it: 559123-4567, 559123 4567, 16559123-4567 (SCB's 12 digits) and the
+// VAT number SE559123456701 (EW-SUPPRESS-RED 2026-12-23: the VAT form became a wrong key, 9123456701, and blocked nobody).
+export function orgTen(v) {
+  const s = String(v == null ? '' : v).trim(), d = s.replace(/\D/g, '');
+  if (d.length === 12 && /^se/i.test(s) && d.endsWith('01')) return d.slice(0, 10);
+  return d.length === 12 && d.startsWith('16') ? d.slice(2) : d;
+}
 const orgKey = v => {
-  const d = String(v == null ? '' : v).replace(/\D/g, '');
-  const ten = d.length === 12 && d.startsWith('16') ? d.slice(2) : d;
+  const ten = orgTen(v);
   return ten.length === 10 && isLegalEntityNr(ten) ? ten : null;
 };
 // Free mailboxes leads.js FREE_MAIL does not name (EW-SUPPRESS-b review, 2026-12-23). A free-mail domain stored as a key
@@ -36,27 +43,47 @@ export function normDomain(v) {
   s = s.replace(/\.+$/, '').replace(/^www\./, '');
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/.test(s) ? s : null;
 }
-const isFree = d => MORE_FREE_MAIL.some(f => d === f || d.endsWith('.' + f)) || !emailDomain('x@' + d);
-// A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes and junk give null.
+// Free mail by the provider's name with any country ending (EW-SUPPRESS-RED: the real pool has outlook.it, which no list
+// named, so one "nej" there would have held every outlook.it company). Too broad is cheap here: a company domain taken
+// for free mail only loses its domain key, its org.nr key still holds it.
+const FREE_STEM = /^(hotmail|outlook|live|msn|windowslive|yahoo|ymail|rocketmail|gmail|googlemail|gmx|aol|aim|icloud|me|mac|yandex|ya|mail|email|inbox|protonmail|proton|tutanota|tutamail|tuta|zoho|zohomail|fastmail|hushmail|web|wp|o2|onet|interia|seznam|libero|virgilio|tiscali|orange|wanadoo|laposte|sfr|t-online|freenet|rambler|ukr|abv|qq|163|126|naver|daum|rediffmail|lycos)\.([a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/;
+const tail = (d, n) => d.split('.').slice(-n).join('.');
+const isFree = d => MORE_FREE_MAIL.some(f => d === f || d.endsWith('.' + f)) || !emailDomain('x@' + d) || FREE_STEM.test(tail(d, 2)) || FREE_STEM.test(tail(d, 3));
+// Hosts where the address or the page path names the company, not the host (EW-SUPPRESS-RED): a row like
+// "https://www.facebook.com/salongx" or a "nej" from no-reply@bokadirekt.se must never hold every company with a Facebook
+// page or a Bokadirekt link. Our own domain neither. Subdomains of the site builders (salongx.wixsite.com) are the company's own.
+export const PLATFORM_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'facebookmail.com', 'instagram.com', 'linkedin.com', 'tiktok.com', 'youtube.com',
+  'twitter.com', 'x.com', 'pinterest.com', 'snapchat.com', 'google.com', 'goo.gl', 'g.page', 'bokadirekt.se', 'timma.se', 'fresha.com', 'booksy.com',
+  'treatwell.se', 'hitta.se', 'eniro.se', 'allabolag.se', 'ratsit.se', 'merinfo.se', 'reco.se', 'enkelwebben.se'];
+const isPlatform = d => isSharedHost(d) || PLATFORM_HOSTS.some(p => d === p || d.endsWith('.' + p));
+// A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes, platforms and junk give null.
 const domainKey = v => {
   const d = normDomain(v);
-  return d && !isFree(d) ? d : null;
+  return d && !isFree(d) && !isPlatform(d) ? d : null;
 };
-// The website's host, only for matching (a website never becomes a key: it can be a shared host).
+// The company's own website host (a key since EW-SUPPRESS-RED: a phone "nej tack" on a lead with only a website kept
+// nothing, so the same firm came back from the SCB refill with info@<that domain>). Shared hosts and platforms never.
 const siteHost = v => {
   const d = normDomain(v);
-  return d && !isSharedHost(d) ? d : null;
+  return d && !isPlatform(d) && !isFree(d) ? d : null;
 };
 
-// The keys one opt-out or erasure gives: [{ kind, key }]. src = { org_nr|orgnr, email, domain }.
+// The keys one opt-out or erasure gives: [{ kind, key }]. src = { org_nr|orgnr, email, domain, website }.
 export function suppressKeys(src) {
   const out = [], seen = new Set();
   const add = (kind, key) => { if (key && !seen.has(kind + key)) { seen.add(kind + key); out.push({ kind, key }); } };
   add('org', orgKey(src && (src.org_nr ?? src.orgnr)));
   add('domain', domainKey(src && src.email));
   add('domain', domainKey(src && src.domain));
+  add('domain', siteHost(src && src.website));
   return out;
 }
+
+// An address in one comparable form: lower case, trimmed, "+tag" dropped (info+nej@firma.se is the info@ mailbox).
+export const mailboxOf = v => {
+  const s = String(v == null ? '' : v).trim().toLowerCase(), at = s.lastIndexOf('@');
+  return at > 0 ? s.slice(0, at).replace(/\+.*$/, '') + s.slice(at) : '';
+};
 
 // optout.csv reason/note -> 'optout', 'erasure' or null (a bounce is not a wish: it is not kept here).
 export function reasonOf(reason, note) {
@@ -94,7 +121,7 @@ export function suppressedBy(lead, list) {
 // an undo in the admin is not redone at the next start. Answer: the number of keys written.
 export async function backfillSuppress(db) {
   if (await db.prepare("SELECT v FROM meta WHERE k = 'suppress_backfill'").first()) return 0;
-  const rows = (await db.prepare("SELECT org_nr, email FROM leads WHERE coalesce(outcome, '') IN ('no_contact', 'not_interested')").all()).results;
+  const rows = (await db.prepare("SELECT org_nr, email, website FROM leads WHERE coalesce(outcome, '') IN ('no_contact', 'not_interested')").all()).results;
   const stmts = [];
   for (const r of rows) stmts.push(...suppressStmts(db, suppressKeys(r), 'optout'));
   const n = stmts.length;
