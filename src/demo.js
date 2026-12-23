@@ -246,7 +246,7 @@ export function markExamples(html, { kind, website } = {}) {
       mark(/<\/head>/, () => '<style>.info-block-value a.demo-contact-link{display:inline;min-height:0}@media (min-width:769px){.demo-contact-order{display:none}}</style>\n</head>', 'no-phone contact room');
     }
   }
-  mark(/<p id="demo-note"/,() => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
+  mark(/<p id="demo-note"/, () => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
   // The page is not the company's own, so its footer does not claim their copyright (legal row 19). Delivery keeps it.
   if (trades) mark(/(<p class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*<br>(Förslag från EnkelWebben)/, (m, a, b) => a + b, 'footer');
   else mark(/(<span class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*\. Alla rättigheter förbehållna\.(<\/span>)/, (m, a, b) => `${a}Förslag från EnkelWebben${b}`, 'footer');
