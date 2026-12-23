@@ -264,3 +264,33 @@ test('review: the changed admin routes refuse a request without the x-ew header,
   assert.equal((await post({ 'x-ew': '1' }, 'leads/1')).status, 401, 'no session (Nej tack)');
   assert.deepEqual(keys(), []);
 });
+
+// ── Slow regex (redos-scan, fix round run 2051) ───────────────────────────────────────────────────────────────────────
+// mailboxOf dropped "+tag" with /\+.*$/, which is quadratic on many '+' followed by a line break (988 ms on 40 000).
+// The paste runs it on every pasted address and every lead's address.
+test('mailboxOf: 40 000 "+" signs before a line break take under 50 ms (linear "+tag" cut)', () => {
+  const hostile = '+'.repeat(39998) + '\n+@x.se';
+  const t = performance.now();
+  SUP.mailboxOf(hostile);
+  assert.ok(performance.now() - t < 50, `took ${(performance.now() - t).toFixed(0)} ms`);
+});
+test('mailboxOf: the same answers as the regex form, for normal and odd addresses', () => {
+  const old = v => {
+    const s = String(v == null ? '' : v).trim().toLowerCase(), at = s.lastIndexOf('@');
+    if (at <= 0) return '';
+    let name = s.slice(0, at).replace(/\+.*$/, ''), dom = s.slice(at + 1);
+    if (dom === 'googlemail.com') dom = 'gmail.com';
+    if (dom === 'gmail.com') name = name.replace(/\./g, '');
+    return name + '@' + dom;
+  };
+  const fixed = ['info@firma.se', 'Info+nej@Firma.SE', ' salong.prick+x@gmail.com ', 's.a.l@googlemail.com', '+@x.se', 'a++b@x.se', 'a+b+c@x.se',
+    'a+b\nc@x.se', 'a\n+b@x.se', 'a+b\rc+d@x.se', 'a+b c@x.se', 'a +b@x.se', '@x.se', 'x', '', null, 'a@b@c.se', 'a+@gmail.com', 'é+ö@x.se'];
+  for (const v of fixed) assert.equal(SUP.mailboxOf(v), old(v), JSON.stringify(v));
+  let seed = 7; const r = n => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 8) % n; };
+  const ch = ['a', '.', '+', '\n', '\r', ' ', '@', 'B', ' ', '-'];
+  for (let i = 0; i < 20000; i++) {
+    let s = ''; for (let k = r(10); k; k--) s += ch[r(ch.length)];
+    const v = s + ['@x.se', '@gmail.com', '@googlemail.com', ''][r(4)];
+    assert.equal(SUP.mailboxOf(v), old(v), JSON.stringify(v));
+  }
+});

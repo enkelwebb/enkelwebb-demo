@@ -36,6 +36,13 @@ export const MORE_FREE_MAIL = ['swipnet.se', 'bredband2.com', 'bredband.com', 'o
   // general knowledge; no live check]. A parent covers its mail subdomains (utfors.se -> post.utfors.se, tele.dk -> post.tele.dk).
   'utfors.se', 'sverige.nu', 'telenordia.se', 'tninet.se', 'euromail.se', 'online.no', 'start.no', 'frisurf.no', 'c2i.net', 'chello.no',
   'jubii.dk', 'get2net.dk', 'tele.dk', 'ofir.dk', 'stofanet.dk', 'kolumbus.fi', 'luukku.com', 'suomi24.fi', 'saunalahti.fi', 'inet.fi'];
+// Linear forms of three tail regexes (fix round run 2051, redos-scan): /[/?#].*$/, /\.+$/ and /\/+$/ are quadratic on a long
+// run of that sign before a line break or another sign (40 000 '#', '.' or '/': about 1 s each). Same answers: '.' never
+// matches a line break, and '$' without the m flag is the end of the text, so the cut starts at the first sign after the
+// last line break; a trailing run is cut from the end.
+const lastBreak = s => { for (let i = s.length - 1; i >= 0; i--) { const c = s.charCodeAt(i); if (c === 10 || c === 13 || c === 0x2028 || c === 0x2029) return i; } return -1; };
+const cutFrom = (s, signs) => { for (let i = lastBreak(s) + 1; i < s.length; i++) if (signs.includes(s[i])) return s.slice(0, i); return s; };
+const trimRun = (s, ch) => { let e = s.length; while (e && s[e - 1] === ch) e--; return s.slice(0, e); };
 // One form for every domain, wherever it comes from: lower case, no scheme, path, port, "www." or trailing dot, and
 // Swedish letters as punycode (frisör.se -> xn--frisr-mua.se), so a key and an address always compare alike.
 const PLAIN_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/;
@@ -52,12 +59,12 @@ export function normDomain(v) {
     if (h.startsWith('www.')) h = h.slice(4);
     return PLAIN_HOST.test(h) ? h : null;
   }
-  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
+  s = trimRun(cutFrom(s.replace(/^[a-z][a-z0-9+.-]*:\/\//, ''), '/?#').replace(/:\d+$/, ''), '.');
   if (!s || /[\s@<>"'`,;()\\]/.test(s)) return null;
   // Plain ASCII names (almost all) are already in URL's form; only Swedish letters, punycode and odd forms go through URL
   // (EW-SEC-d-b: the paste now checks every lead, and URL parsing was most of its CPU time).
   if (!/^[a-z0-9.-]+$/.test(s) || s.includes('xn--')) { try { s = new URL('http://' + s).hostname; } catch { return null; } }
-  s = s.replace(/\.+$/, '').replace(/^www\./, '');
+  s = trimRun(s, '.').replace(/^www\./, '');
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/.test(s) ? s : null;
 }
 // Free mail by the provider's name with any country ending (EW-SUPPRESS-RED: the real pool has outlook.it, which no list
@@ -67,7 +74,8 @@ const FREE_STEM = /^(hotmail|outlook|live|msn|windowslive|yahoo|ymail|rocketmail
 const tail = (d, n) => d.split('.').slice(-n).join('.');
 // d or any parent domain of d is in the set (a Set walk instead of .some(endsWith) over a long list: the paste checks
 // every lead, EW-SEC-d-b).
-const inOrUnder = (set, d) => { for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x)) return true; return false; };
+// A DNS name has at most 253 characters (fix round run 2051: walking 40 000 dots was quadratic); keys are hosts.
+const inOrUnder = (set, d) => { if (d && d.length > 253) return false; for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x)) return true; return false; };
 const MORE_FREE_SET = new Set(MORE_FREE_MAIL);
 const isFree = d => inOrUnder(MORE_FREE_SET, d) || !emailDomain('x@' + d) || FREE_STEM.test(tail(d, 2)) || FREE_STEM.test(tail(d, 3));
 // Hosts where the address or the page path names the company, not the host (EW-SUPPRESS-RED): a row like
@@ -130,7 +138,7 @@ const firmName = n => n ? fold(n).replace(LEGAL_FORM, ' ').replace(/ +/g, ' ').t
 const sitePath = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
   const i = s.search(/[/?#]/);
-  return i < 0 ? '' : s.slice(i).replace(/[?#].*$/, '').replace(/\/(index|default|start|hem|home)(\.[a-z]{2,5})?$/, '').replace(/\/+$/, '');
+  return i < 0 ? '' : trimRun(cutFrom(s.slice(i), '?#').replace(/\/(index|default|start|hem|home)(\.[a-z]{2,5})?$/, ''), '/');
 };
 const noMail = r => !String(r.email ?? r.epost ?? '').trim();
 const sameFirm = (a, b) => {
@@ -159,10 +167,13 @@ export function suppressKeys(src, index) {
 // An address in one comparable form: lower case, trimmed, "+tag" dropped (info+nej@firma.se is the info@ mailbox).
 // Gmail also ignores dots in the name and googlemail.com is gmail.com (EW-SEC-d: a "nej" from salong.prick@gmail.com did
 // not find the lead salongprick@gmail.com, so it kept no key). Other providers keep their dots.
+// The "+tag" cut is linear (fix round run 2051, redos-scan): /\+.*$/ was quadratic on many '+' before a line break (40 000:
+// about 1 s, and the paste runs this on every address). Same answers: that regex cut from the first '+' that has no line
+// break after it, which is the first '+' after the last line break (a line break before it leaves the name as it is).
 export const mailboxOf = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase(), at = s.lastIndexOf('@');
   if (at <= 0) return '';
-  let name = s.slice(0, at).replace(/\+.*$/, ''), dom = s.slice(at + 1);
+  let name = cutFrom(s.slice(0, at), '+'), dom = s.slice(at + 1);
   if (dom === 'googlemail.com') dom = 'gmail.com';
   if (dom === 'gmail.com') name = name.replace(/\./g, '');
   return name + '@' + dom;
@@ -193,7 +204,7 @@ export const fromGate = list => (list || []).filter(b => b.kind === 'supp_org' |
 // shop_x.firma.se) still compares by its plain domain, as the send gate always did (EW-SEC-d-b).
 const mailDomain = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase();
-  return normDomain(s) || (s.includes('@') ? s.slice(s.lastIndexOf('@') + 1).replace(/\.+$/, '') || null : null);
+  return normDomain(s) || (s.includes('@') ? trimRun(s.slice(s.lastIndexOf('@') + 1), '.') || null : null);
 };
 
 // Is this company on the list? lead = { org_nr, email, website } (an SCB row: { orgNr, epost }). list = table rows.
@@ -209,7 +220,7 @@ const mailDomain = v => {
 // hold: such a key came from the opted-out person's own address, and dropping it could let that person be mailed
 // again; keeping it holds too many, never too few. The live site (origin/main) never had the suppress table, so no such
 // key was ever written there (checked in the git history, 2026-12-23).
-const ownKeyUnder = (set, d) => { for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x) && !isPlatform(x)) return true; return false; };
+const ownKeyUnder = (set, d) => { if (d && d.length > 253) return false; for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x) && !isPlatform(x)) return true; return false; };
 export function suppressMatcher(list) {
   const orgs = new Set(), doms = new Set();
   for (const r of list || []) { if (r.kind === 'org') orgs.add(r.key); else if (r.kind === 'domain') doms.add(r.key); }
