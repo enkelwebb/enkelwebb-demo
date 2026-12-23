@@ -826,8 +826,10 @@ async function demoFacts(req, env, slug) {
   const none = new Response(null, { status: 204, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
   if (!env.DB || !env.GOOGLE_MAPS_KEY || !/^[a-z0-9-]{1,72}$/.test(slug) || req.method !== 'GET') return none;
   await ensureSchema(env);
-  const row = await env.DB.prepare(`SELECT l.place_id FROM demos d JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  const row = await env.DB.prepare(`SELECT l.place_id, l.org_nr, l.email, l.website FROM demos d JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
   if (!row || !L.PLACE_ID.test(String(row.place_id || ''))) return none;
+  // Samma spärr som demoPage (EW-SEC-b): underdomän, hemsida eller org.nr i annan form än SQL-jämförelsen ser.
+  if (SUP.suppressedBy(row, await getSuppress(env))) return none;
   let d;
   try {
     d = await google(env, 'demo', '/v1/places/' + encodeURIComponent(row.place_id) + '?languageCode=sv&regionCode=SE',
@@ -1494,12 +1496,16 @@ async function api(req, env, path) {
   if (path === 'suppress' && req.method === 'GET') return json({ suppress: await getSuppress(env) });
   if (path === 'suppress/add' && req.method === 'POST') {
     const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map(r => (r && typeof r === 'object' ? r : {}));
+    // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad slog i D1:s gräns (50 frågor per anrop på
+    // Workers Free), så en optout.csv med fler än ~45 rader sparades inte och adminen markerade då inga företag alls.
     let keys = 0, skipped = 0;
+    const stmts = [];
     for (const r of rows) {
       const why = SUP.reasonOf(r && r.reason, r && r.note);
-      const n = why ? await suppressLead(env, { orgnr: r.orgnr, email: r.email, domain: r.domain }, why) : 0;
-      if (n) keys += n; else skipped++;
+      const k = why ? SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain }) : [];
+      if (k.length) { keys += k.length; stmts.push(...SUP.suppressStmts(env.DB, k, why)); } else skipped++;
     }
+    for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
     return json({ ok: true, rows: rows.length, keys, skipped, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
   }
   if (path === 'suppress/delete' && req.method === 'POST') {
@@ -1692,6 +1698,14 @@ export default {
       env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
       env.DB.prepare(ORD.ORDERS_RETENTION_SQL),
     ]);
+    // Demosidor för företag på den varaktiga spärren som SQL-jämförelsen ovan inte ser (underdomän, hemsida, org.nr i
+    // annan form): samma kontroll som demoPage, så att namn och ort inte ligger kvar i upp till 30 dagar (EW-SEC-b).
+    const supp = await getSuppress(env);
+    if (supp.length) {
+      const kept = (await env.DB.prepare('SELECT d.slug, l.org_nr, l.email, l.website FROM demos d JOIN leads l ON l.id = d.lead_id').all()).results;
+      const gone = kept.filter(r => SUP.suppressedBy(r, supp)).map(r => env.DB.prepare('DELETE FROM demos WHERE slug = ?').bind(r.slug));
+      for (let i = 0; i < gone.length; i += 500) await env.DB.batch(gone.slice(i, i + 500));
+    }
     // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.
     if (env.OUTREACH_ENGINE === 'nightly') {
       if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
