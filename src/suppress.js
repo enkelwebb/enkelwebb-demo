@@ -59,8 +59,16 @@ export const PLATFORM_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'facebookmail.
   // key since EW-SUPPRESS-RED, so one "nej tack" from a salon whose website is linktr.ee/<name> held every linktr.ee salon).
   'linktr.ee', 'linkin.bio', 'lnk.bio', 'beacons.ai', 'bio.link', 'taplink.cc', 'campsite.bio', 'solo.to', 'bokamera.se', 'vagaro.com',
   'calendly.com', 'wa.me', 'm.me', 't.me', 'messenger.com', 'yelp.com', 'yelp.se', 'tripadvisor.com', 'tripadvisor.se', 'gulasidorna.se',
-  'proff.se', 'mittanbud.se', 'offerta.se', 'servicefinder.se', 'blocket.se'];
-const isPlatform = d => isSharedHost(d) || PLATFORM_HOSTS.some(p => d === p || d.endsWith('.' + p));
+  'proff.se', 'mittanbud.se', 'offerta.se', 'servicefinder.se', 'blocket.se',
+  // EW-SEC-d-b (cold review of EW-SEC-d): Google Maps on google.se, short links (instagr.am, youtu.be, g.co), facebook.se,
+  // booking/ordering sites where the path names the company (cliento.com/business/<name>, booking.com/hotel/...,
+  // wolt.com/.../restaurant/<name>, foodora.se/restaurant/..., thefork.se/restaurang/...).
+  'google.se', 'instagr.am', 'youtu.be', 'g.co', 'facebook.se', 'cliento.com', 'booking.com', 'wolt.com', 'foodora.se', 'thefork.se'];
+// Booking systems that give each company its own subdomain (salongx.setmore.com, salongx.simplybook.me ...): the bare host
+// is shared, the subdomain is the company's own, as with the site builders in leads.js SHARED_HOSTS [assumption: from how
+// these services hand out booking pages; checked against no live page].
+export const BUILDER_HOSTS = ['setmore.com', 'simplybook.me', 'sumupbookings.com', 'zoezi.se'];
+const isPlatform = d => isSharedHost(d) || BUILDER_HOSTS.includes(d) || PLATFORM_HOSTS.some(p => d === p || d.endsWith('.' + p));
 // A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes, platforms and junk give null.
 const domainKey = v => {
   const d = normDomain(v);
@@ -73,14 +81,33 @@ const siteHost = v => {
   return d && !isPlatform(d) && !isFree(d) ? d : null;
 };
 
-// The keys one opt-out or erasure gives: [{ kind, key }]. src = { org_nr|orgnr, email, domain, website }.
-export function suppressKeys(src) {
+// Website host -> the leads that have it, for "is this host shared?" (EW-SEC-d-b). pool = lead rows
+// { id, org_nr, norm_name, website }. A host on no list can still be a booking or link site many companies use
+// (bokasalong.example.se/salong-a); when another company in the pool has the same website host it is not this one's own.
+export function siteIndex(pool) {
+  const m = new Map();
+  for (const l of pool || []) { const h = siteHost(l && l.website); if (h) (m.get(h) || m.set(h, []).get(h)).push(l); }
+  return m;
+}
+// The same firm twice (its SCB row and its Google row) is not "another company": same org.nr, or the same name when
+// one of them has none.
+const sameFirm = (a, b) => {
+  if (a === b || (a.id != null && a.id === b.id)) return true;
+  const x = orgKey(a.org_nr ?? a.orgnr), y = orgKey(b.org_nr ?? b.orgnr);
+  return x && y ? x === y : !!a.norm_name && a.norm_name === b.norm_name;
+};
+export const siteHostOf = v => siteHost(v);
+
+// The keys one opt-out or erasure gives: [{ kind, key }]. src = { org_nr|orgnr, email, domain, website } (+ id, norm_name
+// when it is a lead row). index = siteIndex(pool): with it, a website host another company also uses gives no key.
+export function suppressKeys(src, index) {
   const out = [], seen = new Set();
   const add = (kind, key) => { if (key && !seen.has(kind + key)) { seen.add(kind + key); out.push({ kind, key }); } };
   add('org', orgKey(src && (src.org_nr ?? src.orgnr)));
   add('domain', domainKey(src && src.email));
   add('domain', domainKey(src && src.domain));
-  add('domain', siteHost(src && src.website));
+  const site = siteHost(src && src.website);
+  add('domain', site && !(index && (index.get(site) || []).some(o => !sameFirm(src, o))) ? site : null);
   return out;
 }
 

@@ -871,12 +871,12 @@ function parseOptout(text) {
       reason: at('reason') >= 0 ? c[at('reason')] || '' : '', note: at('note') >= 0 ? c[at('note')] || '' : '' };
   }).filter(r => r.orgnr || r.email || r.domain);
 }
-function optoutMatches(rows) {
-  const org = new Set(rows.map(r => r.orgnr).filter(x => x && x.length === 10));
-  const mail = new Set(rows.map(r => r.email).filter(Boolean));
-  const dom = new Set(rows.map(r => r.domain).filter(Boolean));
-  return S.leads.filter(l => !l.do_not_call && ((l.org_nr && org.has(String(l.org_nr).replace(/\D/g, '').slice(-10)))
-    || (l.email && (mail.has(l.email.toLowerCase()) || dom.has(l.email.toLowerCase().split('@')[1])))));
+// The leads the server's paste holds (suppress/add answers matched: lead ids), by the same rule as its keys: Gmail dots,
+// +tags, googlemail.com, subdomains, the lead's own website. One rule, on the server (EW-SEC-d-b): the old exact-address
+// check here missed salong.prick@gmail.com for salongprick@gmail.com and marked every gmail lead for a pasted "gmail.com".
+function optoutMatches(rows, r) {
+  const ids = new Set((r && r.matched) || []);
+  return S.leads.filter(l => !l.do_not_call && ids.has(l.id));
 }
 function optoutCard(after) {
   const ta = h('textarea', { rows: 4, placeholder: 'added,orgnr,email,domain,reason,note\n2027-01-05,5561234567,info@firma.se,,nej-tack,svar', 'aria-label': 'Spärrlista' });
@@ -886,10 +886,10 @@ function optoutCard(after) {
     if (!rows.length) { out.textContent = 'Klistra in optout.csv först.'; return; }
     // Varaktig spärr (EW-SUPPRESS): alla rader sparas på servern (bara org.nr och företagsdomän), också de som inte
     // matchar något företag nu, så att nattens SCB-hämtning aldrig lägger in dem igen.
-    let kept = '';
-    try { const r = await api('suppress/add', { rows }); kept = ` Den varaktiga spärren har nu ${fmt(r.total)} rader (org.nr och domäner).`; }
+    let kept = '', r;
+    try { r = await api('suppress/add', { rows }); kept = ` Den varaktiga spärren har nu ${fmt(r.total)} rader (org.nr och domäner).`; }
     catch (err) { out.textContent = 'Spärren kunde inte sparas: ' + err.message; return; }
-    const hit = optoutMatches(rows);
+    const hit = optoutMatches(rows, r);
     if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Inget företag i listan matchar (eller så är de redan markerade).${kept}`; return; }
     if (!confirm(`${fmt(hit.length)} företag matchar spärrlistan. Markera som "kontakta inte"?`)) return;
     let n = 0;

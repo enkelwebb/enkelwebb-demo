@@ -298,8 +298,12 @@ async function gateList(env) {
   return [...await getBlocklist(env), ...SUP.asGate(await getSuppress(env))];
 }
 // Skriver nej tack / radering för ett företag (en lead-rad eller en optout.csv-rad). Svar: antal nycklar.
+// src.id = lead-raden: en hemsidevärd som ett annat företag i listan också har sparas inte (EW-SEC-d-b, delad boknings-
+// eller länksida som ingen lista känner till). En fråga till, bara när leaden har en hemsida som kan bli en nyckel.
 async function suppressLead(env, src, reason) {
-  const keys = SUP.suppressKeys(src);
+  const pool = src.id != null && SUP.siteHostOf(src.website)
+    ? (await env.DB.prepare("SELECT id, org_nr, norm_name, website FROM leads WHERE id <> ? AND coalesce(website, '') <> ''").bind(Number(src.id)).all()).results : null;
+  const keys = SUP.suppressKeys(src, pool && SUP.siteIndex(pool));
   if (keys.length) await env.DB.batch(SUP.suppressStmts(env.DB, keys, reason));
   return keys.length;
 }
@@ -423,7 +427,7 @@ async function updateLead(env, id, body) {
   await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
   // Nej tack (knappen, Spärrlistan, "Kontakta inte"): sparas också i den varaktiga spärren (EW-SUPPRESS).
   if ((body.do_not_call === true || body.do_not_call === 1) || body.outcome === 'not_interested') {
-    await suppressLead(env, { org_nr: lead.org_nr, email: 'email' in body ? body.email || lead.email : lead.email, website: lead.website }, 'optout');
+    await suppressLead(env, { id, norm_name: lead.norm_name, org_nr: lead.org_nr, email: 'email' in body ? body.email || lead.email : lead.email, website: lead.website }, 'optout');
   }
 
   // Lärdomar till verktyget: kedjor hamnar i spärrlistan och slår igenom på andra poster.
@@ -1491,7 +1495,7 @@ async function api(req, env, path) {
     // så att nattens SCB-hämtning inte lägger in det igen. Annars (fel post, dubblett) sparas inget. EW-SUPPRESS.
     // Adminens Radera skickar erasure: true om rutan inte bockas ur (EW-RADERA-ERASURE); ett nej tack sparas alltid, vad
     // knappen än skickar. Svaret säger hur många nycklar som sparades (0 = ingen org.nr eller företagsdomän att spara).
-    const gone = await env.DB.prepare('SELECT org_nr, email, website, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
+    const gone = await env.DB.prepare('SELECT id, norm_name, org_nr, email, website, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
     let kept = 0;
     if (gone && (body.erasure === true || Number(gone.do_not_call) === 1 || ['not_interested', 'no_contact'].includes(gone.outcome))) kept = await suppressLead(env, gone, 'erasure');
     await env.DB.batch([
@@ -1505,7 +1509,10 @@ async function api(req, env, path) {
   // Den varaktiga spärren (EW-SUPPRESS): visa, fyll på från optout.csv (Spärrlistan), ta bort en rad (ångra).
   if (path === 'suppress' && req.method === 'GET') return json({ suppress: await getSuppress(env) });
   if (path === 'suppress/add' && req.method === 'POST') {
-    const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map(r => (r && typeof r === 'object' ? r : {}));
+    const all = Array.isArray(body.rows) ? body.rows : [];
+    // Over 5 000 rows was cut at 5 000 without a word (EW-SEC-d-b): the rest were never kept. Refused whole instead.
+    if (all.length > 5000) return json({ error: `För många rader på en gång (${all.length} rader). Klistra in högst 3 000 rader åt gången; inget sparades.` }, 413);
+    const rows = all.map(r => (r && typeof r === 'object' ? r : {}));
     // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad slog i D1:s gräns (50 frågor per anrop på
     // Workers Free), så en optout.csv med fler än ~45 rader sparades inte och adminen markerade då inga företag alls.
     let skipped = 0;
@@ -1513,32 +1520,43 @@ async function api(req, env, path) {
     // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
     // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
     // "Markera matchande" was confirmed. One query for the whole paste (D1's 50 per call), only when a row has an address.
-    const byMail = new Map();
-    if (rows.some(r => r.email)) {
-      for (const l of (await env.DB.prepare("SELECT org_nr, email, website FROM leads WHERE coalesce(email, '') LIKE '%@%'").all()).results) {
-        const m = SUP.mailboxOf(l.email);
-        if (m) byMail.set(m, [...(byMail.get(m) || []), l]);
-      }
+    // The whole lead table in the same one query also answers which leads the paste holds (matched, below), and which
+    // website hosts more than one company uses (those never become keys, EW-SEC-d-b).
+    const leads = (await env.DB.prepare('SELECT id, org_nr, norm_name, email, website, do_not_call FROM leads').all()).results;
+    const byMail = new Map(), sites = SUP.siteIndex(leads);
+    for (const l of leads) {
+      const m = SUP.mailboxOf(l.email);
+      if (m) (byMail.get(m) || byMail.set(m, []).get(m)).push(l);
     }
+    const hold = new Map(), held = new Set();   // hold: every key the rows name (a bounce row too), for matched
     for (const r of rows) {
       const why = SUP.reasonOf(r && r.reason, r && r.note);
       const same = (r.email && byMail.get(SUP.mailboxOf(r.email))) || [];
-      const k = why ? SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
-        .concat(...same.map(l => SUP.suppressKeys(l))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i) : [];
-      if (!k.length) { skipped++; continue; }
+      for (const l of same) held.add(l.id);
+      const k = SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
+        .concat(...same.map(l => SUP.suppressKeys(l, sites))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i);
+      for (const x of k) hold.set(x.kind + '|' + x.key, x);
+      if (!why || !k.length) { skipped++; continue; }
       for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
     }
+    // Which leads this paste holds, by the same rule as the send gate and the demo page (suppressedBy) plus the leads
+    // whose mailbox a row names. The admin's "Markera matchande" marks exactly these (EW-SEC-d-b: it compared addresses
+    // exactly, so a Gmail nej written with other dots was not marked, and a pasted "gmail.com" marked every gmail lead).
+    const holdList = [...hold.values()];
+    for (const l of leads) if (!held.has(l.id) && holdList.length && SUP.suppressedBy(l, holdList)) held.add(l.id);
+    const matched = leads.filter(l => held.has(l.id) && !Number(l.do_not_call)).map(l => l.id);
     // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past D1's 50 queries half-way: 500, part of the list
     // written, and the admin then marked no company. A paste that can't fit in one call is refused before anything is
     // written (EW-SEC-d); 40 batches of 500 leave room for the session, the lead lookup and the count.
     if (want.size > 40 * 500) return json({ error: `För många rader på en gång (${want.size} nycklar). Klistra in högst 3 000 rader åt gången; inget sparades.` }, 413);
     const stmts = [];
-    for (const why of SUP.REASONS) {
+    // Erasures first (EW-SEC-d-b): should a later batch fail, no erasure is lost.
+    for (const why of ['erasure', 'optout']) {
       const k = [...want].filter(([, r]) => r === why).map(([id]) => { const i = id.indexOf('|'); return { kind: id.slice(0, i), key: id.slice(i + 1) }; });
       stmts.push(...SUP.suppressStmts(env.DB, k, why));
     }
     for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
-    return json({ ok: true, rows: rows.length, keys: want.size, skipped, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
+    return json({ ok: true, rows: rows.length, keys: want.size, skipped, matched, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
   }
   if (path === 'suppress/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM suppress WHERE kind = ? AND key = ?').bind(String(body.kind || ''), String(body.key || '')).run();
