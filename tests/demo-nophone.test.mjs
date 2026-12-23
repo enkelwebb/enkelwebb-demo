@@ -25,7 +25,14 @@ test('no-phone demos: the contact section has the order button instead of the "E
     const c = contact(h), order = bannerOrder(h);
     const cls = ORDER_CLASS[kind] || 'btn btn-dark';
     assert.ok(c.includes(`<a class="${cls}" href="${order}"`) && /href="\/enkel-webb-formular[^"]*"[^>]*>Beställ den här sidan<\/a>/.test(c), kind + ': order button in the contact section\n' + c);
-    assert.match(c, /Ert nummer [^<]*beställer/, kind + ': says where the number will stand');
+    assert.match(c.replace(/<[^>]*>/g, ''), /Ert nummer [^.]*beställer sidan\./, kind + ': says where the number will stand');
+    // trades: the row the "Ring oss" jump lands on links the order form itself (the button is further down on phones)
+    // salons: the same link in the Kontakt text; the gold button there only on phones (the end button is right below on wide screens)
+    if (ORDER_CLASS[kind]) {
+      assert.ok(c.includes(`när ni <a class="demo-contact-link" href="${order}">beställer sidan</a>.`), kind);
+      assert.ok(c.includes('<p class="demo-contact-order"') && h.includes('@media (min-width:769px){.demo-contact-order{display:none}}'), kind);
+      assert.ok(h.includes('.info-block-value a.demo-contact-link{display:inline;min-height:0}'), kind + ': plain link in the sentence on phones');
+    } else assert.ok(c.includes(`<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`), kind);
     // every button that would call or book on a real page leads to that section (or a booking page the lead has)
     const ids = new Set([...h.matchAll(/ id="([^"]+)"/g)].map(m => m[1]));
     for (const [, href] of h.matchAll(/<a [^>]*href="#([^"]*)"/g)) assert.ok(ids.has(href), kind + ': #' + href + ' has no target');
