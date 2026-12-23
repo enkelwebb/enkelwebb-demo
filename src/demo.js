@@ -147,6 +147,8 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');
   sub(/Vi har tagit hand om Karlstads hår sedan 2012\./, `Välkommen till ${name} i ${town}.`, 'about text');
+  // No staff claim under a real name: many leads are one-chair salons (EW-DEMO-WALK 2026-12-23; beauty said this since 2026-12-20).
+  sub(/Våra frisörer lyssnar, rådgiver och levererar\./, 'Vi lyssnar, ger råd och tar hand om dig.', 'about staff claim');
   const st = esc(String(street || '').trim()), pc = esc(String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2'));
   sub(/Storgatan 22<br>\s*652 24 Karlstad<br>\s*Sverige/, st ? `${st}<br>\n          ${pc ? pc + ' ' : ''}${town}` : town, 'address');
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
@@ -172,7 +174,6 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
     sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/makeup-portrait-600.webp')", 'beauty photo');
     sub(/Professionell hårvård för dig\./, 'Professionell skönhetsvård för dig.', 'beauty hero text');
     sub(/Passion för<br>ditt hår/, 'Tid för<br>dig själv', 'beauty about title');
-    sub(/Våra frisörer lyssnar, rådgiver och levererar\./, 'Vi lyssnar, ger råd och tar hand om dig.', 'beauty about text');
     if (/Färgning|Klippning|hårvård|ditt hår|frisör/i.test(h)) throw new Error('Template changed: hair salon words left in a beauty demo');
   }
   // The page lives at /demo/<slug>, so the template's relative asset paths must start at the site root.

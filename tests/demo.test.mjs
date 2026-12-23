@@ -482,3 +482,20 @@ test('every demo ends with the banner\'s order link and a footer that is not the
   assert.equal(link({ phone: '+46705550103' }).get('telefon'), '+46705550103');
   assert.equal(link({ street: 'Provgatan 3', postcode: '461 30', city: 'Trollhättan' }).get('adress'), 'Provgatan 3, 461 30 Trollhättan');
 });
+
+// EW-DEMO-WALK (2026-12-23): real one-chair salons and barbershops read 'Våra frisörer lyssnar, rådgiver och levererar.'
+// under their own name, a claim about staff we never checked (beauty demos already said 'Vi lyssnar ...'). Hair and
+// barber demos now use the same staff-free sentence. A delivered Grund page is rendered by the same function
+// (ew-deliver.mjs, delivery: true), so one without the owner's own description gets it too; the /mall1 example
+// page on the front page keeps the template's text.
+test('salon and barber demos claim no staff ("Våra frisörer") under the company name (EW-DEMO-WALK)', () => {
+  for (const lead of [{ name: 'LXT AB', city: 'Gävle', kind: 'salon' }, { name: 'Ronys Barber shop AB', city: 'Trollhättan', kind: 'salon' },
+    { name: 'Klippet', city: 'Gävle', kind: 'barber' }, { name: 'Nagelstudio Lilja AB', city: 'Gävle', kind: 'beauty' }]) {
+    for (const delivery of [false, true]) {
+      const h = renderDemoFor(mall1, { ...lead, slug: 'x', delivery });
+      assert.doesNotMatch(h, /Våra frisörer|rådgiver och levererar/, `${lead.name} (delivery ${delivery}): staff claim left`);
+      assert.ok(h.includes('Vi lyssnar, ger råd och tar hand om dig.'), `${lead.name} (delivery ${delivery}): about sentence missing`);
+    }
+  }
+  assert.match(mall1, /Våra frisörer lyssnar, rådgiver och levererar\./, 'the /mall1 example page keeps its text');
+});

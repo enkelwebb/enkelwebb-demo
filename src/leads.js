@@ -556,8 +556,9 @@ const titleCase = s => (s ? s.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/
 
 // Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
 // Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', 43.210 (elinstallationer) 'trades', 43.221 (VVS) 'plumbing', 43.341 (måleri) 'painting', annars 'salon'.
+// Saknar raden huvudbransch gäller listan den kom från (listSni, t.ex. 43.210): annars fick en elfirma en frisördemo (EW-DEMO-WALK 2026-12-23).
 const KIND_FOR_SNI = { '96220': 'beauty', '43210': 'trades', '43221': 'plumbing', '43341': 'painting' };
-export function scbToLead(row, area) {
+export function scbToLead(row, area, listSni) {
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(row.namn, 120);
   if (!name || !isLegalEntityNr(row.orgNr)) return null;
@@ -572,6 +573,6 @@ export function scbToLead(row, area) {
     email: email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email.toLowerCase() : null,
     website: null, facebook: null, instagram: null,
     street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: titleCase(str(pa.postOrt, 60)) || str(area, 60),
-    area: str(area, 60), lat: null, lon: null, kind: KIND_FOR_SNI[mainSni(row)] || 'salon', brand: null,
+    area: str(area, 60), lat: null, lon: null, kind: KIND_FOR_SNI[mainSni(row) || digitsOnly(listSni)] || 'salon', brand: null,
   };
 }
