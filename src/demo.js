@@ -232,7 +232,19 @@ export function markExamples(html, { kind, website } = {}) {
   const order = (h.match(/<div class="demo-banner">[^]*?<a href="(\/enkel-webb-formular[^"]*)">Beställ sidan<\/a>/) || [])[1];
   if (!order) throw new Error('Template changed: nothing matched for "order link" (example marks)');
   const trades = !!TEMPLATE_FOR_KIND[kind];
-  mark(/<p id="demo-note"/, () => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
+  // EW-NOPHONE-CTA (2026-12-23): no number in the register (most leads). The call and contact buttons lead to the contact
+  // section, which only said "Ert telefonnummer"; there the owner now finds the order button, with the same link and look
+  // as the one at the end. A lead with a number keeps its page as it was; delivery never comes here (ew-deliver fills it).
+  if (h.includes('Ert telefonnummer')) {
+    if (trades) {
+      mark(/<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/, () => '<dt>Telefon</dt><dd>Ert nummer läggs in här när ni beställer sidan.</dd>', 'no-phone row');
+      mark(/(id="kontakt"[^]*?<div class="actions">)/, (m, a) => `${a}<a class="btn btn-dark" href="${order}">Beställ den här sidan</a>`, 'no-phone order button');
+    } else {
+      mark(/Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/, () => 'Ert nummer och er e-post läggs in här när ni beställer sidan.\n        </p>\n' +
+        `        <p style="margin-top:24px"><a class="btn-gold" href="${order}" style="padding:16px 24px">Beställ den här sidan</a></p>`, 'no-phone contact');
+    }
+  }
+  mark(/<p id="demo-note"/,() => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
   // The page is not the company's own, so its footer does not claim their copyright (legal row 19). Delivery keeps it.
   if (trades) mark(/(<p class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*<br>(Förslag från EnkelWebben)/, (m, a, b) => a + b, 'footer');
   else mark(/(<span class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*\. Alla rättigheter förbehållna\.(<\/span>)/, (m, a, b) => `${a}Förslag från EnkelWebben${b}`, 'footer');

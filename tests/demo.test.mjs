@@ -220,7 +220,7 @@ test('trades demos without phone or street: no made-up number, call buttons lead
     const p = renderDemoFor(fs.readFileSync(new URL(`../${file}.html`, import.meta.url), 'utf8'), { kind, name: 'X Prov AB', city: 'Falun', slug: 'x-prov-ab' });
     assert.ok(!/000-00|href="tel:|demonummer/.test(p), file + ': no made-up number');
     assert.equal((p.match(/<a class="(?:nav-call|btn btn-primary)" href="#kontakt">(?:<span class="call-main">)?<svg[^>]*><use[^>]*\/><\/svg>Ring oss/g) || []).length, 3, file + ': menu, hero and call bar');
-    assert.match(p, /<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/);
+    assert.match(p, /<dt>Telefon<\/dt><dd>Ert nummer läggs in här när ni beställer sidan\.<\/dd>/);   // EW-NOPHONE-CTA: order button there
   }
   const h = renderDemoFor(mall3, { kind: 'trades', name: 'X El AB', city: 'Falun', slug: 'x-el-ab' });
   assert.match(h, /<address>Falun<\/address>/);
