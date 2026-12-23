@@ -105,6 +105,26 @@ export function gateLeadRows(rows, ctx) {
   }
   return rows;
 }
+// The same for the list as D1 hands it over with .raw() (EW-LEADLIST-SLIM, 2026-12-23): rows are arrays, cols names their
+// columns. GATE_FIELDS = every column gateShown and staticGate read (blockedEmail, wrongTrade, mailhost holdReason included;
+// tests/leadlist-slim.test.mjs checks that list against what staticGate really reads). A column missing from cols would let
+// a held company through (no norm_name: no name block; no mail_host: no mail-server hold), so that throws: the list fails,
+// it never opens. Answer per row = what gateLeadRows puts in r.gate: a reason, null (nothing stops it), or false where
+// gateLeadRows leaves the field out (the admin decodes false as no gate field; either way firstMail never lists the row).
+export const GATE_FIELDS = Object.freeze(['source', 'emailed', 'email_ok', 'interested', 'ordered', 'do_not_call', 'chain', 'wrong_reason',
+  'outcome', 'web_status', 'org_nr', 'email', 'website', 'kind', 'name', 'norm_name', 'mail_host', 'mail_host_at']);
+export function gateListRows(cols, rows, ctx) {
+  const at = GATE_FIELDS.map(k => cols.indexOf(k));
+  const missing = GATE_FIELDS.filter((k, i) => at[i] < 0);
+  if (missing.length) throw new Error('gateListRows: the list lacks ' + missing.join(', '));
+  const out = new Array(rows.length);
+  for (let j = 0; j < rows.length; j++) {
+    const a = rows[j], r = {};
+    for (let i = 0; i < at.length; i++) r[GATE_FIELDS[i]] = a[at[i]];
+    out[j] = gateShown(r) ? staticGate(r, ctx) : r.source !== 'scb' || r.emailed ? null : false;
+  }
+  return out;
+}
 
 // General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
 // e.g. anna.svensson@ or a_svensson@, unless one part is a generic word [Atlas's rule, 2026-12-18].

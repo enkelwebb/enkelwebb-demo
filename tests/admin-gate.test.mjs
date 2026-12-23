@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 registerHooks({
   load(url, ctx, next) {
@@ -20,6 +21,7 @@ function stmt(sql, args = []) {
   return {
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
+    raw: async () => db.prepare(sql).all(...args).map(r => Object.values(r)),   // D1 .raw(): rows as arrays (EW-LEADLIST-SLIM)
     first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
     exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
@@ -49,7 +51,7 @@ const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
 assert.match(cookie, /=\d+\./, 'logged in');
 const res = await worker.fetch(new Request(SITE + '/api/admin/leads', { headers: { cookie } }), env, ctx);
 eq(res.status, 200);
-const leads = new Map((await res.json()).leads.map(l => [l.id, l]));
+const leads = new Map(listRows(await res.json()).map(l => [l.id, l]));
 
 // 1. The endpoint carries the gate's reason per SCB lead that has not been mailed.
 eq(leads.get(1).gate, null, 'a real electrician passes');

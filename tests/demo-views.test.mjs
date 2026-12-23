@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 registerHooks({
   load(url, ctx, next) {
@@ -22,6 +23,7 @@ function stmt(sql, args = []) {
   return {
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
+    raw: async () => db.prepare(sql).all(...args).map(r => Object.values(r)),   // D1 .raw(): rows as arrays (EW-LEADLIST-SLIM)
     first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
     exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
@@ -72,7 +74,7 @@ const views = Object.fromEntries(d.demoViews.map(v => [v.id, v]));
 assert.equal(views[1].n, 2, 'lead 1: demo opened twice');
 assert.match(views[1].last, /^\d{4}-\d{2}-\d{2}$/);
 assert.equal(views[2], undefined, 'lead 2: never opened');
-assert.equal(d.leads.length, 4);
+assert.equal(listRows(d).length, 4);
 
 // The site's own numbers leave demo pages out; demos get their own line.
 const v = await admin('visitors?days=30');

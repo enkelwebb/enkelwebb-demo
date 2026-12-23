@@ -317,7 +317,33 @@ async function suppressLead(env, src, reason) {
 
 const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display, email, website, facebook, instagram, street, postcode, city, area, lat, lon,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
-  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, org_nr, place_id, google_checked_at, mail_host, mail_host_at, created_at, updated_at`;
+  reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, org_nr, place_id, google_checked_at, mail_host, mail_host_at, created_at, updated_at, norm_name`;
+// norm_name (EW-LEADLIST-SLIM): spärrens namnregel (outreach.js blockedEmail) läser den; utan den släppte adminens spärr ett
+// spärrat namn igenom, fast nattens utskick (FIRST_MAIL_SQL) stoppade det.
+// Adminens leadlista (GET leads, EW-LEADLIST-SLIM 2026-12-23): JSON för 5 000 hela rader med alla 50 kolumner tog 14,5 ms
+// mot Workers Free:s 10 ms CPU. Listan får nu bara kolumnerna som listan, räknarna, filtren, sökningen och mejlkorten i
+// admin.html läser, som rader utan nycklar (cols + rows, D1 .raw()). Hela posten (why, unsure, web_info, adress, plats-ID,
+// datum ...) hämtar lådan och ring-läget med GET leads/<id>. web_info bara med det hemsidemärket läser (platform, viewport,
+// year) och bara för 'booking' och 'ok' (de enda märken som läser den); räknas ut i D1, inte i Workern.
+const LIST_FIELDS = ['id', 'source', 'source_id', 'has_phone', 'name', 'phone', 'phone_display', 'email', 'website', 'street', 'city', 'area',
+  'kind', 'chain', 'chain_reason', 'web_status', 'web_url', 'web_info', 'web_checked_at', 'has_bokadirekt', 'score', 'reviewed', 'answered',
+  'interested', 'email_ok', 'ordered', 'package', 'do_not_call', 'wrong_reason', 'notes', 'follow_up', 'attempts', 'last_call', 'outcome',
+  'emailed', 'org_nr', 'google_checked_at', 'updated_at'];
+// Spärren (sequence.js GATE_FIELDS) läser också dessa; de hämtas för den men skickas inte. gateListRows vägrar om en saknas.
+const LIST_GATE_ONLY = ['norm_name', 'mail_host', 'mail_host_at'];
+const LIST_READ = [...LIST_FIELDS, ...LIST_GATE_ONLY];
+const WEB_INFO_SLIM = `CASE WHEN web_status IN ('booking', 'ok') AND json_valid(web_info) AND json_type(web_info) = 'object'
+  THEN json_object('platform', web_info -> '$.platform', 'viewport', web_info -> '$.viewport', 'year', web_info -> '$.year') END`;
+const LIST_SQL = `SELECT ${LIST_READ.map(c => c === 'web_info' ? WEB_INFO_SLIM + ' AS web_info' : c).join(', ')} FROM leads ORDER BY score DESC, id LIMIT 5000`;
+async function leadList(env) {
+  const rows = await env.DB.prepare(LIST_SQL).raw();
+  // Samma spärr som de automatiska och handskrivna mejlen (sequence.js staticGate), bara för rader som kan hamna i "Nya att
+  // mejla" (EW-GATE-CPU-b). false = inte uträknad: adminen läser raden som utan spärrfält och mejlar den inte.
+  const gates = Q.gateListRows(LIST_READ, rows, { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() });
+  const n = LIST_FIELDS.length;
+  for (let j = 0; j < rows.length; j++) { const a = rows[j]; a.length = n; a.push(gates[j]); }
+  return { cols: [...LIST_FIELDS, 'gate'], rows };
+}
 
 async function rescore(env, id) {
   const l = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
@@ -1468,14 +1494,17 @@ async function api(req, env, path) {
     return json({ ok: true });
   }
   if (path === 'leads' && req.method === 'GET') {
-    const rows = (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads ORDER BY score DESC, id LIMIT 5000`).all()).results;
-    // Samma spärr som de automatiska och handskrivna mejlen (sequence.js staticGate): adminens "Nya att mejla" visar inte
-    // företag som spärren stoppar (personlig adress, fel bransch, redan mejlat under en annan post ...). Atlas W46c, 2026-12-22.
-    const gateCtx = { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() };   // now: e-postserverkontrollens ålder
-    // Bara raderna som kan hamna i "Nya att mejla" (EW-GATE-CPU-b, CPU-gränsen 10 ms); lådan frågar leads/<id>/gate för resten.
-    Q.gateLeadRows(rows, gateCtx);
+    // Adminens "Nya att mejla" visar inte företag som spärren stoppar (personlig adress, fel bransch, redan mejlat under en
+    // annan post ...). Atlas W46c, 2026-12-22. Kolumner och format: leadList (EW-LEADLIST-SLIM).
+    const list = await leadList(env);
     const views = (await env.DB.prepare(DEMO_VIEWS_SQL).all()).results;   // demosidan öppnad: antal och senaste dag per salong
-    return json({ leads: rows, demoViews: views, today: stockholmDay() });
+    return json({ ...list, demoViews: views, today: stockholmDay() });
+  }
+  // Hela posten med spärrens svar: lådan och ring-läget (listan har bara listans kolumner, EW-LEADLIST-SLIM).
+  if ((m = path.match(/^leads\/(\d+)$/)) && req.method === 'GET') {
+    const r = await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(Number(m[1])).first();
+    if (!r) return json({ error: 'Posten finns inte.' }, 404);
+    return json({ lead: await withGate(env, r) });
   }
   if (path === 'leads' && req.method === 'POST') {
     const l = L.cleanIncoming({ ...body, source: 'manual' }, body.city);

@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld } from './testgap-world.mjs';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 const w = await makeWorld();
 const { db, admin, day, tick, q, addLead, net } = w;
@@ -83,7 +84,7 @@ test('Återställ (reset) on companies that said nej tack or were mailed does no
 
   // The admin list must still show them as stopped ...
   const list = await (await admin('leads')).json();
-  for (const id of [L.control, L.nej, c]) assert.ok(list.leads.find(x => x.id === id).gate, 'gate still stops lead ' + id);
+  for (const id of [L.control, L.nej, c]) assert.ok(listRows(list).find(x => x.id === id).gate, 'gate still stops lead ' + id);
   // ... and the next day's plan and send must leave them alone.
   const fresh = addLead(org(14), 'Salong Ny AB', 'info@salong-ny.se', 'salon', 10);   // control: the day really runs
   const m0 = net.mails.length;

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 registerHooks({
   load(url, ctx, next) {
@@ -27,6 +28,7 @@ function makeEnv() {
     return {
       bind: (...a) => stmt(sql, a),
       all: async () => ({ results: db.prepare(sql).all(...args) }),
+      raw: async () => db.prepare(sql).all(...args).map(r => Object.values(r)),   // D1 .raw(): rows as arrays (EW-LEADLIST-SLIM)
       first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
       run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
       exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
@@ -192,7 +194,7 @@ if (DUMP) {
     t.db.prepare('DELETE FROM demos').run();
     assert.equal((await t.admin(`leads/${t.idOf('5591001002')}/demo`, {})).status, 409, 'admin demo button refuses');
     assert.equal(t.db.prepare('SELECT count(*) n FROM demos').get().n, 0);
-    const list = (await t.admin('leads')).body.leads.find(l => l.org_nr === '5591001009');
+    const list = listRows((await t.admin('leads')).body).find(l => l.org_nr === '5591001009');
     assert.ok(list.gate && /nej tack sparat/.test(JSON.stringify(list.gate)), 'Nya att mejla shows why');
 
     // 10. Undo: remove both keys, and the next refill imports B again.

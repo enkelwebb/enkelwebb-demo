@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 registerHooks({
   load(url, ctx, next) {
@@ -20,6 +21,7 @@ function stmt(sql, args = []) {
   return {
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
+    raw: async () => db.prepare(sql).all(...args).map(r => Object.values(r)),   // D1 .raw(): rows as arrays (EW-LEADLIST-SLIM)
     first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
     run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
     exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
@@ -265,7 +267,7 @@ ok(!d.picks.some(p => p.id === mxId('Null Mx AB')), 'cached holds still hold whi
 dnsDown = false;
 // The admin's 'Nya att mejla' shows the same reason (gate).
 const login = await worker.fetch(new Request(SITE + '/admin/login', { method: 'POST', body: new URLSearchParams({ password: env.ADMIN_PASSWORD }) }), env, {});
-const adminLeads = (await (await worker.fetch(new Request(SITE + '/api/admin/leads', { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } }), env, {})).json()).leads;
+const adminLeads = listRows(await (await worker.fetch(new Request(SITE + '/api/admin/leads', { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } }), env, {})).json());
 eq(adminLeads.find(l => l.id === mxId('Null Mx AB')).gate, 'ingen e-postserver (domänen tar inte emot mejl)', 'admin shows the reason');
 ok(!/e-postserver/.test(adminLeads.find(l => l.id === mxId('Bara A AB')).gate || ''), 'and no mail-server reason for a mailable one');
 
