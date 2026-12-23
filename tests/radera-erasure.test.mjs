@@ -159,8 +159,10 @@ test('an erasure is never weakened: later nej tack, re-paste, and a second Rader
   // The same company comes back as a new row (e.g. a manual add) and is marked nej tack: still erasure.
   const again = addLead({ email: 'bokning@foralltid.se', org_nr: '5591002005' });
   assert.equal((await post(`leads/${again.id}`, { outcome: 'no_contact', do_not_call: true })).status, 200);
+  assert.deepEqual(supp().map(r => r.reason), ['erasure', 'erasure'], 'a later Nej tack does not weaken it');
   // optout.csv is pasted again with a plain nej-tack row for it.
   assert.equal((await post('suppress/add', { rows: [{ orgnr: '5591002005', domain: 'foralltid.se', reason: 'nej-tack', note: 'svar' }] })).status, 200);
+  assert.deepEqual(supp().map(r => r.reason), ['erasure', 'erasure'], 'a re-paste does not weaken it');
   // A second Radera with the box unticked.
   const k = panelKit([again]); const p = k.open(again); p.keep.checked = false; await click(p.go);
   assert.deepEqual(supp(), [{ kind: 'domain', key: 'foralltid.se', reason: 'erasure' }, { kind: 'org', key: '5591002005', reason: 'erasure' }], 'still erasure');
