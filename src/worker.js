@@ -1301,8 +1301,9 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     const demo = await ensureDemo(env, lead, site, tpl);   // finns en färsk demo återanvänds den, annars ny (30 dagar)
     const m = O.firstMailText(lead, demo.url, site);
     await env.DB.prepare('UPDATE mail_log SET to_addr = ?, subject = ?, body = ?, demo_slug = ? WHERE id = ?').bind(m.to, m.subject, m.body, demo.slug, logId).run();
-    // org_nr too (EW-SUPPRESS-RED): the vault's optout.csv check (ew-handsend optedOut) matches org.nr-only rows on it.
-    return { id: lead.id, name: lead.name, org_nr: lead.org_nr || null, to: m.to, subject: m.subject, body: m.body, demo_url: demo.url, since };
+    // org_nr too (EW-SUPPRESS-RED): the vault's optout.csv check (ew-handsend optedOut) matches org.nr-only rows on it;
+    // website (EW-SEC-d-c): it also holds a company by its own website, as the send gate does.
+    return { id: lead.id, name: lead.name, org_nr: lead.org_nr || null, website: lead.website || null, to: m.to, subject: m.subject, body: m.body, demo_url: demo.url, since };
   };
   // Öppna utkast först (samma företag tills Oliver skickat eller Atlas tagit bort dem), så högst n är öppna samtidigt.
   const open = (await env.DB.prepare("SELECT m.id AS log_id, m.day, l.* FROM mail_log m JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'first' AND m.mode = 'hand' ORDER BY m.id").all()).results;
@@ -1396,7 +1397,7 @@ async function demoAgain(env, body, site) {
   const lead = rows[0], no = (await leadEvents(env, lead.id)).find(e => DEMO_AGAIN_NO[e.kind]);
   const why = Number(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await gateList(env));
   if (why) return { status: 409, body: { error: 'Visas inte igen: ' + why, id: lead.id } };
-  const found = { ok: true, id: lead.id, name: lead.name, to: lead.email, org_nr: lead.org_nr };
+  const found = { ok: true, id: lead.id, name: lead.name, to: lead.email, org_nr: lead.org_nr, website: lead.website || null };   // website: vault optedOut (EW-SEC-d-c)
   if (body.dry) return { status: 200, body: { ...found, dry: true } };
   const holder = lead.demo_slug ? await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(lead.demo_slug).first() : null;
   let slug = lead.demo_slug;

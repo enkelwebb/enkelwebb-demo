@@ -14,7 +14,7 @@ import * as O from '../src/outreach.js';
 import * as S from '../src/suppress.js';
 import { isLegalEntityNr } from '../src/leads.js';
 import { scbPage } from '../src/scb.js';
-import { makeWorld } from './testgap-world.mjs';
+import { makeWorld, SITE, TOKEN } from './testgap-world.mjs';
 
 // A valid AB org.nr (5591xxxxxx, Luhn check digit) for any i.
 function org(i) {
@@ -222,4 +222,21 @@ test('a paste keeps its keys even when the matched-leads step dies (keys are wri
   assert.equal(ok.ok, true);
   assert.equal(ok.keys, 2);
   assert.equal(ok.matched.length, 2);
+});
+
+// The vault's optout.csv check (ew-handsend optedOut) holds a company by its own website too, like the site's gate; for
+// that the hand picks and the demo look-up must say the website (EW-SEC-d-c; before, they carried none).
+test('hand picks and the demo look-up carry the website, for the vault optout.csv check', async () => {
+  const w = await makeWorld();
+  const id = w.addLead(org(30), 'Salong Webbplats AB', 'salongwebbplats@gmail.com');
+  w.db.prepare("UPDATE leads SET website = 'https://www.salong-webbplats.se/' WHERE id = ?").run(id);
+  const r = await w.worker.fetch(new Request(SITE + '/api/stats/handsend?n=5', { headers: { authorization: 'Bearer ' + TOKEN } }), w.env, {});
+  const p = ((await r.json()).picks || []).find(q => q.id === id);
+  assert.ok(p, 'picked');
+  assert.equal(p.website, 'https://www.salong-webbplats.se/');
+  w.db.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'first', 'sent', ?, 's', 'b', ?, '2026-12-28')").run(id, 'salongwebbplats@gmail.com', p.demo_url.split('/').pop());
+  const d = await w.worker.fetch(new Request(SITE + '/api/stats/handsend/demo', { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ who: String(id), dry: true }) }), w.env, {});
+  const c = await d.json();
+  assert.equal(d.status, 200, JSON.stringify(c));
+  assert.equal(c.website, 'https://www.salong-webbplats.se/');
 });
