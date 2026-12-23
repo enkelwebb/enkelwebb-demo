@@ -443,7 +443,7 @@ test('trades demos promise nothing unmarked under the company name (fixed price,
       assert.ok(!p.test(t), `${kind}: unmarked promise ${p}: ${(t.match(new RegExp('.{30}' + p.source + '.{20}', 'i')) || [''])[0]}`);
     assert.match(t, /Slutkontroll .*Här står vilken dokumentation och garanti ni lämnar\./, kind + ': guarantee is the company\'s slot');
     assert.match(t, /Skriftlig offert \(exempel\)/, kind + ': strip row marked');
-    assert.match(t, /Exempeltext: texten om er och uppgifterna om behörighet/, kind + ': about text marked');
+    assert.match(t, /Exempeltext: texten om er och uppgifterna om (behörighet, )?försäkring/, kind + ': about text marked');
     const d = renderDemoFor(file(kind), { ...lead, kind, delivery: true });
     assert.equal(d, renderTradesDemo(file(kind), { ...lead, kind }), kind + ': delivery unchanged');
     assert.ok(d.includes('Fast pris innan vi börjar.') && d.includes('Slutkontroll &amp; garanti') && !d.includes('Exempel på löfte'), kind + ': the customer\'s page keeps the template words');

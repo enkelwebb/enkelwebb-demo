@@ -324,8 +324,9 @@ export function markExamples(html, { kind, website } = {}) {
   mark(/Du får en skriftlig offert med fast pris och omfattning\./, () => 'Du får en skriftlig offert med pris och omfattning.', 'fixed price step');
   mark(/<h3>Slutkontroll &amp; garanti<\/h3>(<p>[^<]*?) Du får dokumentation och de garantivillkor vi avtalat om\./,
     (m, a) => `<h3>Slutkontroll</h3>${a} Här står vilken dokumentation och garanti ni lämnar.`, 'guarantee step');
+  // A painter's page has no behörighet slot (see 'authorisation' below), so its note names only what it has (EW-WALK-TR 2026-12-23)
   mark(/<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter/,
-    () => '<p class="note">Exempeltext: texten om er och uppgifterna om behörighet, försäkring och F-skatt fylls i med era egna', 'about note');
+    () => `<p class="note">Exempeltext: texten om er och uppgifterna om ${kind === 'painting' ? '' : 'behörighet, '}försäkring och F-skatt fylls i med era egna`, 'about note');
   // Opening hours: the static texts and the lamp's
   mark(/(js-status-text">)Öppet vardagar 07–16</, (m, a) => `${a}Exempel: öppet vardagar 07–16<`, 'menu hours');
   mark(/(js-status-text">)Vardagar 07–16</, (m, a) => `${a}Exempel: vardagar 07–16<`, 'call bar hours');
