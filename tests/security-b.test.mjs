@@ -72,6 +72,21 @@ test('Spärrlista: a long optout.csv is kept whole within D1 limits (was one que
   assert.equal(db.prepare("SELECT reason FROM suppress WHERE kind = 'org' AND key = '5591009999'").get().reason, 'erasure');
 });
 
+test('release-day copy of old nej tack fits in D1 limits, or every DB route fails until it does', async () => {
+  // A fresh module instance runs ensureSchema again; its database already has the tables but no backfill flag.
+  const fresh = (await import('../src/worker.js?backfill=' + Date.now())).default;
+  db.exec("DELETE FROM suppress; DELETE FROM leads; DELETE FROM meta WHERE k = 'suppress_backfill'");
+  const ins = db.prepare("INSERT INTO leads (source, source_id, name, norm_name, city, org_nr, email, outcome) VALUES ('scb', ?, ?, ?, 'Gävle', ?, ?, 'no_contact')");
+  db.exec('BEGIN');
+  for (let i = 0; i < 1300; i++) { const org = String(5591100000 + i); ins.run(org, 'Firma ' + i, 'firma ' + i, org, `info@firma-b${i}.se`); }
+  db.exec('COMMIT');
+  queries = 0;
+  const page = await fresh.fetch(new Request(SITE + '/demo/finns-inte'), env, { waitUntil() {} });
+  assert.equal(page.status, 404, 'demo route answers (schema ready), not 500');
+  assert.equal(db.prepare('SELECT count(*) n FROM suppress').get().n, 2600, '1300 org.nr + 1300 domains copied');
+  assert.ok(db.prepare("SELECT v FROM meta WHERE k = 'suppress_backfill'").get(), 'runs once');
+});
+
 test('demo facts and the nightly cleanup use the same do-not-contact check as the demo page', async () => {
   db.exec("DELETE FROM suppress; DELETE FROM demos; DELETE FROM leads; DELETE FROM meta WHERE k LIKE 'google%'");
   // 1: address at a subdomain of a suppressed company domain (the SQL compares the domain exactly). 2: same, by website.
