@@ -43,9 +43,12 @@ test('nail studio demo: nail services with example prices, no facial, order link
   assert.equal((h.match(/href="\/enkel-webb-formular\?[^"]*tjanster=nails/g) || []).length, 2);
   assert.doesNotMatch(h, /tjanster=beauty/);
   assert.match(orderLink(lead), /tjanster=nails/);
-  // still a beauty demo otherwise: beauty landing page, beauty share picture, makeup photo
+  // still a beauty demo otherwise (beauty landing page), but with a nail photo and a nail share picture (EW-NAIL-PHOTO)
   assert.ok(isBeauty(lead));
-  assert.ok(h.includes('https://enkelwebben.se/hemsida-for-skonhetssalonger') && h.includes('dela-skonhet.jpg') && h.includes('makeup-portrait-600.webp'));
+  assert.ok(h.includes('https://enkelwebben.se/hemsida-for-skonhetssalonger'));
+  assert.ok(h.includes("url('/img/nails-polish-600.webp')"), 'the about photo is the nail photo');
+  assert.ok(h.includes('content="https://enkelwebben.se/img/dela-naglar.jpg"'), 'the share picture is the nail photo');
+  assert.doesNotMatch(h, /makeup-portrait-600\.webp|dela-skonhet\.jpg/, 'no makeup photo left on a nail demo');
   // a delivery is built from the same function: it renders (the order's own services replace these in ew-deliver.mjs)
   const d = renderDemoFor(mall1, { ...lead, delivery: true });
   assert.ok(d.includes('<div class="services-grid">') && d.includes('Gellack'));
@@ -59,6 +62,27 @@ test('other beauty, hair and barber demos keep their own services', () => {
   assert.ok(s.includes('<p class="service-name">Färgning</p>') && !/tjanster=/.test(s), 'a hair salon with nails in the name stays a hair salon');
   const r = renderDemoFor(mall1, { name: 'Nails & Barber Exempel', city: 'Gävle', kind: 'beauty', slug: 'x' });
   assert.ok(r.includes('Herrklippning') && r.includes('tjanster=barber') && !r.includes('Gellack'), 'a barber name stays barber');
+});
+
+test('EW-NAIL-PHOTO: only nail studios get the nail photo; beauty, hair and barber photos stay', () => {
+  const photos = h => ({ about: (h.match(/\.about-img \{[^}]*url\('\/img\/([^']+)'\)/) || [])[1], share: (h.match(/img\/(dela-[a-z]+\.jpg)/) || [])[1] });
+  const lead = (name, kind) => ({ name, city: 'Gävle', kind, slug: 'x' });
+  assert.deepEqual(photos(renderDemoFor(mall1, lead('Lilja Nails AB', 'beauty'))), { about: 'nails-polish-600.webp', share: 'dela-naglar.jpg' });
+  assert.deepEqual(photos(renderDemoFor(mall1, lead('Lyxnaglar i Gävle AB', 'beauty'))), { about: 'nails-polish-600.webp', share: 'dela-naglar.jpg' });
+  assert.deepEqual(photos(renderDemoFor(mall1, lead('Hudstudion Prov AB', 'beauty'))), { about: 'makeup-portrait-600.webp', share: 'dela-skonhet.jpg' });
+  assert.deepEqual(photos(renderDemoFor(mall1, lead('Hår & Nails Exempel AB', 'salon'))), { about: 'long-hair-900.webp', share: 'dela-salong.jpg' });
+  assert.deepEqual(photos(renderDemoFor(mall1, lead('Nails & Barber Exempel', 'beauty'))), { about: 'barber-haircut-600.webp', share: 'dela-barber.jpg' });
+  // a delivered nail studio page (ew-deliver.mjs builds the Grund page from renderDemoFor with delivery: true) keeps the nail photo
+  assert.ok(renderDemoFor(mall1, { ...lead('Lilja Nails AB', 'beauty'), delivery: true }).includes("url('/img/nails-polish-600.webp')"));
+  // the files are there, real images of the same size and weight class as the other demo photos, and credited
+  const webp = fs.readFileSync(new URL('../img/nails-polish-600.webp', import.meta.url));
+  assert.equal(webp.toString('ascii', 0, 4) + webp.toString('ascii', 8, 12), 'RIFFWEBP');
+  assert.ok(webp.length > 5000 && webp.length < 80000, `nails-polish-600.webp is ${webp.length} bytes`);
+  const jpg = fs.readFileSync(new URL('../img/dela-naglar.jpg', import.meta.url));
+  assert.ok(jpg[0] === 0xff && jpg[1] === 0xd8 && jpg.length < 60000, `dela-naglar.jpg is a small JPEG (${jpg.length} bytes)`);
+  const credits = fs.readFileSync(new URL('../img/CREDITS.md', import.meta.url), 'utf8');
+  assert.match(credits, /`nails-polish-600\.webp` \| https:\/\/images\.unsplash\.com\/photo-1457972729786-0411a3b2b626[^|]*Kris Atomic, Unsplash License/);
+  assert.match(credits, /naglar = nails-polish-600/);
 });
 
 test('the order form opened from a nail demo pre-fills the same services and prices as the demo', () => {

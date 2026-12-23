@@ -188,7 +188,8 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
     sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, servicesHtml(nails ? NAILS_SERVICES : BEAUTY_SERVICES), 'beauty services');
     sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
       '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'beauty services note');
-    sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/makeup-portrait-600.webp')", 'beauty photo');
+    // Nail studios get a nail photo instead of the makeup portrait (EW-NAIL-PHOTO 2026-12-23; source in img/CREDITS.md)
+    sub(/url\('img\/long-hair-900\.webp'\)/, nails ? "url('img/nails-polish-600.webp')" : "url('img/makeup-portrait-600.webp')", 'beauty photo');
     sub(/Professionell hårvård för dig\./, nails ? 'Professionell nagelvård för dig.' : 'Professionell skönhetsvård för dig.', 'beauty hero text');
     sub(/Passion för<br>ditt hår/, 'Tid för<br>dig själv', 'beauty about title');
     if (/Färgning|Klippning|hårvård|ditt hår|frisör/i.test(h)) throw new Error('Template changed: hair salon words left in a beauty demo');
@@ -212,7 +213,7 @@ export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1';
 // JPG on purpose: some message apps don't show WebP previews. The picture is the trade's own, never one of the company.
 const SHARE_PHOTO = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
 export function shareTags({ name, kind } = {}) {
-  const photo = SHARE_PHOTO[kind] || (isBarber({ name, kind }) ? 'barber' : isBeauty({ name, kind }) ? 'skonhet' : 'salong');
+  const photo = SHARE_PHOTO[kind] || (isBarber({ name, kind }) ? 'barber' : isNails({ name, kind }) ? 'naglar' : isBeauty({ name, kind }) ? 'skonhet' : 'salong');
   return [['og:type', 'website'], ['og:locale', 'sv_SE'], ['og:site_name', 'EnkelWebben'], ['og:title', `Förslag på hemsida till ${displayName(name)}`],
     ['og:description', 'Så kan er hemsida se ut. Texter, priser och bilder är exempel. Inte företagets officiella sida.'],
     ['og:image', `https://enkelwebben.se/img/dela-${photo}.jpg`]].map(([k, v]) => `  <meta property="${k}" content="${esc(v)}"/>`).join('\n');
