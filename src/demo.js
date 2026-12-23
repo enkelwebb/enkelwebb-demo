@@ -3,7 +3,9 @@
 // Same rules as the vault's scripts/demo-lead.mjs (mall1 branch). Every rule must match: a changed template
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
-import { displayName, displayStreet } from './names.js';
+import { displayName, displayStreet, mapStreet } from './names.js';
+// ew-deliver.mjs (vault) reads the map rule from here, so a delivered page's map asks for the same place as the demo's
+export { mapStreet };
 
 export const DEMO_DAYS = 30;
 
@@ -376,7 +378,8 @@ export function renderTradesDemo(template, { name: rawName, city, street: rawStr
     `<address>${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</address>`, 'address');
   // A post box ("Box 5038", "Nobelvägen 2 Box 975") is no place on a map: the map shows the street without it, or the town
   // (EW-DEMO-SWEEP 2026-12-23: 'Karta över Box 5038, Borlänge'; 12 of 999 pool leads have a box). The address text keeps it.
-  const visit = String(street || '').replace(/(^|\s)box\s+\d+\b/i, ' ').replace(/\s+/g, ' ').trim();
+  // EW-WALK-TR-b: a floor or apartment ('Skolgatan 2 A vån 1') is left out of the map the same way (names.js mapStreet).
+  const visit = mapStreet(street);
   const mapQ = encodeURIComponent((visit ? `${visit}, ` : '') + String(city || '').trim() + ', Sverige');
   // The map comes from Google first when the visitor presses 'Visa karta' (W29, 2026-12-21)
   sub(/<p class="map-ask-address">[^<]*<\/p>/, `<p class="map-ask-address">${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</p>`, 'map address');
