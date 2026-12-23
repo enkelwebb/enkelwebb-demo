@@ -53,10 +53,13 @@ test('OUTREACH_ENGINE=nightly: the 5-minute job plans nothing; the night job run
   assert.equal(db.prepare("SELECT count(*) n FROM login_fail WHERE ip = 'old'").get().n, 0);
 });
 
-test('a broken settings row does not stop the send job (it uses the defaults)', async () => {
+// EW-FAILCLOSED (2026-12-23): it used the defaults before, so a saved emergency stop in a broken row was lost. Now it holds.
+test('a broken settings row holds the send job (fail closed) and does not crash it', async () => {
   db.prepare("INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, '{not json')").run();
   w.addLead('5591030002', 'Salong Trasig Inställning AB', 'info@salong-trasig.se');
+  w.errors.length = 0;
   await worker.scheduled(at('2027-01-05T05:00:00Z'), env);
-  assert.ok(db.prepare("SELECT 1 FROM outreach_queue WHERE day = '2027-01-05'").get(), 'planned with default settings');
+  assert.ok(!db.prepare("SELECT 1 FROM outreach_queue WHERE day = '2027-01-05'").get(), 'nothing planned with an unreadable settings row');
+  assert.ok(!w.errors.some(e => /^outreach tick/.test(e)), 'no crash: ' + JSON.stringify(w.errors));
   db.prepare('DELETE FROM outreach_settings').run();
 });

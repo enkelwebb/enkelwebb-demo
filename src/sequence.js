@@ -17,13 +17,16 @@ export const MAX_STEP = 2;
 export const STOP_EVENTS = { reply: 'svarade', decline: 'tackade nej', removal: 'bad att bli borttagen', bounce_hard: 'studsade (hård)',
   restriction: 'reklamspärr hittad', customer: 'blev kund', complaint: 'klagomål' };
 
+// A flag on the lead row is clear only when it is unset or zero (EW-FAILCLOSED, 2026-12-23): Number('ja') is NaN and read
+// as "not set" before, so a flag with an odd value let the company through. Same as the SQL (coalesce(x, 0) = 0).
+export const flag = v => !(v == null || v === '' || v === false || Number(v) === 0);
 // Why this company must not get any more mail, from its lead row and its events; null = nothing stops it.
 export function stopReason(lead, events = []) {
   for (const e of events) if (STOP_EVENTS[e.kind]) return STOP_EVENTS[e.kind];
-  if (Number(lead.ordered)) return 'blev kund';
-  if (Number(lead.interested) || Number(lead.email_ok)) return 'intresserad: Oliver tar över';
-  if (Number(lead.answered)) return 'svarade';
-  if (Number(lead.do_not_call)) return 'spärrad';
+  if (flag(lead.ordered)) return 'blev kund';
+  if (flag(lead.interested) || flag(lead.email_ok)) return 'intresserad: Oliver tar över';
+  if (flag(lead.answered)) return 'svarade';
+  if (flag(lead.do_not_call)) return 'spärrad';
   if (lead.wrong_reason) return 'fel post: ' + lead.wrong_reason;
   if (lead.outcome) return 'avslutad: ' + lead.outcome;
   return null;
@@ -38,13 +41,17 @@ export function pausedUntil(events = [], today) {
     const back = /^\d{4}-\d{2}-\d{2}$/.test(String(e.detail || '')) ? e.detail : SC.addDays(String(e.at || today).slice(0, 10), 10);
     if (!until || back > until) until = back;
   }
-  return until && until > today ? until : null;
+  // No today (EW-FAILCLOSED): 'until > undefined' is false, so a missing date read as "not paused". Unknown = paused.
+  return until && (!today || until > today) ? until : null;
 }
 
 // Which step is next for a company and from which day: history = its sent mails [{ step, day }] (day = Stockholm date).
 // Returns { step: 0 } for a new company, { step, due } for a follow-up, or null when the sequence is closed.
 export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
-  const sent = history.filter(h => h.day).sort((a, b) => a.step - b.step);
+  // A sent mail with no day (or no list at all) closes the sequence (EW-FAILCLOSED): it was dropped before, so the company
+  // looked as if it had never been mailed and could get the same step again.
+  if (!Array.isArray(history) || history.some(h => !h || !h.day)) return null;
+  const sent = [...history].sort((a, b) => a.step - b.step);
   if (!sent.length) return { step: 0, due: null };
   const last = sent[sent.length - 1];
   const max = Math.max(0, Math.min(MAX_STEP, Number(settings && settings.followUps) || 0));
@@ -59,6 +66,7 @@ export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
 // CPU (EW-GATE-CPU, 2026-12-23): the admin's lead list runs this for up to 5 000 rows in one request on Workers Free (10 ms).
 // The checks, their order and their answers are as before; each one does less work (tests/gate-cpu.test.mjs).
 const NO_LIST = Object.freeze([]);   // frozen: outreach.js builds its lookup once, not on every call
+// Without ctx.blocklist / ctx.contacted it reads them as empty: callers check ctxProblem first (decide, leadGate, gateLeadRows).
 export function staticGate(lead, ctx = {}) {
   if (lead.source !== 'scb') return 'inte från SCB:s register (ingen registrerad företagsadress)';
   const org = String(lead.org_nr || '').replace(/\D/g, '').slice(-10);
@@ -83,6 +91,14 @@ export function staticGate(lead, ctx = {}) {
   return null;
 }
 
+// The lists every gate answer needs (EW-FAILCLOSED, 2026-12-23). Without them staticGate used an empty list, so a missing
+// block list or "already mailed" set read as "nothing stops it". Returns the reason to hold, or null when both are there.
+export function ctxProblem(ctx, step = 0) {
+  if (!ctx || !Array.isArray(ctx.blocklist)) return 'spärrlistan saknas: kan inte kontrollera';
+  if (step === 0 && !(ctx.contacted && typeof ctx.contacted.has === 'function')) return 'listan över redan mejlade saknas: kan inte kontrollera';
+  return null;
+}
+
 // The admin's lead list (GET /api/admin/leads, EW-GATE-CPU-b 2026-12-23). The list reads r.gate in two places: 'Nya att
 // mejla' (admin.html firstMail: the gate is its last condition, after the lead's own flags) and the drawer's 'Mejlas inte'
 // line. So the gate runs here only for rows whose own flags let them into 'Nya att mejla' (gateShown: firstMail without
@@ -95,11 +111,12 @@ export function gateShown(r) {
     && !r.wrong_reason && !r.outcome && FIRST_WEB.includes(r.web_status);
 }
 export function leadGate(r, ctx) {
-  return r.source === 'scb' && !r.emailed ? staticGate(r, ctx) : null;
+  return r.source === 'scb' && !r.emailed ? ctxProblem(ctx) || staticGate(r, ctx) : null;
 }
 export function gateLeadRows(rows, ctx) {
+  const bad = ctxProblem(ctx);
   for (const r of rows) {
-    if (gateShown(r)) r.gate = staticGate(r, ctx);
+    if (gateShown(r)) r.gate = bad || staticGate(r, ctx);
     // An SCB row never mailed and outside 'Nya att mejla' gets no gate field (rows from D1 have none): the drawer asks leadGate.
     else if (r.source !== 'scb' || r.emailed) r.gate = null;
   }
@@ -198,7 +215,7 @@ export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
   const ae = await get(`/arbetsstallen/peorgnr/${id}/full`);
   if (ae.status === 404) return { ok: true };            // no workplace registered: only the company counts
   if (ae.status !== 200 || !Array.isArray(ae.data)) return { ok: null, reason: `SCB svarade inte om arbetsställen (${ae.status || 'nät'})` };
-  const open = ae.data.filter(w => !w.slutDat);
+  const open = ae.data.filter(w => !(w && w.slutDat));   // an empty entry stays in: unknownBlock holds it (EW-FAILCLOSED)
   if (open.some(restricted)) return { ok: false, reason: 'reklamspärr på arbetsställe' };
   if (open.some(unknownBlock)) return { ok: null, reason: 'SCB saknar spärruppgift för ett arbetsställe' };
   return { ok: true };
@@ -207,13 +224,17 @@ export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
 // The whole decision for one planned mail. ctx = { blocklist, contacted, events, history, today, settings, msg, now }.
 // Returns { send: true } or { send: false, reason, final } (final = never mail this company again).
 export function decide(lead, step, ctx) {
+  // Its events and sent mails must have been read: a missing list is not "none" (EW-FAILCLOSED).
+  if (!ctx || !Array.isArray(ctx.events) || !Array.isArray(ctx.history)) return { send: false, reason: 'företagets historik saknas: kan inte kontrollera' };
   const stop = stopReason(lead, ctx.events);
   if (stop) return { send: false, reason: stop, final: true };
   const next = nextStep(ctx.history, ctx.settings);
   if (!next || next.step !== step) return { send: false, reason: next ? `fel steg (nästa är ${next.step})` : 'sekvensen är avslutad', final: !next };
-  if (next.due && next.due > ctx.today) return { send: false, reason: `påminnelsen är inte dags förrän ${next.due}` };
+  if (next.due && !(ctx.today && next.due <= ctx.today)) return { send: false, reason: `påminnelsen är inte dags förrän ${next.due}` };
   const ooo = step > 0 && pausedUntil(ctx.events, ctx.today);
   if (ooo) return { send: false, reason: `frånvaro till ${ooo}` };
+  const missing = ctxProblem(ctx, step);
+  if (missing) return { send: false, reason: missing };
   const g = staticGate(lead, { blocklist: ctx.blocklist, contacted: ctx.contacted, step, now: ctx.now });
   if (g) return { send: false, reason: g, final: true };
   const t = textGate(ctx.msg);

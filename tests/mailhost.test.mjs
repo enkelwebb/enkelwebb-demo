@@ -86,7 +86,7 @@ eq(Q.staticGate(lead()), null);
 eq(Q.staticGate(lead({ mail_host: 'none', mail_host_at: '2027-01-09 00:00:00' }), { now }), 'ingen e-postserver (ingen MX- eller A-post)');
 eq(Q.staticGate(lead({ mail_host: 'none', mail_host_at: '2026-12-01 00:00:00' }), { now }), null, 'an old hold is not trusted');
 eq(Q.staticGate(lead({ mail_host: 'a', mail_host_at: '2027-01-09 00:00:00' }), { now }), null, 'A-only passes');
-const d = Q.decide(lead({ mail_host: 'null_mx', mail_host_at: '2027-01-09 00:00:00' }), 0, { events: [], history: [], today: '2027-01-10', now, msg: { subject: 'x', body: 'Oliver Norr Wass enkelwebben.se nej tack SCB' } });
+const d = Q.decide(lead({ mail_host: 'null_mx', mail_host_at: '2027-01-09 00:00:00' }), 0, { blocklist: [], contacted: new Set(), events: [], history: [], today: '2027-01-10', now, msg: { subject: 'x', body: 'Oliver Norr Wass enkelwebben.se nej tack SCB' } });
 eq([d.send, d.reason], [false, 'ingen e-postserver (domänen tar inte emot mejl)'], 'decide passes now on to the gate');
 
 console.log(`mailhost: ${n} checks ok`);

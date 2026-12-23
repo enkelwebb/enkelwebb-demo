@@ -813,10 +813,10 @@ async function googleApi(req, env, path, body) {
 
 // ── Demosidor per salong ──
 const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
-// "Nej tack" (do_not_call): demosidan försvinner direkt och raderas samma natt.
+// "Nej tack" (do_not_call, any value but 0: EW-FAILCLOSED 2026-12-23, it was "= 1"): demosidan försvinner direkt och raderas samma natt.
 // Också ett företag på den varaktiga spärren (EW-SUPPRESS-b), om dess rad aldrig blev markerad (spärren klistrades in
 // men "Markera matchande" avbröts): org.nr, eller e-postdomänen exakt. demoPage kollar dessutom underdomäner och hemsidan.
-const DEMO_REFUSED = `lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1
+const DEMO_REFUSED = `lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) <> 0
   OR org_nr IN (SELECT key FROM suppress WHERE kind = 'org')
   OR lower(substr(email, instr(email, '@') + 1)) IN (SELECT key FROM suppress WHERE kind = 'domain'))`;
 // mall1 for salons, mall3 (Hantverkarmallen) for kind 'trades' (demo.js templatePath).
@@ -931,6 +931,9 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   if (env.OUTREACH_MODE !== 'live') return { mode: env.OUTREACH_MODE || 'off', sent: 0 };
   const send = O.mailSender(env);
   if (!send) { console.error('outreach live: inget mejlkonto inställt, inget skickat'); return { mode: 'live', sent: 0, error: 'no sender' }; }
+  // Samma paus och nödstopp som 5-minutersjobbet (EW-FAILCLOSED, 2026-12-23: det gamla nattjobbet läste dem aldrig).
+  const st = await loadOutreachSettings(env);
+  if (st.paused || st.emergencyStop) return { mode: 'live', sent: 0, stopped: st.emergencyStop ? 'nödstopp' : 'pausat' };
   const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
   const day = stockholmDay();
   const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
@@ -984,10 +987,18 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
 // (sequence.js decide), utspridda i dagens fönster (sendcal.js planDay), högst dagens gräns; resten väntar till nästa dag,
 // (3) rader vars minut har passerat kontrolleras igen (svar, spärr, frånvaro, färsk SCB-kontroll) och skickas.
 // Trial: allt utom själva sändningen (raden blir 'trial' och texten hamnar i mail_log som 'trial').
+// No row = never changed: the defaults. A row that can't be read or isn't a settings object holds all sending, with the
+// reason in the admin (EW-FAILCLOSED, 2026-12-23: it gave the defaults, so a saved nödstopp was lost). Återstart in the
+// admin writes a fresh row.
+const SETTINGS_UNREADABLE = { paused: true, emergencyStop: true, pauseReason: 'Utskicksinställningarna gick inte att läsa: kontrollera dem och tryck Återstart' };
 async function loadOutreachSettings(env) {
-  const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first().catch(() => null);
-  let over = {};
-  try { over = row ? JSON.parse(row.json) : {}; } catch { over = {}; }
+  let row;
+  try { row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first(); }
+  catch (e) { console.error('outreach settings: could not read', e); return SC.settingsWith(SETTINGS_UNREADABLE); }
+  if (!row) return SC.settingsWith({});
+  let over = null;
+  try { over = JSON.parse(row.json); } catch { over = null; }
+  if (!over || typeof over !== 'object' || Array.isArray(over)) return SC.settingsWith(SETTINGS_UNREADABLE);
   return SC.settingsWith(over);
 }
 const STEP_KIND = ['first', 'followup', 'followup2'];
@@ -1401,7 +1412,7 @@ async function demoAgain(env, body, site) {
   const ids = [...new Set(rows.map(r => r.id))];
   if (ids.length > 1) return { status: 409, body: { error: 'Flera företag passar, ange id.', ids } };
   const lead = rows[0], no = (await leadEvents(env, lead.id)).find(e => DEMO_AGAIN_NO[e.kind]);
-  const why = Number(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await gateList(env));
+  const why = Q.flag(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await gateList(env));
   if (why) return { status: 409, body: { error: 'Visas inte igen: ' + why, id: lead.id } };
   const found = { ok: true, id: lead.id, name: lead.name, to: lead.email, org_nr: lead.org_nr, website: lead.website || null };   // website: vault optedOut (EW-SEC-d-c)
   if (body.dry) return { status: 200, body: { ...found, dry: true } };
