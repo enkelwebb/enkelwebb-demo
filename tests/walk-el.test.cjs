@@ -55,7 +55,7 @@ for (const file of FORMS) {
     });
   }
 
-  test(file + ': trades with a light style keep "Svart & guld" (that choice gives the dark and gold pair)', () => {
+  test(file + ': trades with a light style keep "Svart & guld" (not the demo look)', () => {
     const { ctx, el } = load(file, '?bransch=el', 'light');
     el('farg3-name').textContent = 'Mörkblå & gul, som förslaget';
     ctx.updatePreview();

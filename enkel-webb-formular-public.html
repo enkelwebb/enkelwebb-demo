@@ -805,7 +805,7 @@ function getThemeKey() {
 
 // EW-DEMO-WALK-EL (2026-12-23): from a trades demo the preselected "Svart & guld" (stil dark + farg gold) gives the demo's
 // navy and yellow (ew-design.mjs TRADE_THEMES dark_gold), so the option and the receipt (it reads this label) name that.
-// Other styles with gold give the dark and gold pair, so they keep the salon name.
+// Other styles keep the label as it was (light + gold gives the dark and gold pair; soft + gold already gives sand, as for salons).
 function tradeColourName() {
   if (!TRADE) return;
   const demoLook = (document.querySelector('input[name="stil"]:checked')?.value || 'dark') === 'dark';
