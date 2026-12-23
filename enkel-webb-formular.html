@@ -1640,6 +1640,9 @@ document.addEventListener('DOMContentLoaded', () => {
     addService('Herrklippning','350 kr','30min');
     addService('Fade','400 kr','45min');
     addService('Skägg','250 kr','20min');
+    // barberardemon säger aldrig frisör, så teamsteget säger barberare (EW-BARBER-WORD, 2026-12-23)
+    document.getElementById('team-note').textContent = document.getElementById('team-note').textContent.replace('salongens frisörer', 'barberarna');
+    document.getElementById('team-add').textContent = '+ Lägg till barberare';
   } else if (new URLSearchParams(location.search).get('tjanster') === 'beauty') {   // från en skönhetsdemo, 2026-12-20
     addService('Ansiktsbehandling','795 kr','1h');
     addService('Manikyr','450 kr','45min');
