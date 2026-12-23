@@ -234,9 +234,16 @@ test('the drawer gets the whole lead, and openDrawer and the call card fetch it 
   assert.ok(String(f.web_info || '').length >= String(l.web_info || '').length);
   assert.equal((await w.admin('leads/999999')).status, 404);
   // openDrawer: the whole lead first (or no drawer), then drawDrawer.
-  const od = fnSrc('openDrawer');
-  assert.ok(od.indexOf('ensureFull') > 0 && od.indexOf('ensureFull') < od.indexOf('drawDrawer(id)'), 'openDrawer fetches before it draws');
-  assert.match(od, /catch \(e\) \{[^}]*return; \}/, 'a failed fetch opens no drawer');
+  const calls = [];
+  const openWith = full => new Function('S', 'ensureFull', 'drawDrawer', 'toast', 'ensureLive', fnSrc('openDrawer') + '\nreturn openDrawer;')(
+    { byId: new Map([[1, { id: 1, source: 'scb', _slim: true }], [2, { id: 2, source: 'scb' }]]), g: {}, gFail: new Map() },
+    full, id => calls.push('draw ' + id), () => calls.push('toast'), async () => calls.push('live'));
+  await openWith(async l => { calls.push('full ' + l.id); return { id: l.id, source: 'scb' }; })(1);
+  assert.deepEqual(calls.splice(0), ['full 1', 'draw 1'], 'a list row: the whole lead first, then the drawer');
+  await openWith(async () => { throw new Error('nät'); })(1);
+  assert.deepEqual(calls.splice(0), ['toast'], 'a failed fetch opens no drawer');
+  await openWith(async () => { calls.push('full'); })(2);
+  assert.deepEqual(calls.splice(0), ['draw 2'], 'a whole lead is drawn at once');
   const rr = fnSrc('renderRing');
   assert.ok(rr.indexOf('lead._slim') > 0 && rr.indexOf('lead._slim') < rr.indexOf('callCard('), 'the call card waits for the whole lead');
   // ensureFull itself, on the page's own putLead/hydrate with a fake api: the row is replaced by the whole lead, _demo kept.
