@@ -251,10 +251,11 @@ export function markExamples(html, { kind, website } = {}) {
   const order = (h.match(/<div class="demo-banner">[^]*?<a href="(\/enkel-webb-formular[^"]*)">Beställ sidan<\/a>/) || [])[1];
   if (!order) throw new Error('Template changed: nothing matched for "order link" (example marks)');
   const trades = !!TEMPLATE_FOR_KIND[kind];
+  const noPhone = h.includes('Ert telefonnummer');
   // EW-NOPHONE-CTA (2026-12-23): no number in the register (most leads). The call and contact buttons lead to the contact
   // section, which only said "Ert telefonnummer"; there the owner now finds the order button, with the same link and look
   // as the one at the end. A lead with a number keeps its page as it was; delivery never comes here (ew-deliver fills it).
-  if (h.includes('Ert telefonnummer')) {
+  if (noPhone) {
     if (trades) {
       mark(/<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/, () => `<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`, 'no-phone row');
       // the order button in the contact actions comes below (EW-OFFERT-LINK), for leads with a phone too
@@ -332,8 +333,12 @@ export function markExamples(html, { kind, website } = {}) {
   mark(/(<dt>Öppettider<\/dt><dd>[^]*?)(<\/dd>)/, (m, a, b) => `${a} <span class="note">(exempel)</span>${b}`, 'hours row');
   mark(/'Vi svarar nu' : 'Stängt just nu'/, () => "'Exempel: öppet nu' : 'Exempel: stängt just nu'", 'call bar lamp');
   mark(/'Öppet nu' : 'Stängt just nu'/, () => "'Exempel: öppet nu' : 'Exempel: stängt just nu'", 'menu lamp');
+  // EW-WALK-EL-b (2026-12-23): with no number the buttons say "Ring oss" and lead to "Ert nummer läggs in här", so the lamp
+  // does not promise phone answers; same words as a delivered page without a number (vault scripts/ew-deliver.mjs)
   mark(/'Öppet nu, vi svarar i telefon till 16\.00' : 'Stängt just nu\. Mejla, så ringer vi upp nästa vardag'/,
-    () => "'Exempel: öppet nu, vi svarar i telefon till 16.00' : 'Exempel: stängt just nu. Mejla, så ringer vi upp nästa vardag'", 'hero lamp');
+    () => `'Exempel: öppet nu${noPhone ? '' : ', vi svarar i telefon'} till 16.00' : 'Exempel: stängt just nu. Mejla, så ringer vi upp nästa vardag'`, 'hero lamp');
+  // EW-WALK-EL-b: the quote card's "villa i Norrby" named a place most towns lack; the demo says "villa" (delivery: ew-deliver)
+  mark(/(<p class="quote-job">[^<]*), villa i Norrby(?=<\/p>)/, (m, a) => `${a}, villa`, 'quote place');
   const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
   if (left) throw new Error(`Template changed: "${left[0]}" still stands as a fact in a demo`);
   return h;

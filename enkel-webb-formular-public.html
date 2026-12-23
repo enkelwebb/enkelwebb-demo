@@ -526,10 +526,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
       <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px" id="q-farg">Vilken färgkänsla passar bäst?</div>
       <div class="color-grid" role="radiogroup" aria-labelledby="q-farg">
-        <div class="color-opt"><input type="radio" name="farg" id="farg1" value="sand" onchange="updatePreview()"/><label for="farg1"><div class="cswatch" style="background:linear-gradient(135deg,#F5F0E8,#E8DDD0)"></div>Ljus beige / sand</label></div>
-        <div class="color-opt"><input type="radio" name="farg" id="farg2" value="pink" onchange="updatePreview()"/><label for="farg2"><div class="cswatch" style="background:linear-gradient(135deg,#F0E6F6,#D4B8E0)"></div>Mjuk rosa / lila</label></div>
+        <div class="color-opt"><input type="radio" name="farg" id="farg1" value="sand" onchange="updatePreview()"/><label for="farg1"><div class="cswatch" id="farg1-swatch" style="background:linear-gradient(135deg,#F5F0E8,#E8DDD0)"></div><span id="farg1-name">Ljus beige / sand</span></label></div>
+        <div class="color-opt"><input type="radio" name="farg" id="farg2" value="pink" onchange="updatePreview()"/><label for="farg2"><div class="cswatch" id="farg2-swatch" style="background:linear-gradient(135deg,#F0E6F6,#D4B8E0)"></div><span id="farg2-name">Mjuk rosa / lila</span></label></div>
         <div class="color-opt"><input type="radio" name="farg" id="farg3" value="gold" onchange="updatePreview()" checked/><label for="farg3"><div class="cswatch" id="farg3-swatch" style="background:linear-gradient(135deg,#1A1A1A,#C9A84C)"></div><span id="farg3-name">Svart &amp; guld</span></label></div>
-        <div class="color-opt"><input type="radio" name="farg" id="farg4" value="forest" onchange="updatePreview()"/><label for="farg4"><div class="cswatch" style="background:linear-gradient(135deg,#2C3E35,#8B9E95)"></div>Mörkgrön / natur</label></div>
+        <div class="color-opt"><input type="radio" name="farg" id="farg4" value="forest" onchange="updatePreview()"/><label for="farg4"><div class="cswatch" id="farg4-swatch" style="background:linear-gradient(135deg,#2C3E35,#8B9E95)"></div><span id="farg4-name">Mörkgrön / natur</span></label></div>
       </div>
 
       <div style="font-size:0.8rem;font-weight:500;color:var(--ink);margin-bottom:10px" id="q-font">Vilken textstil passar bäst?</div>
@@ -782,8 +782,10 @@ const FONTS = {
 };
 
 function getThemeKey() {
-  const stil = document.querySelector('input[name="stil"]:checked')?.value || 'dark';
-  const farg = document.querySelector('input[name="farg"]:checked')?.value || 'gold';
+  return themeKeyFor(document.querySelector('input[name="stil"]:checked')?.value || 'dark',
+    document.querySelector('input[name="farg"]:checked')?.value || 'gold');
+}
+function themeKeyFor(stil, farg) {
   if (stil === 'dark') {
     if (farg === 'forest') return 'dark_forest';
     if (farg === 'sand')   return 'soft_sand';   // treat sand as soft when dark chosen
@@ -804,14 +806,20 @@ function getThemeKey() {
 }
 
 // EW-DEMO-WALK-EL (2026-12-23): from a trades demo the preselected "Svart & guld" (stil dark + farg gold) gives the demo's
-// navy and yellow (ew-design.mjs TRADE_THEMES dark_gold), so the option and the receipt (it reads this label) name that.
-// Other styles keep the label as it was (light + gold gives the dark and gold pair; soft + gold already gives sand, as for salons).
+// navy and yellow (ew-design.mjs TRADE_THEMES dark_gold), so the option and the receipt (it reads the label) name that.
+// EW-WALK-EL-b (2026-12-23): the same for every option. On a trades page each pick gives a dark pair (TRADE_LOOK), not the
+// salon's light beige or soft pink, so in trades mode each swatch shows the pair it gives with the chosen style, and its name.
+// Values sent (stil, farg) are unchanged; salons keep the names and swatches written in the HTML.
+const TRADE_COLOUR_NAME = { dark_gold: 'Mörkblå & gul, som förslaget', light_gold: 'Svart & guld', soft_sand: 'Brun & sand',
+  soft_pink: 'Plommon & rosa', dark_forest: 'Mörkgrön / natur', light_forest: 'Mörkgrön / natur' };
 function tradeColourName() {
   if (!TRADE) return;
-  const demoLook = (document.querySelector('input[name="stil"]:checked')?.value || 'dark') === 'dark';
-  const [deep, , , button] = TRADE_LOOK.dark_gold;
-  document.getElementById('farg3-name').textContent = demoLook ? 'Mörkblå & gul, som förslaget' : 'Svart & guld';
-  document.getElementById('farg3-swatch').style.background = demoLook ? `linear-gradient(135deg,${deep},${button})` : 'linear-gradient(135deg,#1A1A1A,#C9A84C)';
+  const stil = document.querySelector('input[name="stil"]:checked')?.value || 'dark';
+  [['farg1', 'sand'], ['farg2', 'pink'], ['farg3', 'gold'], ['farg4', 'forest']].forEach(([id, farg]) => {
+    const key = themeKeyFor(stil, farg), [deep, , , button] = TRADE_LOOK[key];
+    document.getElementById(id + '-name').textContent = TRADE_COLOUR_NAME[key];
+    document.getElementById(id + '-swatch').style.background = `linear-gradient(135deg,${deep},${button})`;
+  });
 }
 
 function updatePreview() {
