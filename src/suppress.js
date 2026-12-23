@@ -10,7 +10,7 @@
 //                   nor a platform (facebook.com, bokadirekt.se, wixsite.com itself ...)
 // plus a reason code ('optout' or 'erasure') and the date. No names, no e-mail addresses, no notes, no free text.
 // A sole trader or a free-mail address with no org.nr gives no key at all: nothing personal is ever written here.
-import { emailDomain, isLegalEntityNr, isSharedHost } from './leads.js';
+import { emailDomain, fold, isLegalEntityNr, isSharedHost } from './leads.js';
 
 export const REASONS = ['optout', 'erasure'];
 
@@ -30,7 +30,12 @@ const orgKey = v => {
 export const MORE_FREE_MAIL = ['swipnet.se', 'bredband2.com', 'bredband.com', 'ownit.nu', 'ownit.se', 'telia.se', 'telenor.se', 'bostream.nu',
   'chello.se', 'tiscali.se', 'algonet.se', 'email.com', 'live.dk', 'live.no', 'live.fi', 'live.co.uk', 'hotmail.co.uk', 'hotmail.dk', 'hotmail.no',
   'hotmail.fi', 'hotmail.de', 'outlook.dk', 'msn.se', 'yahoo.co.uk', 'yahoo.de', 'ymail.com', 'rocketmail.com', 'gmx.se', 'gmx.de', 'gmx.net',
-  'web.de', 'zoho.com', 'yandex.com', 'mail.ru', 'tutanota.com', 'tuta.io', 'pm.me', 'fastmail.com', 'hey.com', 'icloud.se', 'outlook.de', 'qq.com'];
+  'web.de', 'zoho.com', 'yandex.com', 'mail.ru', 'tutanota.com', 'tuta.io', 'pm.me', 'fastmail.com', 'hey.com', 'icloud.se', 'outlook.de', 'qq.com',
+  // EW-SEC-d-c review F3 (2026-12-23): Nordic ISP and portal mailboxes that still became keys (post.utfors.se, sverige.nu,
+  // online.no, jubii.dk), and the same kind next to them [assumption: well-known Nordic ISP/portal mail domains, from
+  // general knowledge; no live check]. A parent covers its mail subdomains (utfors.se -> post.utfors.se, tele.dk -> post.tele.dk).
+  'utfors.se', 'sverige.nu', 'telenordia.se', 'tninet.se', 'euromail.se', 'online.no', 'start.no', 'frisurf.no', 'c2i.net', 'chello.no',
+  'jubii.dk', 'get2net.dk', 'tele.dk', 'ofir.dk', 'stofanet.dk', 'kolumbus.fi', 'luukku.com', 'suomi24.fi', 'saunalahti.fi', 'inet.fi'];
 // One form for every domain, wherever it comes from: lower case, no scheme, path, port, "www." or trailing dot, and
 // Swedish letters as punycode (frisör.se -> xn--frisr-mua.se), so a key and an address always compare alike.
 const PLAIN_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/;
@@ -86,6 +91,7 @@ export const PLATFORM_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'facebookmail.
 export const BUILDER_HOSTS = ['setmore.com', 'simplybook.me', 'sumupbookings.com', 'zoezi.se'];
 const PLATFORM_SET = new Set(PLATFORM_HOSTS);
 const isPlatform = d => isSharedHost(d) || BUILDER_HOSTS.includes(d) || inOrUnder(PLATFORM_SET, d);
+export const isPlatformHost = d => isPlatform(d);
 // A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes, platforms and junk give null.
 const domainKey = v => {
   const d = normDomain(v);
@@ -109,12 +115,31 @@ export function siteIndex(pool) {
   for (const l of pool || []) { const h = l && l.website ? normDomain(l.website) : null; if (h) (m.get(h) || m.set(h, []).get(h)).push(l); }
   return m;
 }
-// The same firm twice (its SCB row and its Google row) is not "another company": same org.nr, or the same name when
-// one of them has none.
+// The same firm twice (its SCB row and its Google row) is not "another company": same org.nr, or, when one of them has
+// none, the same name without the legal form, or a row with nothing to tell it apart on the same page of the host.
+// EW-SEC-d-c review F1 (2026-12-23): SCB names carry the legal form ("Salong Clara AB" -> 'salong clara ab'), OSM, Google
+// and hand-made rows don't ('salong clara'), so the company's own second row counted as another company and Nej tack on
+// the AB row no longer kept salongclara.se; a sole trader with a free-mail address (no org.nr key, no mail key) kept no
+// key at all. A shared host stays shared: another firm there has its own page (/salong-b), so a different path never
+// counts as the same firm. Two rows at the root of one host, one with no org.nr and no e-mail, count as one firm: the
+// key is kept (at worst it holds one lead too many, never one too few).
+const LEGAL_FORM = /(^| )(ab|hb|kb|aktiebolag|handelsbolag|kommanditbolag|publ|enskild firma|ek for|ekonomisk forening|i likvidation|i konkurs)(?= |$)/g;
+const firmName = n => n ? fold(n).replace(LEGAL_FORM, ' ').replace(/ +/g, ' ').trim() : '';
+// The page part of a website (no scheme, host, query, trailing slash or index page): 'https://www.firma.se/' -> '',
+// 'https://bokasalong.example.se/salong-a/' -> '/salong-a'.
+const sitePath = v => {
+  const s = String(v == null ? '' : v).trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+  const i = s.search(/[/?#]/);
+  return i < 0 ? '' : s.slice(i).replace(/[?#].*$/, '').replace(/\/(index|default|start|hem|home)(\.[a-z]{2,5})?$/, '').replace(/\/+$/, '');
+};
+const noMail = r => !String(r.email ?? r.epost ?? '').trim();
 const sameFirm = (a, b) => {
   if (a === b || (a.id != null && a.id === b.id)) return true;
   const x = orgKey(a.org_nr ?? a.orgnr), y = orgKey(b.org_nr ?? b.orgnr);
-  return x && y ? x === y : !!a.norm_name && a.norm_name === b.norm_name;
+  if (x && y) return x === y;
+  const n = firmName(a.norm_name);
+  if (n && n === firmName(b.norm_name)) return true;
+  return (!x && noMail(a) || !y && noMail(b)) && sitePath(a.website) === sitePath(b.website);
 };
 export const siteHostOf = v => siteHost(v);
 
@@ -178,6 +203,13 @@ const mailDomain = v => {
 // many leads against one list: the paste's "which leads does this hold" runs 5 000 leads against up to 20 000 keys,
 // which compared one by one would take far over a Worker's CPU time. Every loop over many companies builds it once
 // (EW-SEC-d-c: suppressedBy builds it on each call, so a loop of suppressedBy cost companies x keys).
+// A domain key that is itself a platform, booking builder or shared host (setmore.com, wixsite.com, facebook.com) holds
+// nobody (EW-SEC-d-c review F2): suppressKeys never writes one now, and an older one would hold every company with a page
+// there (salongx.setmore.com). Asked only on a Set hit, so building the lookup costs no more (CPU). Free-mail keys still
+// hold: such a key came from the opted-out person's own address, and dropping it could let that person be mailed
+// again; keeping it holds too many, never too few. The live site (origin/main) never had the suppress table, so no such
+// key was ever written there (checked in the git history, 2026-12-23).
+const ownKeyUnder = (set, d) => { for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x) && !isPlatform(x)) return true; return false; };
 export function suppressMatcher(list) {
   const orgs = new Set(), doms = new Set();
   for (const r of list || []) { if (r.kind === 'org') orgs.add(r.key); else if (r.kind === 'domain') doms.add(r.key); }
@@ -190,9 +222,9 @@ export function suppressMatcher(list) {
       if (orgs.has(ten) && ten.length === 10 && isLegalEntityNr(ten)) return 'org';
     }
     if (!doms.size) return null;
-    if (inOrUnder(doms, mailDomain(lead && (lead.email ?? lead.epost)))) return 'domain';
+    if (ownKeyUnder(doms, mailDomain(lead && (lead.email ?? lead.epost)))) return 'domain';
     const site = lead && lead.website ? normDomain(lead.website) : null;
-    return site && inOrUnder(doms, site) && !isPlatform(site) && !isFree(site) ? 'site' : null;
+    return site && ownKeyUnder(doms, site) && !isPlatform(site) && !isFree(site) ? 'site' : null;
   };
 }
 export function suppressedBy(lead, list) {

@@ -303,7 +303,7 @@ async function gateList(env) {
 // eller länksida som ingen lista känner till). En fråga till, bara när leaden har en hemsida som kan bli en nyckel.
 async function suppressLead(env, src, reason) {
   const pool = src.id != null && SUP.siteHostOf(src.website)
-    ? (await env.DB.prepare("SELECT id, org_nr, norm_name, website FROM leads WHERE id <> ? AND coalesce(website, '') <> ''").bind(Number(src.id)).all()).results : null;
+    ? (await env.DB.prepare("SELECT id, org_nr, norm_name, email, website FROM leads WHERE id <> ? AND coalesce(website, '') <> ''").bind(Number(src.id)).all()).results : null;
   const keys = SUP.suppressKeys(src, pool && SUP.siteIndex(pool));
   if (keys.length) await env.DB.batch(SUP.suppressStmts(env.DB, keys, reason));
   return keys.length;
@@ -1513,7 +1513,7 @@ async function api(req, env, path) {
   if (path === 'suppress/add' && req.method === 'POST') {
     const all = Array.isArray(body.rows) ? body.rows : [];
     // Over 5 000 rows was cut at 5 000 without a word (EW-SEC-d-b): the rest were never kept. Refused whole instead.
-    if (all.length > 5000) return json({ error: `För många rader på en gång (${all.length} rader). Klistra in högst 3 000 rader åt gången; inget sparades.` }, 413);
+    if (all.length > 5000) return json({ error: `För många rader på en gång (${all.length} rader). Klistra in högst 5 000 rader åt gången; inget sparades.` }, 413);
     const rows = all.map(r => (r && typeof r === 'object' ? r : {}));
     // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad slog i D1:s gräns (50 frågor per anrop på
     // Workers Free), så en optout.csv med fler än ~45 rader sparades inte och adminen markerade då inga företag alls.

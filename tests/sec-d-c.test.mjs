@@ -51,7 +51,8 @@ const refOrg = v => { const t = S.orgTen(v); return t.length === 10 && isLegalEn
 const refMail = v => { const s = String(v == null ? '' : v).trim().toLowerCase(); return S.normDomain(s) || (s.includes('@') ? s.slice(s.lastIndexOf('@') + 1).replace(/\.+$/, '') || null : null); };
 const under = (keys, d) => !!d && keys.some(k => d === k || d.endsWith('.' + k));
 function refSuppressed(lead, list) {
-  const orgs = list.filter(r => r.kind === 'org').map(r => r.key), doms = list.filter(r => r.kind === 'domain').map(r => r.key);
+  // A shared-host key holds nobody (review F2, fix round run 2051).
+  const orgs = list.filter(r => r.kind === 'org').map(r => r.key), doms = list.filter(r => r.kind === 'domain' && !S.isPlatformHost(r.key)).map(r => r.key);
   if (!orgs.length && !doms.length) return null;
   const o = refOrg(lead.org_nr ?? lead.orgNr ?? lead.orgnr);
   if (o && orgs.includes(o)) return 'org';
