@@ -895,13 +895,27 @@ function townOf(adress) {
   return /\d/.test(last) ? '' : last;
 }
 
+// Länken som den skickas (EW-FORM-HTTPS, 2026-12-23): "bokadirekt.se/places/x" och "http://bokadirekt.se/places/x" blir
+// "https://bokadirekt.se/places/x". Webbläsaren stoppar en adress utan början, och den levererade sidan länkar bara till https
+// (alla vanliga bokningssidor har https). Så visar förhandsvisningen samma knapp som sidan får.
+function linkFix(link) {
+  const s = String(link || '').trim();
+  if (/^http:/i.test(s)) return 'https://' + s.replace(/^http:\/*/i, '');
+  if (s && !/^[a-z][a-z0-9+.-]*:/i.test(s) && /^[^\s\/]+\.[^\s\/]+/.test(s)) return 'https://' + s;
+  return s;
+}
+// Bokningssidans adress, eller '' om sidan inte kan länka dit: bara https, en riktig domän och ingen inloggning i länken
+// (https://namn:lösen@... skulle visa lösenordet på sidan; ew-deliver.mjs lämnar då bort länken)
+function bookingHost(link) {
+  const s = linkFix(link);
+  try { const u = new URL(s); if (u.protocol === 'https:' && u.hostname.includes('.') && !/\s/.test(s) && !u.username && !u.password) return u.hostname; } catch (_) {}
+  return '';
+}
 // Bokningsrutan säger det som den levererade sidan säger (ew-deliver.mjs): en egen Bokadirekt-sida behåller orden, en
 // annan bokningssida får ord som inte nämner någon tjänst, ingen sida ger telefonen (e-post om bara den finns).
 // EW-BOOKING-TRUE-b, 2026-12-23 (förut stod det alltid "via Bokadirekt").
 function bookingWords(link, tel, mail) {
-  const s = String(link || '').trim();
-  let host = '';
-  try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s); if (s && /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/\s/.test(s)) host = u.hostname; } catch (_) {}
+  const host = bookingHost(link);
   if (host) return /(^|\.)bokadirekt\.se$/i.test(host) ? ['Enkel och snabb bokning online via Bokadirekt.', 'Boka via Bokadirekt →'] : ['Enkel och snabb bokning online.', 'Boka online →'];
   return !tel && mail ? ['Mejla oss så hittar vi en tid som passar dig.', 'Mejla och boka →'] : ['Ring oss så hittar vi en tid som passar dig.', 'Ring och boka →'];
 }
@@ -1228,14 +1242,17 @@ function updateTotalPrice() {
 // ══════════════════════════════════════════
 const okPhone = s => /^[+\d\s()\-–.\/]+$/.test(s) && s.replace(/\D/g, '').length >= 7;
 const okMail = s => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(s);
-// "bokadirekt.se/places/x" blir "https://bokadirekt.se/places/x" (annars stoppar webbläsaren adressen)
+// "bokadirekt.se/places/x" och "http://..." blir "https://..." i fältet (linkFix), när kunden lämnar fältet och vid inskick
 function normaliseLink(el) {
   if (!el || el.name !== 'bokningslank') return;
-  const s = el.value.trim();
-  if (s && !/^[a-z][a-z0-9+.-]*:/i.test(s) && /^[^\s\/]+\.[^\s\/]+/.test(s)) el.value = 'https://' + s.replace(/^\/+/, '');
+  const s = linkFix(el.value);
+  if (s !== el.value) el.value = s;
 }
-function okLink(s) {
-  try { const u = new URL(s); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/\s/.test(s); } catch (_) { return false; }
+function linkProblem(s) {
+  if (bookingHost(s)) return '';
+  let u = null; try { u = new URL(linkFix(s)); } catch (_) {}
+  if (u && (u.username || u.password)) return 'Ta bort inloggningen ur länken (det som står före @). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.';
+  return 'Skriv hela adressen till bokningssidan, t.ex. https://www.bokadirekt.se/places/…';
 }
 function formChecks() {
   const $ = id => document.getElementById(id), byName = n => document.querySelector('[name="' + n + '"]');
@@ -1248,7 +1265,7 @@ function formChecks() {
     [$('f-namn'), need('Fyll i företagsnamn.')],
     [tel, el => !v(tel) && !v(mail) ? reach : v(el) && !okPhone(v(el)) ? 'Telefonnumret ser inte rätt ut. Skriv det med siffror, t.ex. 070-123 45 67.' : ''],
     [mail, el => !v(tel) && !v(mail) ? reach : v(el) && !okMail(v(el)) ? 'E-postadressen ser inte rätt ut. Den ska se ut som namn@foretag.se.' : ''],
-    [$('f-bokning'), el => el.name === 'bokningslank' && v(el) && !okLink(v(el)) ? 'Skriv hela adressen till bokningssidan, t.ex. https://www.bokadirekt.se/places/…' : ''],
+    [$('f-bokning'), el => el.name === 'bokningslank' && v(el) ? linkProblem(v(el)) : ''],
     [$('f-beskrivning'), need('Fyll i en kort beskrivning av verksamheten.')],
     [byName('godkannare_namn'), need('Fyll i ditt namn.')],
     [byName('godkannare_foretag'), need('Fyll i företagets namn.')],

@@ -23,7 +23,8 @@ const BOOKING_HOSTS = /(^|\.)bokadirekt\.se$/;
 export function bookingUrl(website) {
   try {
     const u = new URL(String(website || ''));
-    return u.protocol === 'https:' && BOOKING_HOSTS.test(u.hostname) && u.pathname.length > 1 ? u.href : null;
+    // no user name or password in the link (EW-FORM-HTTPS, 2026-12-23): it would stand on every booking button
+    return u.protocol === 'https:' && !u.username && !u.password && BOOKING_HOSTS.test(u.hostname) && u.pathname.length > 1 ? u.href : null;
   } catch { return null; }
 }
 
