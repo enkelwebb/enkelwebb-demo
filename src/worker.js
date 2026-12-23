@@ -408,7 +408,7 @@ async function updateLead(env, id, body) {
     else if (type === 'wrong') v = WRONG_REASONS.includes(v) ? v : null;
     else if (type === 'outcome') v = OUTCOMES.includes(v) ? v : null;
     else if (type === 'date') v = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
-    else if (type === 'email') v = /^[^\s@]{1,64}@[^\s@]{1,120}\.[a-z]{2,}$/i.test(v || '') ? String(v).trim() : null;
+    else if (type === 'email') { v = String(v || '').trim(); v = /^[^\s@]{1,64}@[^\s@]{1,120}\.[a-z]{2,}$/i.test(v) ? v : null; }   // trim first (EW-TESTGAP: a pasted "x@y.se " wiped the address)
     else if (type === 'url') v = L.fixUrl(v);
     else if (type === 'phone') { v = L.normPhone(v); sets.push('phone_display = ?'); vals.push(v ? L.fmtPhone(v) : null); }
     else if (type === 'name') { v = String(v || '').trim().slice(0, 120); if (!v) continue; sets.push('norm_name = ?'); vals.push(L.normName(v)); }
@@ -1601,7 +1601,7 @@ export default {
     }
     try {
       await ensureSchema(env);
-      if (p === '/admin/login' && req.method === 'POST') return login(req, env);
+      if (p === '/admin/login' && req.method === 'POST') return await login(req, env);   // await: a D1 fault here gets the plain 500 below, not a thrown Worker (EW-TESTGAP)
       if (p === '/admin/logout' && req.method === 'POST') {
         if (!sameOrigin(req)) return new Response('Ogiltig förfrågan.', { status: 403, headers: { 'cache-control': 'no-store' } });   // EW-SEC: ingen utloggning från andra sidor
         return new Response(null, { status: 303, headers: { location: '/admin', 'set-cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
