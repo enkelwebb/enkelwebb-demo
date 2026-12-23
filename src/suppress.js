@@ -104,3 +104,27 @@ export async function backfillSuppress(db) {
   for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500));
   return n;
 }
+
+// Nej tack leaves only the list (EW-NEJ-MINIMAL, 2026-12-23). /integritet ("Säga nej") says that after a nej tack only
+// org.nr, e-mail address, company domain and date are kept on a block list; the address lives in the vault's optout.csv,
+// the org.nr and domain here. So the lead row itself (name, phone, kommun, address, notes, its mail log) goes once the
+// company is held by this table: the nightly job deletes a lead that said nej tack (or "kontakta inte") when
+//   - it has not ordered (an order is a contract and is kept), and
+//   - the mark is at least a day old (a misclick can be undone in the admin the same day with the row intact), and
+//   - every key the row gives (org.nr, company e-mail domain) is already on the list, so a refill or import of the same
+//     company, by org.nr or by domain, is still refused. A row that gives no key (no AB/HB/KB number, free mailbox) is
+//     the only block there is, so it stays (the 6-month job then keeps only name, phone and ort; leads.js RETENTION_SQL).
+// The nightly batch after this removes its mail log, queue, calls and demos and keeps the events without the lead.
+// Answer: the number of lead rows deleted.
+export const OPTED_OUT_SQL = `coalesce(ordered, 0) = 0 AND (coalesce(do_not_call, 0) = 1 OR coalesce(outcome, '') IN ('no_contact', 'not_interested'))
+  AND max(coalesce(created_at, ''), coalesce(updated_at, '')) < datetime('now', '-1 day')`;
+export async function pruneOptedOut(db, list) {
+  if (!list || !list.length) return 0;
+  const have = new Set(list.map(r => r.kind + ' ' + r.key));
+  const rows = (await db.prepare(`SELECT id, org_nr, email FROM leads WHERE ${OPTED_OUT_SQL}`).all()).results;
+  const ids = rows.filter(r => { const k = suppressKeys(r); return k.length && k.every(x => have.has(x.kind + ' ' + x.key)); }).map(r => r.id);
+  const stmts = ids.map(id => db.prepare('DELETE FROM leads WHERE id = ?').bind(id));
+  // 500 per batch: a batch is one query against D1's 50 per invocation (EW-SEC-b).
+  for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500));
+  return ids.length;
+}
