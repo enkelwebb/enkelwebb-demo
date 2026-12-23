@@ -99,6 +99,8 @@ export async function backfillSuppress(db) {
   for (const r of rows) stmts.push(...suppressStmts(db, suppressKeys(r), 'optout'));
   const n = stmts.length;
   stmts.push(db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('suppress_backfill', date('now'))"));
-  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  // 500 per batch (EW-SEC-b): a batch counts as one query against D1's 50 per invocation (Workers Free); with 50 per
+  // batch, more than ~2 200 keys failed ensureSchema, and then every database route, orders too, until it fit.
+  for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500));
   return n;
 }
