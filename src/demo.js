@@ -124,7 +124,8 @@ const BEAUTY_SERVICES = [
 // the name) and got a facial treatment first. A beauty lead whose name says nails gets nail services; the order form has
 // the same set (?tjanster=nails). Only beauty leads switch (a hair salon "Hår & Nails" keeps hair), a barber name still wins.
 // "nail" needs a word start and a known ending (not Snail, Nailah); nagel/naglar/manikyr also inside Swedish compounds (Lyxnaglar).
-const NAILS_NAME = /\bnails?\b|\bnail(?=studio|bar|art|design|salon|lounge|spa|room|house|care)|nagel|naglar|manikyr/i;
+// Nails written together with the ending counts too (Nailsbar, NailsStudio: EW-REL-REVIEW, 2026-12-23).
+const NAILS_NAME = /\bnails?\b|\bnails?(?=studio|bar|art|design|salon|lounge|spa|room|house|care)|nagel|naglar|manikyr/i;
 export function isNails({ name, kind } = {}) {
   return isBeauty({ name, kind }) && NAILS_NAME.test(String(name || ''));
 }
