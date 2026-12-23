@@ -49,12 +49,15 @@ test('no-phone salon with its own booking page: booking buttons stay, the contac
   }
 });
 
-test('demos with a phone: contact section unchanged (number, no extra order button)', () => {
+test('demos with a phone: contact section keeps the number, no extra order button (trades: the offer button is one)', () => {
   for (const kind of KINDS) {
     const h = renderDemoFor(tpl(kind), withPhone(kind));
     const c = contact(h);
     assert.ok(c.includes('<a href="tel:+46705550103">070-555 01 03</a>'), kind + ': number in the contact section');
-    assert.ok(!c.includes('Beställ den här sidan') && !c.includes('Ert nummer'), kind + ': nothing added');
+    assert.ok(!c.includes('Ert nummer'), kind + ': nothing added');
+    // trades: the mail button that led to its own section is the order button since EW-OFFERT-LINK (tests/demo-offert.test.mjs)
+    if (ORDER_CLASS[kind]) assert.ok(!c.includes('Beställ den här sidan'), kind + ': nothing added');
+    else assert.equal(c.split('Beställ den här sidan').length, 2, kind + ': only the offer button became an order button');
   }
 });
 
