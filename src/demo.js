@@ -177,7 +177,8 @@ function checkTemplate(template, row, trades, examples) {
 }
 // Company text goes into the page as marks and is written out at the very end, so no later replacement of a sample word
 // ("Salongen Strand", "Norrbergs El AB", "Björkvik") can match inside a real name, town or street (EW-GUARD-TEXT: a real
-// "Björkviks Bygg" in Sundsvall became "Sundsvalls Bygg"). esc() never writes these private-use characters.
+// "Björkviks Bygg" in Sundsvall became "Sundsvalls Bygg"). out() writes every value once and never reads it again, so company
+// text that happens to hold such a mark stays as it is.
 function companyText() {
   const vals = [];
   return { put: s => (vals.push(String(s)), `\uE000${vals.length - 1}\uE001`), out: h => h.replace(/\uE000(\d+)\uE001/g, (m, i) => vals[i]) };
