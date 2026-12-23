@@ -1,0 +1,171 @@
+// EW-SEC-d-c (2026-12-23): CPU of the spärrlista checks on Workers Free (10 ms CPU per invocation [assumption: the plan;
+// wrangler.jsonc sets no limits, vault note projects/enkelwebben/sec-d-2026-12-23.md "EW-SEC-d-c"]).
+// Since EW-SEC-d-b the send gate (outreach.js blocked) hands the list to suppressedBy, and suppressedBy built its lookup
+// for every company it was asked about. Every loop that asks about many companies therefore cost companies x keys:
+//   - the admin's lead list (GET leads: staticGate for up to 5 000 rows): 5 000 leads x 300 keys measured 80 ms,
+//     x 20 000 keys about 10 s;
+//   - the SCB refill page (1 000 rows), the imports and the nightly demo clean-up (suppressedBy per row).
+// Now the lookup is built once per list and the answers stay exactly the same (the matrix below compares every path
+// with a plain one-by-one reference). Made-up companies; SQLite as D1 (tests/testgap-world.mjs); no network.
+// Run: node --test tests/sec-d-c.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as O from '../src/outreach.js';
+import * as S from '../src/suppress.js';
+import { isLegalEntityNr } from '../src/leads.js';
+import { scbPage } from '../src/scb.js';
+import { makeWorld } from './testgap-world.mjs';
+
+// A valid AB org.nr (5591xxxxxx, Luhn check digit) for any i.
+function org(i) {
+  const base = '559' + String(100000 + (i % 900000)).padStart(6, '0');
+  let s = 0; for (let k = 0; k < 9; k++) { const d = +base[k] * (k % 2 ? 1 : 2); s += d > 9 ? d - 9 : d; }
+  return base + ((10 - s % 10) % 10);
+}
+// Keys that hold none of the companies below: half org.nr, half domains.
+const filler = (n, from = 0) => Array.from({ length: n }, (_, i) => i % 2 ? { kind: 'org', key: org(400000 + from + i) } : { kind: 'domain', key: `fyll-${from + i}.se` });
+
+test('the send gate reads its list once for many companies, not once per company', () => {
+  const rows = [...S.asGate(filler(1000)), { pattern: 'kedja.se', kind: 'domain' }, { pattern: 'salong kedjan', kind: 'name' }];
+  let reads = 0;
+  const list = new Proxy(Object.freeze(rows), { get(t, k, r) { if (typeof k === 'string' && /^\d+$/.test(k)) reads++; return Reflect.get(t, k, r); } });
+  const leads = Array.from({ length: 200 }, (_, i) => ({ org_nr: org(i), email: `info@salong-${i}.se`, website: `https://salong-${i}.se`, norm_name: 'salong ' + i }));
+  for (const l of leads) assert.equal(O.blocked(l, list), null);
+  assert.ok(reads <= 3 * rows.length, `${reads} reads of a ${rows.length}-row list for ${leads.length} companies (was about companies x rows x 2)`);
+  // Same list object, still the right answers.
+  assert.equal(O.blocked({ email: 'info@kedja.se' }, list), 'spärrad domän');
+  assert.equal(O.blocked({ email: 'info@x.se', norm_name: 'salong kedjan' }, list), 'spärrat namn');
+  assert.equal(O.blocked({ email: 'info@x.se', org_nr: org(400001) }, list), 'nej tack sparat (org.nr)');
+});
+
+test('a list changed after use is read again (only a frozen list is remembered)', () => {
+  const list = [{ pattern: 'a.se', kind: 'domain' }];
+  assert.equal(O.blocked({ email: 'info@b.se' }, list), null);
+  list.push({ pattern: 'b.se', kind: 'domain' }, ...S.asGate([{ kind: 'org', key: org(7) }]));
+  assert.equal(O.blocked({ email: 'info@b.se' }, list), 'spärrad domän');
+  assert.equal(O.blocked({ email: 'info@c.se', org_nr: org(7) }, list), 'nej tack sparat (org.nr)');
+});
+
+// Plain one-by-one reference of the rule (as at 6d8b00a), to prove the faster lookups give the same answers.
+const refOrg = v => { const t = S.orgTen(v); return t.length === 10 && isLegalEntityNr(t) ? t : null; };
+const refMail = v => { const s = String(v == null ? '' : v).trim().toLowerCase(); return S.normDomain(s) || (s.includes('@') ? s.slice(s.lastIndexOf('@') + 1).replace(/\.+$/, '') || null : null); };
+const under = (keys, d) => !!d && keys.some(k => d === k || d.endsWith('.' + k));
+function refSuppressed(lead, list) {
+  const orgs = list.filter(r => r.kind === 'org').map(r => r.key), doms = list.filter(r => r.kind === 'domain').map(r => r.key);
+  if (!orgs.length && !doms.length) return null;
+  const o = refOrg(lead.org_nr ?? lead.orgNr ?? lead.orgnr);
+  if (o && orgs.includes(o)) return 'org';
+  if (under(doms, refMail(lead.email ?? lead.epost))) return 'domain';
+  if (under(doms, S.siteHostOf(lead.website))) return 'site';
+  return null;
+}
+const WHY = { org: 'nej tack sparat (org.nr)', domain: 'nej tack sparat (domän)', site: 'nej tack sparat (hemsida)' };
+function refBlocked(lead, list) {
+  const email = String(lead.email || '').trim().toLowerCase();
+  if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i.test(email)) return 'ogiltig e-post';
+  const dom = email.split('@')[1];
+  for (const b of list) {
+    if (b.kind === 'domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'spärrad domän';
+    if (b.kind === 'name' && lead.norm_name && lead.norm_name === b.pattern) return 'spärrat namn';
+  }
+  const supp = list.filter(b => b.kind === 'supp_org' || b.kind === 'supp_domain').map(b => ({ kind: b.kind === 'supp_org' ? 'org' : 'domain', key: b.pattern }));
+  const w = refSuppressed({ org_nr: lead.org_nr, email, website: lead.website }, supp);
+  return w ? WHY[w] : null;
+}
+
+test('same answers as the one-by-one rule: gate, suppressedBy and the matcher, over a mixed matrix', () => {
+  const keys = [{ kind: 'org', key: '5591234567' }, { kind: 'org', key: org(3) }, { kind: 'domain', key: 'firma.se' }, { kind: 'domain', key: 'xn--frisr-mua.se' },
+    { kind: 'domain', key: 'salongx.wixsite.com' }, { kind: 'domain', key: 'linktr.ee' }, { kind: 'domain', key: 'gmail.com' }, { kind: 'domain', key: 'nej.firma2.se' },
+    { kind: 'domain', key: 'shop_x.firma3.se' }, { kind: 'domain', key: 'se' }, { kind: 'other', key: 'firma4.se' }];
+  const block = [{ pattern: 'kedja.se', kind: 'domain' }, { pattern: 'salong kedjan', kind: 'name' }, { pattern: 'firma.se', kind: 'domain' }, { pattern: 'salong a', kind: 'name' },
+    { pattern: 'sub.kedja2.se', kind: 'domain' }];
+  const orgs = [null, '', '5591234567', '559123-4567', '16559123-4567', 'SE559123456701', org(3), org(4), '8001011234', '5591234567x'];
+  const mails = [null, '', 'info@firma.se', 'INFO@Firma.SE', 'info@www.firma.se', 'a@sub.firma.se', 'info@frisör.se', 'info@xn--frisr-mua.se', 'salong@gmail.com',
+    'info@kedja.se', 'x@a.kedja.se', 'x@kedja2.se', 'x@b.sub.kedja2.se', 'x@shop_x.firma3.se', 'x@nej.firma2.se', 'x@firma2.se', 'bad address', 'x@firma4.se', 'x@y.se'];
+  const sites = [null, '', 'https://www.firma.se/x', 'http://salongx.wixsite.com/salong', 'https://wixsite.com/', 'https://linktr.ee/anna', 'frisör.se', 'https://nej.firma2.se',
+    'https://firma2.se', 'https://www.google.com/maps', 'https://x.y.se/'];
+  const names = [null, 'salong a', 'salong kedjan', 'annan'];
+  const lists = [[], keys, keys.slice(0, 2), keys.slice(2)];
+  let n = 0;
+  for (const L of lists) {
+    const gate = [...block, ...S.asGate(L)], frozen = Object.freeze([...gate]), m = S.suppressMatcher(L);
+    for (const o of orgs) for (const e of mails) for (const w of sites) {
+      const lead = { org_nr: o, email: e, website: w, norm_name: names[n % names.length] };
+      const want = refSuppressed(lead, L);
+      assert.equal(S.suppressedBy(lead, L), want, JSON.stringify({ lead, L: L.length }));
+      assert.equal(m(lead), want, JSON.stringify(lead));
+      const g = refBlocked(lead, gate);
+      assert.equal(O.blocked(lead, gate), g, JSON.stringify(lead));
+      assert.equal(O.blocked(lead, frozen), g, JSON.stringify(lead));
+      n++;
+    }
+  }
+  assert.ok(n > 2000, `${n} cases`);
+  // siteIndex: a host another company uses is not this one's own key, a platform is never one, same firm twice is fine.
+  const pool = [{ id: 1, org_nr: org(1), norm_name: 'a', website: 'https://www.delad.se/a' }, { id: 2, org_nr: org(2), norm_name: 'b', website: 'http://delad.se/b' },
+    { id: 3, org_nr: org(3), norm_name: 'c', website: 'https://egen.se' }, { id: 4, org_nr: org(3), norm_name: 'c2', website: 'https://www.egen.se/' }];
+  const idx = S.siteIndex(pool);
+  assert.deepEqual(S.suppressKeys(pool[0], idx).map(k => k.key), [org(1)]);
+  assert.deepEqual(S.suppressKeys(pool[2], idx).map(k => k.key), [org(3), 'egen.se']);
+  assert.deepEqual(S.suppressKeys({ website: 'https://linktr.ee/x' }, S.siteIndex([{ id: 9, website: 'https://linktr.ee/y' }])), []);
+});
+
+// Worker paths with a big list. Time on this PC; the bounds are far above the time after the fix and far below the time
+// before it (pure JS in one thread: wall time = CPU time; SQLite's own time is in the number too).
+async function bigWorld(nLeads, nKeys) {
+  const w = await makeWorld();
+  const ins = w.db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, website, city, kind, web_status, score, org_nr) VALUES ('scb', ?, ?, ?, ?, ?, 'Gävle', 'salon', 'none', 50, ?)`);
+  const sup = w.db.prepare("INSERT INTO suppress (kind, key, reason) VALUES (?, ?, 'optout')");
+  w.db.exec('BEGIN');
+  for (let i = 0; i < nLeads; i++) ins.run(org(i), `Salong ${i} AB`, `salong ${i}`, i % 3 ? `info@salong-${i}.se` : `salong${i}@gmail.com`, i % 2 ? `https://www.salong-${i}.se/` : null, org(i));
+  for (const r of filler(nKeys)) sup.run(r.kind, r.key);
+  // Three companies held: by org.nr, by e-mail domain, by website only.
+  sup.run('org', org(10)); sup.run('domain', 'salong-11.se'); sup.run('domain', 'salong-13.se');
+  w.db.exec('COMMIT');
+  w.db.prepare("UPDATE leads SET email = 'salong13@gmail.com' WHERE org_nr = ?").run(org(13));
+  return w;
+}
+const ms = async f => { const t = performance.now(); const r = await f(); return [performance.now() - t, r]; };
+
+test("the admin's lead list with 3 000 leads and 20 000 keys answers fast and still holds the right companies", async () => {
+  const w = await bigWorld(3000, 20000);
+  const [t, res] = await ms(() => w.admin('leads'));
+  assert.equal(res.status, 200);
+  const leads = (await res.json()).leads, by = Object.fromEntries(leads.map(l => [l.org_nr, l.gate]));
+  assert.equal(by[org(10)], 'nej tack sparat (org.nr)');
+  assert.equal(by[org(11)], 'nej tack sparat (domän)');
+  assert.equal(by[org(13)], 'nej tack sparat (hemsida)');
+  assert.equal(leads.filter(l => /^nej tack/.test(l.gate || '')).length, 3);
+  console.log(`  GET leads, 3 000 leads x 20 003 keys: ${t.toFixed(0)} ms (SQLite included)`);
+  assert.ok(t < 1500, `${t.toFixed(0)} ms (was about 6 s)`);
+});
+
+test('the SCB refill page (1 000 rows) against 20 000 keys is fast and still drops the held company', async () => {
+  const w = await bigWorld(0, 20000);
+  const row = i => ({ orgNr: org(100000 + i), namn: `Ny Salong ${i} AB`, jurform: '49', kommunSate: '2181', anstKl: '1', reklamSparrTyp: 1, epostSparrTyp: 1, telefonSparrTyp: 1,
+    slutDat: null, aeAnt: 1, tel: null, epost: `info@ny-${i}.se`, postAdress: { gatuAdress: 'Storgatan 1', postNr: '81130', postOrt: 'SANDVIKEN' },
+    naringsgrenar: [{ rangordning: 1, naringsgren: '96210', andelProcent: 100 }] });
+  const page = Array.from({ length: 1000 }, (_, i) => row(i));
+  page[5].orgNr = org(10);   // held by org.nr
+  const fetch = async url => {
+    const u = new URL(url);
+    if (u.pathname.endsWith('/jurformkoder')) return Response.json([{ kod: '49', klartext: 'Övriga aktiebolag' }]);
+    if (u.pathname.endsWith('/anstklkoder')) return Response.json([{ kod: 1, klartext: '1-4 anställda' }]);
+    return Response.json({ jes: page, pagination: { hasMore: false } });
+  };
+  const [t, out] = await ms(() => scbPage(w.env, { sni: '96.210', kommun: '2181', area: 'Sandviken' }, { fetch }));
+  assert.equal(out.dropped.suppressed, 1, JSON.stringify(out.dropped));
+  console.log(`  SCB page, 1 000 rows x 20 003 keys: ${t.toFixed(0)} ms (SQLite included)`);
+  assert.ok(t < 800, `${t.toFixed(0)} ms (was over 1.6 s for the check alone)`);
+});
+
+test('the nightly demo clean-up with 1 000 demos and 20 000 keys is fast and removes exactly the held demos', async () => {
+  const w = await bigWorld(1000, 20000);
+  w.db.exec("INSERT INTO demos (slug, lead_id, name, city) SELECT 'd' || id, id, name, city FROM leads");
+  const [t] = await ms(() => w.worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.now() }, w.env));
+  const left = new Set(w.db.prepare('SELECT l.org_nr FROM demos d JOIN leads l ON l.id = d.lead_id').all().map(r => r.org_nr));
+  for (const i of [10, 11, 13]) assert.ok(!left.has(org(i)), `demo of company ${i} removed`);
+  assert.equal(left.size, 997);
+  console.log(`  nightly, 1 000 demos x 20 003 keys: ${t.toFixed(0)} ms (SQLite included)`);
+  assert.ok(t < 800, `${t.toFixed(0)} ms (was over 1.6 s for the check alone)`);
+});
