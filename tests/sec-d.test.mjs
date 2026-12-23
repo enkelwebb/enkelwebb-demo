@@ -117,6 +117,8 @@ test('Spärrlista: the same key in many rows is written once, the strongest reas
   db.exec('DELETE FROM suppress; DELETE FROM leads');
   const rows = Array.from({ length: 4000 }, () => ({ domain: 'samma.se', reason: 'nej tack' }));
   rows.push({ domain: 'samma.se', reason: 'klagomal', note: 'radering' });
+  // An opt-out row for the same key AFTER the erasure (EW-SEC-d-b): "last row wins" must not weaken the erasure.
+  rows.push({ domain: 'samma.se', reason: 'nej tack' });
   rows.push({ orgnr: '5591009999', reason: 'nej tack' }, { orgnr: '5591009999', reason: 'nej tack' });
   const r = await admin('suppress/add', { rows });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -124,4 +126,22 @@ test('Spärrlista: the same key in many rows is written once, the strongest reas
   assert.equal(r.body.skipped, 0);
   assert.equal(db.prepare("SELECT reason FROM suppress WHERE key = 'samma.se'").get().reason, 'erasure');
   assert.ok(queries < 10, `few queries for duplicate rows (was one statement per row): ${queries}`);
+});
+
+// EW-SEC-d-b: the cap is exactly 40 batches of 500 = 20 000 keys. 20 000 is written whole, one key more is refused before
+// anything is written (a cap of 49 batches would let 20 001 through and still pass the test above).
+test('Spärrlista: the batch cap is exactly 20 000 keys', async () => {
+  db.exec('DELETE FROM suppress; DELETE FROM leads');
+  const ins = db.prepare("INSERT INTO leads (source, source_id, name, norm_name, city, org_nr, email, website) VALUES ('scb', ?, ?, ?, 'Gävle', ?, ?, ?)");
+  db.exec('BEGIN');
+  for (let i = 0; i < 4000; i++) { const org = String(5594000000 + i); ins.run(org, 'Firma ' + i, 'firma ' + i, org, `info@g${i}.se`, `https://v${i}.se`); }
+  db.exec('COMMIT');
+  // 5 keys a row: the pasted org.nr, the address's domain, the pasted domain, the lead's org.nr and its website.
+  const rows = Array.from({ length: 4000 }, (_, i) => ({ orgnr: String(5595000000 + i), email: `info@g${i}.se`, domain: `e${i}.se`, reason: 'nej tack' }));
+  const over = await admin('suppress/add', { rows: [...rows, { domain: 'en-till.se', reason: 'nej tack' }] });
+  assert.equal(over.status, 413, '20 001 keys: ' + JSON.stringify(over.body));
+  assert.equal(db.prepare('SELECT count(*) n FROM suppress').get().n, 0, 'nothing written when refused');
+  const at = await admin('suppress/add', { rows });
+  assert.equal(at.status, 200, '20 000 keys: ' + JSON.stringify(at.body));
+  assert.equal(db.prepare('SELECT count(*) n FROM suppress').get().n, 20000);
 });
