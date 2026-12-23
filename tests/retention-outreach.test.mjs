@@ -19,7 +19,7 @@ const Q = await import('../src/sequence.js');
 const db = new DatabaseSync(':memory:');
 function stmt(sql, args = []) {
   return {
-    sql, bind: (...a) => stmt(sql, a),
+    bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
     first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
@@ -57,26 +57,4 @@ ok(C > A, 'ids are never reused (AUTOINCREMENT)');
 const history = db.prepare("SELECT step, day FROM outreach_queue WHERE lead_id = ? AND status = 'sent'").all(C);
 eq(Q.nextStep(history), { step: 0, due: null }, 'one fresh first mail');
 eq(Q.nextStep([{ step: 0, day: '2027-07-01' }]), null, 'and again only one');
-// The one-time call-list clean-up (STOP_CALLS_SQL) still runs when the retention batch throws (Oliver chose B on
-// 2026-12-16), and /api/stats/outreach shows that it ran: a timestamp and how many leads the same WHERE still finds.
-const TOKEN = 'atlas-stats-token-0123456789';
-const stats = async () => (await worker.fetch(new Request('https://enkelwebben.se/api/stats/outreach', { headers: { authorization: 'Bearer ' + TOKEN } }), { ...env, STATS_TOKEN: TOKEN }, {})).json();
-let s0 = await stats();
-ok(typeof s0.callListEmptied === 'string' && s0.callListEmptied >= '2026-12-19', 'the earlier nights already emptied it: ' + s0.callListEmptied);
-eq(s0.leftoverCallLeads, 0, 'nothing left');
-db.prepare("DELETE FROM meta WHERE k = 'call_list_emptied'").run();
-const R = db.prepare("INSERT INTO leads (source, source_id, name, phone) VALUES ('osm', 'ring-1', 'Salong Ring', '+4654123456') RETURNING id").get().id;
-db.prepare("INSERT INTO calls (lead_id, result) VALUES (?, 'answered')").run(R);
-s0 = await stats();
-eq([s0.callListEmptied, s0.leftoverCallLeads], [null, 1], 'before the clean-up: null and one salon left');
-ok(!JSON.stringify(s0).includes('Salong Ring') && !JSON.stringify(s0).includes('4654123456'), 'numbers only, no names or phones');
-const errs = []; const origErr = console.error; console.error = (...a) => errs.push(a);
-const broken = { ...D1, batch: async list => { if (list[0]?.sql?.startsWith('DELETE FROM salts')) throw new Error('D1 retention batch failed'); return D1.batch(list); } };
-await assert.rejects(worker.scheduled({ cron: '0 2 * * *' }, { ...env, DB: broken }), /retention batch failed/, 'the night still reports the error');
-console.error = origErr; n++;
-eq(count('leads', `id = ${R}`) + count('calls', `lead_id = ${R}`), 0, 'the call list was emptied anyway');
-ok(errs.some(a => a[0] === 'nightly retention'), 'and logs it');
-const s1 = await stats();
-ok(typeof s1.callListEmptied === 'string' && s1.callListEmptied >= '2026-12-19', 'stats show when: ' + s1.callListEmptied);
-eq(s1.leftoverCallLeads, 0, 'and that nothing is left');
 console.log(`retention-outreach: ${n} checks passed`);

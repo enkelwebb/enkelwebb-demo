@@ -1503,10 +1503,15 @@ export default {
       try { await refillTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('lead refill', e); }
       return;
     }
-    // Gallringen i en batch. Om den kastar ska engångsrensningen av samtalslistan ändå köras (Oliver valde B, 2026-12-16):
-    // felet loggas och kastas först när rensningen är gjord.
-    let retentionError = null;
-    try { await env.DB.batch([
+    // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js). Körs före gallringen och i en egen try, så att ett
+    // fel i gallringens batch inte kan stoppa den (Oliver valde B, 2026-12-16), och tvärtom.
+    // Gallringen efteråt tar då också bort utskicksrader för de raderade salongerna samma natt.
+    try {
+      if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
+        await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
+      }
+    } catch (e) { console.error('call list clean-up', e); }
+    await env.DB.batch([
       env.DB.prepare('DELETE FROM salts WHERE day < ?').bind(daysAgo(1)),
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
       env.DB.prepare('DELETE FROM login_fail WHERE ts < ?').bind(Date.now() - 86400000),
@@ -1517,16 +1522,11 @@ export default {
       ...OUTREACH_ORPHANS_SQL.map(sql => env.DB.prepare(sql)),
       env.DB.prepare(`DELETE FROM demos WHERE NOT (${DEMO_FRESH}) OR lead_id NOT IN (SELECT id FROM leads) OR ${DEMO_REFUSED}`),
       env.DB.prepare(DEMO_HITS_CLEANUP_SQL),
-    ]); } catch (e) { retentionError = e; console.error('nightly retention', e); }
+    ]);
     // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.
     if (env.OUTREACH_ENGINE === 'nightly') {
       if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
       else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget
     }
-    // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
-    if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
-      await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
-    }
-    if (retentionError) throw retentionError;
   },
 };
