@@ -100,8 +100,8 @@ export function leadGate(r, ctx) {
 export function gateLeadRows(rows, ctx) {
   for (const r of rows) {
     if (gateShown(r)) r.gate = staticGate(r, ctx);
-    else if (r.source === 'scb' && !r.emailed) delete r.gate;   // not worked out here: the drawer asks leadGate
-    else r.gate = null;
+    // An SCB row never mailed and outside 'Nya att mejla' gets no gate field (rows from D1 have none): the drawer asks leadGate.
+    else if (r.source !== 'scb' || r.emailed) r.gate = null;
   }
   return rows;
 }
