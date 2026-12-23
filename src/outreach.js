@@ -6,7 +6,7 @@
 
 import { displayName } from './names.js';
 import { homeLink } from './demo.js';
-import { fromGate, suppressedBy } from './suppress.js';
+import { fromGate, suppressMatcher } from './suppress.js';
 
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
@@ -26,19 +26,46 @@ export const FIRST_MAIL_SQL = `SELECT id, name, norm_name, email, city, area, ki
 
 // Blocklist (chains, opt-outs): e-mail domain or normalized name. Bad-looking addresses are skipped too.
 const SUPP_WHY = { org: 'nej tack sparat (org.nr)', domain: 'nej tack sparat (domän)', site: 'nej tack sparat (hemsida)' };
+// The list in lookup form, built once per list (EW-SEC-d-c: it was built for every company, so the admin's lead list
+// cost 5 000 leads x the list; 5 000 x 20 000 keys took about 10 s against Workers Free's 10 ms). A frozen list
+// (gateList in worker.js) is remembered; any other list is read again on each call, so a list changed in place is never
+// stale. dom/name: pattern -> its first place in the list, so the first matching row still decides the reason, as before.
+const GATES = new WeakMap();
+function compileGate(list) {
+  const dom = new Map(), name = new Map();
+  list.forEach((b, i) => {
+    if (b.kind === 'domain' && !dom.has(b.pattern)) dom.set(b.pattern, i);
+    else if (b.kind === 'name' && !name.has(b.pattern)) name.set(b.pattern, i);
+  });
+  return { dom, name, supp: suppressMatcher(fromGate(list)) };
+}
+function gateOf(list) {
+  if (!Array.isArray(list)) return compileGate([]);
+  if (!Object.isFrozen(list)) return compileGate(list);
+  let g = GATES.get(list);
+  if (!g) GATES.set(list, g = compileGate(list));
+  return g;
+}
 export function blocked(lead, blocklist) {
   const email = String(lead.email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return 'ogiltig e-post';
   const dom = email.split('@')[1];
-  for (const b of blocklist || []) {
-    if (b.kind === 'domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'spärrad domän';
-    if (b.kind === 'name' && lead.norm_name && lead.norm_name === b.pattern) return 'spärrat namn';
+  const g = gateOf(blocklist);
+  // A domain row holds its domain and every subdomain (dom === pattern, or dom ends with '.' + pattern): look up every
+  // suffix of dom that starts after a dot, dom itself first. The row that comes first in the list wins, as before.
+  let first = Infinity, hit = null;
+  for (let x = dom; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') {
+    const i = g.dom.get(x);
+    if (i !== undefined && i < first) { first = i; hit = 'spärrad domän'; }
   }
+  const n = lead.norm_name ? g.name.get(lead.norm_name) : undefined;
+  if (n !== undefined && n < first) hit = 'spärrat namn';
+  if (hit) return hit;
   // Den varaktiga spärren (src/suppress.js, EW-SUPPRESS): nej tack eller radering, sparat på org.nr eller företagsdomän.
   // Same check as the demo page, ensureDemo and the imports (suppressedBy): org.nr in any form, the e-mail domain in the
   // key form (punycode, no www.) and the lead's own website (EW-SEC-d-b: a company held only by its website key got a
   // follow-up, which never passes ensureDemo). Platforms and link pages are never keys there (EW-SEC-d D2).
-  const why = suppressedBy({ org_nr: lead.org_nr, email, website: lead.website }, fromGate(blocklist));
+  const why = g.supp({ org_nr: lead.org_nr, email, website: lead.website });
   return why ? SUPP_WHY[why] : null;
 }
 

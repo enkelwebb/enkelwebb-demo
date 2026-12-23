@@ -294,8 +294,9 @@ async function getBlocklist(env) {
 async function getSuppress(env) {
   return (await env.DB.prepare('SELECT kind, key, reason, added FROM suppress ORDER BY added DESC, kind, key').all()).results;
 }
+// Frozen, so the send gate (outreach.js blocked) builds its lookup once per list, not once per company (EW-SEC-d-c).
 async function gateList(env) {
-  return [...await getBlocklist(env), ...SUP.asGate(await getSuppress(env))];
+  return Object.freeze([...await getBlocklist(env), ...SUP.asGate(await getSuppress(env))]);
 }
 // Skriver nej tack / radering för ett företag (en lead-rad eller en optout.csv-rad). Svar: antal nycklar.
 // src.id = lead-raden: en hemsidevärd som ett annat företag i listan också har sparas inte (EW-SEC-d-b, delad boknings-
@@ -323,14 +324,14 @@ async function rescore(env, id) {
 async function importLeads(env, body) {
   const area = String(body.area || '').trim().slice(0, 60);
   const incoming = Array.isArray(body.leads) ? body.leads.slice(0, 300) : [];
-  const block = await getBlocklist(env), supp = await getSuppress(env);
+  const block = await getBlocklist(env), supp = await getSuppress(env), held = SUP.suppressMatcher(supp);   // one lookup for all rows (EW-SEC-d-c)
   let added = 0, chains = 0, existing = 0, invalid = 0, suppressed = 0;
   const stmts = [];
   for (const raw of incoming) {
     const l = L.cleanIncoming(raw, area);
     if (!l) { invalid++; continue; }
     // Den varaktiga spärren (EW-SUPPRESS-b): samma företagsdomän (e-post eller hemsida), eller org.nr om raden har ett.
-    if (supp.length && SUP.suppressedBy({ email: l.email, website: l.website, org_nr: raw && raw.org_nr }, supp)) { suppressed++; continue; }
+    if (supp.length && held({ email: l.email, website: l.website, org_nr: raw && raw.org_nr })) { suppressed++; continue; }
     const j = L.judgeLead(l, block);
     if (j.chain) chains++;
     const { score, why } = L.scoreLead({ ...l, ...j, web_status: 'unchecked' });
@@ -622,11 +623,11 @@ async function googleImport(env, body) {
   // Samma salong kan redan finnas från OpenStreetMap eller som manuellt tillagd.
   const dups = fresh.length && conds.length ? (await env.DB.prepare(`SELECT id, phone, norm_name, city, area, attempts, reviewed, notes, wrong_reason,
       ordered, interested, email_ok, follow_up, do_not_call FROM leads WHERE source != 'google' AND (${conds.join(' OR ')})`).bind(...phones, ...norms).all()).results : [];
-  const block = await getBlocklist(env), supp = await getSuppress(env);
+  const block = await getBlocklist(env), supp = await getSuppress(env), held = SUP.suppressMatcher(supp);   // one lookup for all places (EW-SEC-d-c)
   const stmts = [], gone = new Set();
   for (const p of fresh) {
     // Den varaktiga spärren (EW-SUPPRESS-b): Google ger ingen e-post eller org.nr, så hemsidans domän jämförs.
-    if (supp.length && SUP.suppressedBy({ website: p.website }, supp)) { out.suppressed = (out.suppressed || 0) + 1; continue; }
+    if (supp.length && held({ website: p.website })) { out.suppressed = (out.suppressed || 0) + 1; continue; }
     const dup = L.findDuplicate({ phone: p.phone, names: [p.norm], city: p.city }, dups.filter(d => !gone.has(d.id)), area);
     if (dup) {
       const untouched = !dup.attempts && !dup.reviewed && !dup.notes && !dup.wrong_reason && !dup.ordered && !dup.interested && !dup.email_ok && !dup.follow_up && !dup.do_not_call;
@@ -1540,12 +1541,6 @@ async function api(req, env, path) {
       if (!why || !k.length) { skipped++; continue; }
       for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
     }
-    // Which leads this paste holds, by the same rule as the send gate and the demo page (suppressedBy) plus the leads
-    // whose mailbox a row names. The admin's "Markera matchande" marks exactly these (EW-SEC-d-b: it compared addresses
-    // exactly, so a Gmail nej written with other dots was not marked, and a pasted "gmail.com" marked every gmail lead).
-    const holds = SUP.suppressMatcher([...hold.values()]);
-    for (const l of leads) if (!held.has(l.id) && holds(l)) held.add(l.id);
-    const matched = leads.filter(l => held.has(l.id) && !Number(l.do_not_call)).map(l => l.id);
     // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past D1's 50 queries half-way: 500, part of the list
     // written, and the admin then marked no company. A paste that can't fit in one call is refused before anything is
     // written (EW-SEC-d); 40 batches of 500 leave room for the session, the lead lookup and the count.
@@ -1557,6 +1552,14 @@ async function api(req, env, path) {
       stmts.push(...SUP.suppressStmts(env.DB, k, why));
     }
     for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
+    // Which leads this paste holds, by the same rule as the send gate and the demo page (suppressedBy) plus the leads
+    // whose mailbox a row names. The admin's "Markera matchande" marks exactly these (EW-SEC-d-b: it compared addresses
+    // exactly, so a Gmail nej written with other dots was not marked, and a pasted "gmail.com" marked every gmail lead).
+    // After the writes (EW-SEC-d-c): this checks every lead, the dearest step, so should the Worker run out of CPU here the
+    // keys are already kept. A lead already marked kontakta inte is never in matched, so it is not checked.
+    const holds = SUP.suppressMatcher([...hold.values()]);
+    for (const l of leads) if (!Number(l.do_not_call) && !held.has(l.id) && holds(l)) held.add(l.id);
+    const matched = leads.filter(l => held.has(l.id) && !Number(l.do_not_call)).map(l => l.id);
     return json({ ok: true, rows: rows.length, keys: want.size, skipped, matched, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
   }
   if (path === 'suppress/delete' && req.method === 'POST') {
@@ -1754,7 +1757,8 @@ export default {
     const supp = await getSuppress(env);
     if (supp.length) {
       const kept = (await env.DB.prepare('SELECT d.slug, l.org_nr, l.email, l.website FROM demos d JOIN leads l ON l.id = d.lead_id').all()).results;
-      const gone = kept.filter(r => SUP.suppressedBy(r, supp)).map(r => env.DB.prepare('DELETE FROM demos WHERE slug = ?').bind(r.slug));
+      const held = SUP.suppressMatcher(supp);   // one lookup for all demos (EW-SEC-d-c: built per demo it cost demos x keys)
+      const gone = kept.filter(r => held(r)).map(r => env.DB.prepare('DELETE FROM demos WHERE slug = ?').bind(r.slug));
       for (let i = 0; i < gone.length; i += 500) await env.DB.batch(gone.slice(i, i + 500));
     }
     // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.

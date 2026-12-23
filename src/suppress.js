@@ -33,10 +33,20 @@ export const MORE_FREE_MAIL = ['swipnet.se', 'bredband2.com', 'bredband.com', 'o
   'web.de', 'zoho.com', 'yandex.com', 'mail.ru', 'tutanota.com', 'tuta.io', 'pm.me', 'fastmail.com', 'hey.com', 'icloud.se', 'outlook.de', 'qq.com'];
 // One form for every domain, wherever it comes from: lower case, no scheme, path, port, "www." or trailing dot, and
 // Swedish letters as punycode (frisör.se -> xn--frisr-mua.se), so a key and an address always compare alike.
+const PLAIN_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/;
 export function normDomain(v) {
   let s = String(v == null ? '' : v).trim().toLowerCase();
   if (!s) return null;
   if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);
+  // Fast path (EW-SEC-d-c, CPU: every lead's address and website goes through here in the paste): a plain ASCII host,
+  // alone or after http(s):// and before a path, needs none of the steps below and gets the same answer from them.
+  let h = s.startsWith('https://') ? s.slice(8) : s.startsWith('http://') ? s.slice(7) : s;
+  const cut = h.search(/[/?#]/);
+  if (cut >= 0) h = h.slice(0, cut);
+  if (PLAIN_HOST.test(h) && !h.includes('xn--')) {
+    if (h.startsWith('www.')) h = h.slice(4);
+    return PLAIN_HOST.test(h) ? h : null;
+  }
   s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
   if (!s || /[\s@<>"'`,;()\\]/.test(s)) return null;
   // Plain ASCII names (almost all) are already in URL's form; only Swedish letters, punycode and odd forms go through URL
@@ -91,9 +101,12 @@ const siteHost = v => {
 // Website host -> the leads that have it, for "is this host shared?" (EW-SEC-d-b). pool = lead rows
 // { id, org_nr, norm_name, website }. A host on no list can still be a booking or link site many companies use
 // (bokasalong.example.se/salong-a); when another company in the pool has the same website host it is not this one's own.
+// Keyed by normDomain alone (EW-SEC-d-c, CPU): suppressKeys only asks about a host that already passed siteHost, and a
+// lead with that same normDomain has that same siteHost, so the answers stay the same without the platform and
+// free-mail checks for every lead in the pool.
 export function siteIndex(pool) {
   const m = new Map();
-  for (const l of pool || []) { const h = siteHost(l && l.website); if (h) (m.get(h) || m.set(h, []).get(h)).push(l); }
+  for (const l of pool || []) { const h = l && l.website ? normDomain(l.website) : null; if (h) (m.get(h) || m.set(h, []).get(h)).push(l); }
   return m;
 }
 // The same firm twice (its SCB row and its Google row) is not "another company": same org.nr, or the same name when
@@ -163,18 +176,23 @@ const mailDomain = v => {
 // shows a demo asks this, the send gate too (outreach.js blocked).
 // suppressMatcher(list) builds the lookup once (sets, a domain matches its key or any parent domain's key), for checking
 // many leads against one list: the paste's "which leads does this hold" runs 5 000 leads against up to 20 000 keys,
-// which compared one by one would take far over a Worker's CPU time.
+// which compared one by one would take far over a Worker's CPU time. Every loop over many companies builds it once
+// (EW-SEC-d-c: suppressedBy builds it on each call, so a loop of suppressedBy cost companies x keys).
 export function suppressMatcher(list) {
   const orgs = new Set(), doms = new Set();
   for (const r of list || []) { if (r.kind === 'org') orgs.add(r.key); else if (r.kind === 'domain') doms.add(r.key); }
-  const under = d => !!d && inOrUnder(doms, d);
+  if (!orgs.size && !doms.size) return () => null;
+  // The Set lookup first, the dearer checks only on a hit (EW-SEC-d-c, CPU). Same answers: orgKey is orgTen plus the
+  // legal-person check, siteHost is normDomain minus platforms and free mail, and both are tests on the same value.
   return lead => {
-    if (!orgs.size && !doms.size) return null;
-    const org = orgKey(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
-    if (org && orgs.has(org)) return 'org';
-    if (under(mailDomain(lead && (lead.email ?? lead.epost)))) return 'domain';
-    if (under(siteHost(lead && lead.website))) return 'site';
-    return null;
+    if (orgs.size) {
+      const ten = orgTen(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
+      if (orgs.has(ten) && ten.length === 10 && isLegalEntityNr(ten)) return 'org';
+    }
+    if (!doms.size) return null;
+    if (inOrUnder(doms, mailDomain(lead && (lead.email ?? lead.epost)))) return 'domain';
+    const site = lead && lead.website ? normDomain(lead.website) : null;
+    return site && inOrUnder(doms, site) && !isPlatform(site) && !isFree(site) ? 'site' : null;
   };
 }
 export function suppressedBy(lead, list) {

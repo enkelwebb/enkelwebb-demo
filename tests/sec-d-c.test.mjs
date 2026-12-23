@@ -169,3 +169,57 @@ test('the nightly demo clean-up with 1 000 demos and 20 000 keys is fast and rem
   console.log(`  nightly, 1 000 demos x 20 003 keys: ${t.toFixed(0)} ms (SQLite included)`);
   assert.ok(t < 800, `${t.toFixed(0)} ms (was over 1.6 s for the check alone)`);
 });
+
+// normDomain as at 6d8b00a, word for word: the fast path for plain hosts and http(s) addresses (EW-SEC-d-c) must give
+// the same answer for every input.
+function oldNormDomain(v) {
+  let s = String(v == null ? '' : v).trim().toLowerCase();
+  if (!s) return null;
+  if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);
+  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
+  if (!s || /[\s@<>"'`,;()\\]/.test(s)) return null;
+  if (!/^[a-z0-9.-]+$/.test(s) || s.includes('xn--')) { try { s = new URL('http://' + s).hostname; } catch { return null; } }
+  s = s.replace(/\.+$/, '').replace(/^www\./, '');
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/.test(s) ? s : null;
+}
+test('normDomain gives the same answer as before for every input (fixed cases and 60 000 random ones)', () => {
+  const fixed = [null, undefined, '', ' ', 'firma.se', 'FIRMA.SE', ' www.firma.se ', 'www.www.firma.se', 'www.se', 'www.', 'https://www.firma.se/x?y#z', 'http://firma.se:8080/',
+    'https://firma.se.', 'firma.se..', 'ftp://firma.se', 'HTTPS://Firma.se', 'https://', 'http://https://x.se', 'info@firma.se', 'a@b@firma.se', 'https://user@firma.se/',
+    'https://x.se/@anna', 'frisör.se', 'https://www.frisör.se/', 'xn--frisr-mua.se', 'www.xn--frisr-mua.se', 'shop_x.firma.se', 'firma', '-firma.se', 'firma-.se', 'a..b.se',
+    '.firma.se', 'firma.s', 'firma.se/', 'firma.se?x', 'firma.se#x', '//firma.se', 'https:/firma.se', 'https//firma.se', 'firma.se:80', '[::1]', '127.0.0.1', '1.2.3.45',
+    'linktr.ee/anna', 'mailto:info@firma.se', 'https://www.facebook.com/salongx', 'firma.se\t', 'fir ma.se', 'firma.se,', 'xn--.se', 'https://www.xn--', 'ÅÄÖ.SE', 'é.fr'];
+  for (const v of fixed) assert.equal(S.normDomain(v), oldNormDomain(v), JSON.stringify(v));
+  const parts = ['a', 'b', 'z9', '-', '.', '..', 'www.', 'www', 'xn--', 'se', '.se', '.com', 'ö', 'É', '_', '@', ':', ':80', '/', '//', '?', '#', 'http://', 'https://', 'ftp://',
+    'HTTP://', ' ', '\t', ',', ';', '(', '"', "'", '`', '\\', '<', '%', '+', '[', ']', '1', '0'];
+  let seed = 12345; const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  for (let k = 0; k < 60000; k++) {
+    let v = ''; const len = 1 + rnd(8);
+    for (let j = 0; j < len; j++) v += parts[rnd(parts.length)];
+    if (k % 3 === 0) v = ['', 'https://', 'http://', 'x@', 'https://www.'][rnd(5)] + v + ['.se', '.com', '/x', '', '.'][rnd(5)];
+    assert.equal(S.normDomain(v), oldNormDomain(v), JSON.stringify(v));
+  }
+});
+
+// A paste that runs out of CPU while it works out which leads it holds (Markera matchande, the dearest part: every lead
+// in the table) must already have kept its keys: otherwise the companies that said nej stay mailable (the EW-SEC-b fail
+// open). Simulated with lead rows whose do_not_call throws: only that step reads it.
+test('a paste keeps its keys even when the matched-leads step dies (keys are written before it)', async () => {
+  const w = await makeWorld();
+  w.addLead(org(20), 'Salong Tjugo AB', 'salongtjugo@gmail.com');
+  w.addLead(org(21), 'Salong Tjugoett AB', 'info@salong-21.se');
+  const dying = { ...w.env, DB: { ...w.env.DB, prepare: sql => {
+    const s = w.env.DB.prepare(sql);
+    if (!/^SELECT id, org_nr, norm_name, email, website, do_not_call FROM leads$/.test(sql.trim())) return s;
+    return { ...s, all: async () => ({ results: (await s.all()).results.map(r => Object.defineProperty({ ...r }, 'do_not_call', { get() { throw new Error('CPU limit (test)'); } })) }) };
+  } } };
+  const res = await w.admin('suppress/add', { rows: [{ email: 'salong.tjugo@gmail.com', reason: 'nej tack' }, { domain: 'annan-firma.se', reason: 'nej tack', note: 'radering' }] }, dying);
+  assert.equal(res.status, 500, 'the step did die');
+  const kept = w.db.prepare('SELECT kind, key, reason FROM suppress ORDER BY kind, key').all().map(r => `${r.kind}:${r.key}:${r.reason}`);
+  assert.deepEqual(kept, ['domain:annan-firma.se:erasure', `org:${org(20)}:optout`], 'both keys were written before the matched step');
+  // And with a healthy table the answer is the same as before: keys written, matched = the held leads.
+  w.db.exec('DELETE FROM suppress');
+  const ok = await (await w.admin('suppress/add', { rows: [{ email: 'salong.tjugo@gmail.com', reason: 'nej tack' }, { email: 'x@salong-21.se', reason: 'nej tack' }] })).json();
+  assert.equal(ok.ok, true);
+  assert.equal(ok.keys, 2);
+  assert.equal(ok.matched.length, 2);
+});
