@@ -78,6 +78,8 @@ async function migrate(env) {
   for (const [c, type] of MIGRATIONS) {
     if (!cols.includes(c)) await env.DB.prepare(`ALTER TABLE leads ADD COLUMN ${c} ${type}`).run().catch(() => { /* en annan instans hann före */ });
   }
+  // Releasedagen (EW-SUPPRESS-b): de som redan sagt nej tack kopieras en gång in i den varaktiga spärren.
+  await SUP.backfillSuppress(env.DB);
 }
 let schemaReady = null;
 function ensureSchema(env) {
@@ -317,12 +319,14 @@ async function rescore(env, id) {
 async function importLeads(env, body) {
   const area = String(body.area || '').trim().slice(0, 60);
   const incoming = Array.isArray(body.leads) ? body.leads.slice(0, 300) : [];
-  const block = await getBlocklist(env);
-  let added = 0, chains = 0, existing = 0, invalid = 0;
+  const block = await getBlocklist(env), supp = await getSuppress(env);
+  let added = 0, chains = 0, existing = 0, invalid = 0, suppressed = 0;
   const stmts = [];
   for (const raw of incoming) {
     const l = L.cleanIncoming(raw, area);
     if (!l) { invalid++; continue; }
+    // Den varaktiga spärren (EW-SUPPRESS-b): samma företagsdomän (e-post eller hemsida), eller org.nr om raden har ett.
+    if (supp.length && SUP.suppressedBy({ email: l.email, website: l.website, org_nr: raw && raw.org_nr }, supp)) { suppressed++; continue; }
     const j = L.judgeLead(l, block);
     if (j.chain) chains++;
     const { score, why } = L.scoreLead({ ...l, ...j, web_status: 'unchecked' });
@@ -344,7 +348,7 @@ async function importLeads(env, body) {
     added = after - before; existing = stmts.length - added;
   }
   await flagSharedNames(env);
-  return { received: incoming.length, added, existing, chains, invalid };
+  return { received: incoming.length, added, existing, chains, invalid, ...(suppressed ? { suppressed } : {}) };
 }
 
 // Samma namn på tre eller fler orter: troligen en kedja. Markeras som osäker, inte borttagen.
@@ -614,9 +618,11 @@ async function googleImport(env, body) {
   // Samma salong kan redan finnas från OpenStreetMap eller som manuellt tillagd.
   const dups = fresh.length && conds.length ? (await env.DB.prepare(`SELECT id, phone, norm_name, city, area, attempts, reviewed, notes, wrong_reason,
       ordered, interested, email_ok, follow_up, do_not_call FROM leads WHERE source != 'google' AND (${conds.join(' OR ')})`).bind(...phones, ...norms).all()).results : [];
-  const block = await getBlocklist(env);
+  const block = await getBlocklist(env), supp = await getSuppress(env);
   const stmts = [], gone = new Set();
   for (const p of fresh) {
+    // Den varaktiga spärren (EW-SUPPRESS-b): Google ger ingen e-post eller org.nr, så hemsidans domän jämförs.
+    if (supp.length && SUP.suppressedBy({ website: p.website }, supp)) { out.suppressed = (out.suppressed || 0) + 1; continue; }
     const dup = L.findDuplicate({ phone: p.phone, names: [p.norm], city: p.city }, dups.filter(d => !gone.has(d.id)), area);
     if (dup) {
       const untouched = !dup.attempts && !dup.reviewed && !dup.notes && !dup.wrong_reason && !dup.ordered && !dup.interested && !dup.email_ok && !dup.follow_up && !dup.do_not_call;
@@ -797,7 +803,11 @@ async function googleApi(req, env, path, body) {
 // ── Demosidor per salong ──
 const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
 // "Nej tack" (do_not_call): demosidan försvinner direkt och raderas samma natt.
-const DEMO_REFUSED = 'lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1)';
+// Också ett företag på den varaktiga spärren (EW-SUPPRESS-b), om dess rad aldrig blev markerad (spärren klistrades in
+// men "Markera matchande" avbröts): org.nr, eller e-postdomänen exakt. demoPage kollar dessutom underdomäner och hemsidan.
+const DEMO_REFUSED = `lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1
+  OR org_nr IN (SELECT key FROM suppress WHERE kind = 'org')
+  OR lower(substr(email, instr(email, '@') + 1)) IN (SELECT key FROM suppress WHERE kind = 'domain'))`;
 // mall1 for salons, mall3 (Hantverkarmallen) for kind 'trades' (demo.js templatePath).
 async function demoTemplate(req, env, kind) {
   const r = await env.ASSETS.fetch(new Request(new URL(templatePath(kind), typeof req === 'string' ? req : req.url)));
@@ -833,8 +843,8 @@ async function demoPage(req, env, p) {
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return demoGone(req);
   await ensureSchema(env);
   // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
-  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
-  if (!row) return demoGone(req);
+  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind, l.org_nr, l.email FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  if (!row || SUP.suppressedBy(row, await getSuppress(env))) return demoGone(req);
   const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
@@ -843,7 +853,7 @@ async function demoPage(req, env, p) {
 }
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
 async function createDemo(req, env, id) {
-  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email FROM leads WHERE id = ?').bind(id).first();
+  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email, website FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
@@ -1448,6 +1458,7 @@ async function api(req, env, path) {
   if (path === 'leads' && req.method === 'POST') {
     const l = L.cleanIncoming({ ...body, source: 'manual' }, body.city);
     if (!l) return json({ error: 'Namn saknas.' }, 400);
+    if (SUP.suppressedBy({ email: l.email, website: l.website, org_nr: body.org_nr }, await getSuppress(env))) return json({ error: 'Företaget har sagt nej tack (varaktig spärr). Ta bort spärren under Spärrlista först om det var fel.' }, 409);
     const r = await importLeads(env, { area: body.city || 'Manuellt tillagda', leads: [{ ...body, source: 'manual', source_id: l.source_id }] });
     const id = await env.DB.prepare('SELECT id FROM leads WHERE source = ? AND source_id = ?').bind('manual', l.source_id).first('id');
     if (id) await verifyLeads(env, [id], 1);
@@ -1482,7 +1493,7 @@ async function api(req, env, path) {
   // Den varaktiga spärren (EW-SUPPRESS): visa, fyll på från optout.csv (Spärrlistan), ta bort en rad (ångra).
   if (path === 'suppress' && req.method === 'GET') return json({ suppress: await getSuppress(env) });
   if (path === 'suppress/add' && req.method === 'POST') {
-    const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000);
+    const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 5000).map(r => (r && typeof r === 'object' ? r : {}));
     let keys = 0, skipped = 0;
     for (const r of rows) {
       const why = SUP.reasonOf(r && r.reason, r && r.note);

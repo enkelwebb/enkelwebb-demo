@@ -6,6 +6,7 @@
 
 import { displayName } from './names.js';
 import { homeLink } from './demo.js';
+import { normDomain } from './suppress.js';
 
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
@@ -32,7 +33,8 @@ export function blocked(lead, blocklist) {
     if (b.kind === 'domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'spärrad domän';
     // Den varaktiga spärren (src/suppress.js, EW-SUPPRESS): nej tack eller radering, sparat på org.nr eller företagsdomän.
     if (b.kind === 'supp_org' && org && org === b.pattern) return 'nej tack sparat (org.nr)';
-    if (b.kind === 'supp_domain' && (dom === b.pattern || dom.endsWith('.' + b.pattern))) return 'nej tack sparat (domän)';
+    // Same form as the stored key (punycode, no www., no trailing dot), so frisör.se and xn--frisr-mua.se match (EW-SUPPRESS-b).
+    if (b.kind === 'supp_domain') { const nd = normDomain(dom) || dom; if (nd === b.pattern || nd.endsWith('.' + b.pattern)) return 'nej tack sparat (domän)'; }
     if (b.kind === 'name' && lead.norm_name && lead.norm_name === b.pattern) return 'spärrat namn';
   }
   return null;
@@ -98,7 +100,7 @@ export function pickFirstMails(rows, blocklist, cap = DAILY_CAP) {
 // kind, no "nej tack", no order), only while their demo is still up, never twice.
 // Old nightly engine (OUTREACH_ENGINE=nightly): reminders only with OUTREACH_FOLLOW_UPS = 'on' (unset = one mail per
 // company, Oliver 2026-12-18). The 5-minute queue uses settings.followUps instead.
-export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, d.slug FROM leads l
+export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, l.org_nr, d.slug FROM leads l
   JOIN demos d ON d.lead_id = l.id AND d.created >= datetime('now', '-30 days')
   WHERE l.source = 'scb' AND l.email IS NOT NULL AND l.email <> ''
     AND l.emailed IS NOT NULL AND l.emailed <> '' AND l.emailed <= date(?, '-7 days') AND l.emailed >= date(?, '-21 days')
