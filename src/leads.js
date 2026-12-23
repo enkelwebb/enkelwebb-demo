@@ -30,11 +30,12 @@ const NOT_TRADE = /(solcell|kylar|linje|underentrepren|sakerhet|maskin|kamin|bra
 const TRADE_KINDS = ['trades', 'plumbing', 'painting'];
 // Salons and beauty (same sweep): an event company and a barber wholesaler were registered as hairdressers.
 const NOT_SALON = /(\bevent\b|produktion|supplier|grossist|partihandel)/;
+const SALON_KINDS = ['salon', 'beauty', 'barber'];
 export function wrongTrade(lead) {
   const kind = lead && lead.kind;
-  const re = TRADE_KINDS.includes(kind) ? NOT_TRADE : ['salon', 'beauty', 'barber'].includes(kind) ? NOT_SALON : null;
+  const re = TRADE_KINDS.includes(kind) ? NOT_TRADE : SALON_KINDS.includes(kind) ? NOT_SALON : null;
   if (!re) return null;
-  const m = fold(lead.name).match(re);
+  const m = re.exec(fold(lead.name));
   return m ? 'Namnet tyder på annan bransch (' + m[1] + ')' : null;
 }
 const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
@@ -70,8 +71,42 @@ export const WEB_LABEL = {
   ok: 'Har hemsida',
 };
 
+// fold = lower case, accents off (NFD without U+0300-036F), '&' -> 'och', every other run of signs -> one space, trimmed.
+// One pass over the text (EW-GATE-CPU, 2026-12-23: the send gate folds every lead's name, and normalize() plus four regex
+// passes were the dearest step of the admin's lead list). Same answers: NFD works letter by letter (it only reorders
+// combining marks, which end up as spaces or nothing either way), so each non-ASCII letter is decomposed once and
+// remembered. Text with surrogate pairs (emoji, rare scripts) takes the old way. tests/gate-cpu.test.mjs compares both.
+const foldSlow = l => l.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' och ').replace(/[^a-z0-9]+/g, ' ').trim();
+const FOLD_CHAR = new Map();
+const foldChar = c => {
+  let m = FOLD_CHAR.get(c);
+  if (m === undefined) FOLD_CHAR.set(c, m = String.fromCharCode(c).normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  return m;
+};
 export function fold(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' och ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const l = String(s || '').toLowerCase();
+  let out = '', gap = false, from = -1;   // from: start of the ASCII letter/digit run being read
+  for (let i = 0; i <= l.length; i++) {
+    const c = i < l.length ? l.charCodeAt(i) : 32;
+    if ((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) {
+      if (from < 0) { if (gap && out) out += ' '; gap = false; from = i; }
+      continue;
+    }
+    if (from >= 0) { out += l.slice(from, i); from = -1; }
+    if (c === 38) { out += out ? ' och' : 'och'; gap = true; }
+    else if (c < 128) gap = true;
+    else {
+      if (c >= 0xd800 && c <= 0xdfff) return foldSlow(l);
+      const m = foldChar(c);
+      for (let j = 0; j < m.length; j++) {
+        const d = m.charCodeAt(j);
+        if ((d >= 97 && d <= 122) || (d >= 48 && d <= 57)) { if (gap && out) out += ' '; gap = false; out += m[j]; }
+        else if (d === 38) { out += out ? ' och' : 'och'; gap = true; }
+        else gap = true;
+      }
+    }
+  }
+  return out;
 }
 
 export function normName(name) { return fold(name); }

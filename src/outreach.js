@@ -6,7 +6,7 @@
 
 import { displayName } from './names.js';
 import { homeLink } from './demo.js';
-import { fromGate, suppressMatcher } from './suppress.js';
+import { gateMatcher } from './suppress.js';
 
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
@@ -31,13 +31,17 @@ const SUPP_WHY = { org: 'nej tack sparat (org.nr)', domain: 'nej tack sparat (do
 // (gateList in worker.js) is remembered; any other list is read again on each call, so a list changed in place is never
 // stale. dom/name: pattern -> its first place in the list, so the first matching row still decides the reason, as before.
 const GATES = new WeakMap();
+// EW-GATE-CPU (2026-12-23): one plain loop, and the spärrlista lookup straight from the supp_* rows (gateMatcher is
+// suppressMatcher(fromGate(list)) without the copied list): 20 000 keys cost about 6 ms of the admin's lead list.
 function compileGate(list) {
   const dom = new Map(), name = new Map();
-  list.forEach((b, i) => {
-    if (b.kind === 'domain' && !dom.has(b.pattern)) dom.set(b.pattern, i);
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b === undefined && !(i in list)) continue;   // a hole, skipped as forEach did
+    if (b.kind === 'domain') { if (!dom.has(b.pattern)) dom.set(b.pattern, i); }
     else if (b.kind === 'name' && !name.has(b.pattern)) name.set(b.pattern, i);
-  });
-  return { dom, name, supp: suppressMatcher(fromGate(list)) };
+  }
+  return { dom, name, supp: gateMatcher(list) };
 }
 function gateOf(list) {
   if (!Array.isArray(list)) return compileGate([]);
@@ -47,14 +51,17 @@ function gateOf(list) {
   return g;
 }
 export function blocked(lead, blocklist) {
-  const email = String(lead.email || '').trim().toLowerCase();
+  return blockedEmail(lead, blocklist, String(lead.email || '').trim().toLowerCase());
+}
+// The same, for a caller that already has the address trimmed and in lower case (sequence.js staticGate).
+export function blockedEmail(lead, blocklist, email) {
   if (!EMAIL_RE.test(email)) return 'ogiltig e-post';
-  const dom = email.split('@')[1];
+  const dom = email.slice(email.indexOf('@') + 1);   // EMAIL_RE lets exactly one '@' through
   const g = gateOf(blocklist);
   // A domain row holds its domain and every subdomain (dom === pattern, or dom ends with '.' + pattern): look up every
   // suffix of dom that starts after a dot, dom itself first. The row that comes first in the list wins, as before.
   let first = Infinity, hit = null;
-  for (let x = dom; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') {
+  if (g.dom.size) for (let x = dom, k; x; x = (k = x.indexOf('.')) < 0 ? '' : x.slice(k + 1)) {
     const i = g.dom.get(x);
     if (i !== undefined && i < first) { first = i; hit = 'spärrad domän'; }
   }

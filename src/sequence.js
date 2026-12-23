@@ -2,8 +2,8 @@
 // Pure decisions the 5-minute send job asks before every mail: may this company get this step now?
 // Unknown is always "skip" with a reason that is logged. No sending happens here.
 
-import { isLegalEntityNr, wrongTrade } from './leads.js';
-import { blocked } from './outreach.js';
+import { wrongTrade } from './leads.js';
+import { blockedEmail } from './outreach.js';
 import { holdReason as mailHostHold } from './mailhost.js';
 import * as SC from './sendcal.js';
 
@@ -56,18 +56,22 @@ export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
 
 // Part 7 checks that need no network. lead = the leads row; ctx = { blocklist, contacted (Set of org_nr and e-mail
 // addresses already mailed under ANOTHER lead), step }. Returns null (pass) or the reason to skip.
+// CPU (EW-GATE-CPU, 2026-12-23): the admin's lead list runs this for up to 5 000 rows in one request on Workers Free (10 ms).
+// The checks, their order and their answers are as before; each one does less work (tests/gate-cpu.test.mjs).
+const NO_LIST = Object.freeze([]);   // frozen: outreach.js builds its lookup once, not on every call
 export function staticGate(lead, ctx = {}) {
   if (lead.source !== 'scb') return 'inte från SCB:s register (ingen registrerad företagsadress)';
   const org = String(lead.org_nr || '').replace(/\D/g, '').slice(-10);
-  if (!isLegalEntityNr(org)) return 'inte en juridisk person (enskild firma)';
+  // isLegalEntityNr(org) for an org that is already digits only and at most 10 long.
+  if (org.length !== 10 || !(Number(org[2]) >= 2)) return 'inte en juridisk person (enskild firma)';
   // AB (5...) and HB/KB (9...): the first digit of the org number shows the group [Bolagsverket's numbering].
-  if (!['5', '9'].includes(org[0])) return 'inte AB, HB eller KB';
+  if (org[0] !== '5' && org[0] !== '9') return 'inte AB, HB eller KB';
   // Approved corporate address: the e-mail must be the one SCB has registered for the company (stored at import).
   if (!lead.email) return 'ingen e-post';
   if (personalAddress(lead.email)) return 'personlig e-postadress (bara allmänna företagsadresser)';
-  const b = blocked(lead, ctx.blocklist || []);
-  if (b) return b;
   const email = String(lead.email).trim().toLowerCase();
+  const b = blockedEmail(lead, ctx.blocklist || NO_LIST, email);
+  if (b) return b;
   if ((ctx.step || 0) === 0 && ctx.contacted && (ctx.contacted.has(org) || ctx.contacted.has(email))) return 'företaget har redan fått mejl';
   if (Number(lead.chain)) return 'kedja';
   // Computed from the name at send time, so rows imported before this rule are held too (W46b, 2026-12-22).
@@ -81,7 +85,11 @@ export function staticGate(lead, ctx = {}) {
 
 // General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
 // e.g. anna.svensson@ or a_svensson@, unless one part is a generic word [Atlas's rule, 2026-12-18].
-const GENERIC = /^(info|kontakt|hej|hello|mail|post|order|bokning|boka|salong|salongen|frisor|frisör|studio|office|kansli|admin|kund|kundtjanst|service|ekonomi|faktura|firma|foretag|företag|el|vvs|maleri|måleri|bygg|ab|hb)$/i;
+// A Set, not a /^(...)$/i regex (EW-GATE-CPU, 2026-12-23: the admin's lead list asks this for up to 5 000 rows on Workers
+// Free's 10 ms). Same answers: the parts are already lower case, and no lower-case letter other than these matches them
+// case-insensitively (tests/gate-cpu.test.mjs checks every BMP character against the old regex).
+const GENERIC = new Set(('info kontakt hej hello mail post order bokning boka salong salongen frisor frisör studio office kansli admin kund '
+  + 'kundtjanst service ekonomi faktura firma foretag företag el vvs maleri måleri bygg ab hb').split(' '));
 // 2026-12-21 (Atlas W5): the two-part rule missed annasvensson@, anna@ and anna.svensson1@. On 119 real companies that passed,
 // 37 addresses started with a common Swedish first name and held no word about the work. Those are skipped now too.
 const FIRST_NAMES = ('adam agneta albin alexander alex ali amanda anders andreas anette angelica anita anna anneli annika anton arvid axel bengt '
@@ -95,16 +103,34 @@ const FIRST_NAMES = ('adam agneta albin alexander alex ali amanda anders andreas
   + 'stefan sten stig susanne sven therese thomas tilda tim tobias tomas tommy tony torbjörn torbjorn tove ulf ulla ulrika vanessa victor victoria '
   + 'viktor viktoria vilma william').split(' ');
 const WORK_WORD = /salong|salon|h[aå]r|hair|fris|klipp|cut|barber|sax|studio|styl|beauty|sk[oö]n|nail|nagel|hud|skin|spa|estet|clinic|klinik|brow|lash|elektr|elteknik|elservice|elmont|elinst|elkraft|elfirma|energi|kraft|vvs|r[oö]r|kyl|v[aä]rme|vent|service|teknik|install|mont|bygg|m[aå]l[ae]r|tapet|f[aä]rg|golv|bolag|firma|konsult|group|company/;
+// The name list as Sets, built once (EW-GATE-CPU: FIRST_NAMES.some ran about 250 comparisons for every address). Same rule:
+// the first part is a name, or starts with a name longer than 3 letters (prefixes of 4 letters and up, looked up).
+const NAME_SET = new Set(FIRST_NAMES), LONG_NAMES = new Set(FIRST_NAMES.filter(n => n.length > 3));
+const LONGEST_NAME = Math.max(...FIRST_NAMES.map(n => n.length));
+const TWO_PART = /^[a-zåäöéü]{2,}$/;
+// Read by tests/gate-cpu.test.mjs (the rule as it was, built from the same lists).
+export { GENERIC as GENERIC_WORDS, FIRST_NAMES, WORK_WORD };
 function firstNameAddress(parts) {
-  const first = parts[0] ? parts[0].replace(/\d+/g, '') : '', all = parts.join('');
-  if (!first || WORK_WORD.test(all)) return false;
-  return FIRST_NAMES.some(n => first === n || (n.length > 3 && first.startsWith(n)));
+  const first = parts[0] ? parts[0].replace(/\d+/g, '') : '';
+  if (!first) return false;
+  let name = NAME_SET.has(first);
+  for (let n = 4, end = Math.min(first.length, LONGEST_NAME); !name && n <= end; n++) name = LONG_NAMES.has(first.slice(0, n));
+  // Both must hold, so the dearer work-word test only runs when the address starts with a name.
+  return name && !WORK_WORD.test(parts.join(''));
 }
 export function personalAddress(email) {
-  const local = String(email || '').split('@')[0].toLowerCase();
-  const parts = local.split(/[._-]/).filter(Boolean);
-  if (!parts.some(p => GENERIC.test(p)) && firstNameAddress(parts)) return true;
-  return parts.length === 2 && parts.every(p => /^[a-zåäöéü]{2,}$/.test(p)) && !parts.some(p => GENERIC.test(p));
+  const s = String(email || ''), at = s.indexOf('@');
+  const local = (at < 0 ? s : s.slice(0, at)).toLowerCase();
+  // The parts between '.', '_' and '-', empty ones dropped (was local.split(/[._-]/).filter(Boolean)).
+  const parts = [];
+  for (let i = 0, from = 0; i <= local.length; i++) {
+    const c = i < local.length ? local.charCodeAt(i) : 46;
+    if (c === 46 || c === 95 || c === 45) { if (i > from) parts.push(local.slice(from, i)); from = i + 1; }
+  }
+  // A generic word in any part makes it a company address on both rules below.
+  for (const p of parts) if (GENERIC.has(p)) return false;
+  if (firstNameAddress(parts)) return true;
+  return parts.length === 2 && TWO_PART.test(parts[0]) && TWO_PART.test(parts[1]);
 }
 
 // Every mail must carry sender identification, an easy opt-out and the SCB source line (part 7).

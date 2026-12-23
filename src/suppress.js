@@ -46,19 +46,22 @@ const trimRun = (s, ch) => { let e = s.length; while (e && s[e - 1] === ch) e--;
 // One form for every domain, wherever it comes from: lower case, no scheme, path, port, "www." or trailing dot, and
 // Swedish letters as punycode (frisör.se -> xn--frisr-mua.se), so a key and an address always compare alike.
 const PLAIN_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z0-9-]{2,}$/;
+// The text after "https://" or "http://" (if it starts so) up to the first '/', '?' or '#'. Always matches, linear.
+const HOST_PART = /^(?:https?:\/\/)?([^/?#]*)/;
+// normDomain's answer for such a part when it is a plain ASCII host (undefined: it is not; take the long way).
+// Without "www." the rest is a plain host again when it still has a dot (EW-GATE-CPU: was a second PLAIN_HOST test).
+const plainHost = h => !PLAIN_HOST.test(h) || h.includes('xn--') ? undefined
+  : !h.startsWith('www.') ? h : h.indexOf('.', 4) > 0 ? h.slice(4) : null;
 export function normDomain(v) {
   let s = String(v == null ? '' : v).trim().toLowerCase();
   if (!s) return null;
-  if (s.includes('@')) s = s.slice(s.lastIndexOf('@') + 1);
+  const at = s.lastIndexOf('@');
+  if (at >= 0) s = s.slice(at + 1);
   // Fast path (EW-SEC-d-c, CPU: every lead's address and website goes through here in the paste): a plain ASCII host,
   // alone or after http(s):// and before a path, needs none of the steps below and gets the same answer from them.
-  let h = s.startsWith('https://') ? s.slice(8) : s.startsWith('http://') ? s.slice(7) : s;
-  const cut = h.search(/[/?#]/);
-  if (cut >= 0) h = h.slice(0, cut);
-  if (PLAIN_HOST.test(h) && !h.includes('xn--')) {
-    if (h.startsWith('www.')) h = h.slice(4);
-    return PLAIN_HOST.test(h) ? h : null;
-  }
+  // EW-GATE-CPU: the scheme and the path cut in one regex (were two startsWith, a search and two slices).
+  const p = plainHost(HOST_PART.exec(s)[1]);
+  if (p !== undefined) return p;
   s = trimRun(cutFrom(s.replace(/^[a-z][a-z0-9+.-]*:\/\//, ''), '/?#').replace(/:\d+$/, ''), '.');
   if (!s || /[\s@<>"'`,;()\\]/.test(s)) return null;
   // Plain ASCII names (almost all) are already in URL's form; only Swedish letters, punycode and odd forms go through URL
@@ -100,6 +103,7 @@ export const BUILDER_HOSTS = ['setmore.com', 'simplybook.me', 'sumupbookings.com
 const PLATFORM_SET = new Set(PLATFORM_HOSTS);
 const isPlatform = d => isSharedHost(d) || BUILDER_HOSTS.includes(d) || inOrUnder(PLATFORM_SET, d);
 export const isPlatformHost = d => isPlatform(d);
+export const isFreeHost = d => isFree(d);   // for tests/gate-cpu.test.mjs
 // A bare domain ("firma.se", "@firma.se", "https://www.firma.se/x") or an address; free mailboxes, platforms and junk give null.
 const domainKey = v => {
   const d = normDomain(v);
@@ -220,11 +224,30 @@ const mailDomain = v => {
 // hold: such a key came from the opted-out person's own address, and dropping it could let that person be mailed
 // again; keeping it holds too many, never too few. The live site (origin/main) never had the suppress table, so no such
 // key was ever written there (checked in the git history, 2026-12-23).
-const ownKeyUnder = (set, d) => { if (d && d.length > 253) return false; for (let x = d; x; x = x.includes('.') ? x.slice(x.indexOf('.') + 1) : '') if (set.has(x) && !isPlatform(x)) return true; return false; };
+const ownKeyUnder = (set, d) => { if (d && d.length > 253) return false; for (let x = d, k; x; x = (k = x.indexOf('.')) < 0 ? '' : x.slice(k + 1)) if (set.has(x) && !isPlatform(x)) return true; return false; };
 export function suppressMatcher(list) {
   const orgs = new Set(), doms = new Set();
   for (const r of list || []) { if (r.kind === 'org') orgs.add(r.key); else if (r.kind === 'domain') doms.add(r.key); }
+  return matcherOf(orgs, doms);
+}
+// suppressMatcher(fromGate(list)) for the send gate's list (blocklist rows + asGate rows), read in place (EW-GATE-CPU).
+export function gateMatcher(list) {
+  const orgs = new Set(), doms = new Set();
+  for (let i = 0, n = list ? list.length : 0; i < n; i++) {
+    const b = list[i];
+    if (b === undefined && !(i in list)) continue;   // a hole, skipped as filter did
+    if (b.kind === 'supp_org') orgs.add(b.pattern); else if (b.kind === 'supp_domain') doms.add(b.pattern);
+  }
+  return matcherOf(orgs, doms);
+}
+function matcherOf(orgs, doms) {
   if (!orgs.size && !doms.size) return () => null;
+  // mailDomain for an address whose part after the last '@' is a plain host (almost all): that part is its answer, so the
+  // address is not cut and lower-cased twice more (EW-GATE-CPU, 2026-12-23).
+  const mailHost = e => {
+    const s = String(e == null ? '' : e).trim().toLowerCase(), at = s.lastIndexOf('@');
+    return (at >= 0 && plainHost(s.slice(at + 1))) || mailDomain(s);
+  };
   // The Set lookup first, the dearer checks only on a hit (EW-SEC-d-c, CPU). Same answers: orgKey is orgTen plus the
   // legal-person check, siteHost is normDomain minus platforms and free mail, and both are tests on the same value.
   return lead => {
@@ -233,7 +256,7 @@ export function suppressMatcher(list) {
       if (orgs.has(ten) && ten.length === 10 && isLegalEntityNr(ten)) return 'org';
     }
     if (!doms.size) return null;
-    if (ownKeyUnder(doms, mailDomain(lead && (lead.email ?? lead.epost)))) return 'domain';
+    if (ownKeyUnder(doms, mailHost(lead && (lead.email ?? lead.epost)))) return 'domain';
     const site = lead && lead.website ? normDomain(lead.website) : null;
     return site && ownKeyUnder(doms, site) && !isPlatform(site) && !isFree(site) ? 'site' : null;
   };
