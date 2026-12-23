@@ -1482,14 +1482,17 @@ async function api(req, env, path) {
   if ((m = path.match(/^leads\/(\d+)\/delete$/)) && req.method === 'POST') {
     // Raderas ett företag som sagt nej tack (eller med erasure: true): org.nr och företagsdomän sparas som 'erasure',
     // så att nattens SCB-hämtning inte lägger in det igen. Annars (fel post, dubblett) sparas inget. EW-SUPPRESS.
+    // Adminens Radera skickar erasure: true om rutan inte bockas ur (EW-RADERA-ERASURE); ett nej tack sparas alltid, vad
+    // knappen än skickar. Svaret säger hur många nycklar som sparades (0 = ingen org.nr eller företagsdomän att spara).
     const gone = await env.DB.prepare('SELECT org_nr, email, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
-    if (gone && (body.erasure === true || Number(gone.do_not_call) === 1 || gone.outcome === 'not_interested')) await suppressLead(env, gone, 'erasure');
+    let kept = 0;
+    if (gone && (body.erasure === true || Number(gone.do_not_call) === 1 || ['not_interested', 'no_contact'].includes(gone.outcome))) kept = await suppressLead(env, gone, 'erasure');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(Number(m[1])),
       env.DB.prepare('DELETE FROM demos WHERE lead_id = ?').bind(Number(m[1])),
       env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(Number(m[1])),
     ]);
-    return json({ ok: true });
+    return json({ ok: true, kept });
   }
   if (path === 'blocklist' && req.method === 'GET') return json({ blocklist: await getBlocklist(env) });
   // Den varaktiga spärren (EW-SUPPRESS): visa, fyll på från optout.csv (Spärrlistan), ta bort en rad (ångra).
