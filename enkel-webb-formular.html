@@ -1521,9 +1521,16 @@ async function submitOrder(e) {
     const err = new Error(data.error || `HTTP ${res.status}`);
     err.fromServer = true;
     err.refused = [400, 413].includes(res.status) && data.error;   // servern sparade inget och säger vad som behöver ändras
+    err.dayLimit = res.status === 429;   // dygnsgränsen per uppkoppling: inget sparat, och att skicka igen hjälper inte förrän i morgon (EW-RELEASE-WALK 2026-12-23)
     throw err;
   } catch (err) {
     console.error('Inskicket misslyckades:', err);
+    if (err.dayLimit) {
+      showStatus('<strong>Beställningen är inte skickad.</strong> Det har kommit många beställningar från din uppkoppling i dag, så formuläret tar inte emot fler just nu. Dina uppgifter finns kvar. Mejla i stället till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a> eller ring <a href="tel:+46722132687">+46 72 213 26 87</a>, så tar vi emot beställningen.');
+      setSending(false);
+      form.dataset.sending = '';
+      return;
+    }
     if (err.refused) {
       showStatus(`<strong>Beställningen är inte skickad än.</strong> ${esc(err.refused)} Ändra det och skicka igen. Dina uppgifter finns kvar. Fungerar det inte kan du mejla oss på <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.`);
       setSending(false);
