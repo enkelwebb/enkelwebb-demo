@@ -1429,7 +1429,9 @@ async function api(req, env, path) {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
   }
   const url = new URL(req.url);
-  const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  const parsed = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  // Bara ett JSON-objekt räknas som innehåll; null, tal, text och listor blir en tom begäran i stället för ett 500-fel (EW-TESTGAP-b).
+  const body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   let m;
   if (path === 'summary' && req.method === 'GET') {
     const days = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;

@@ -389,6 +389,7 @@ export function scoreLead(l, now = new Date()) {
 
 // Rensa och normalisera en post som kommer från webbläsaren (OpenStreetMap eller manuellt tillagd).
 export function cleanIncoming(x, area) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;   // null eller annat än en post: räknas som ogiltig rad (EW-TESTGAP-b)
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(x.name, 120);
   if (!name) return null;
