@@ -64,6 +64,23 @@ test('Kontakta inte with a corrected e-mail in the same save blocks the new addr
   assert.ok(list.leads.find(x => x.id === id).gate, 'still stopped in Nya att mejla');
 });
 
+test('Skapa demo: never for a company that said nej tack (row or lasting list), 404 for an unknown one', async () => {
+  assert.equal((await admin('leads/99999/demo', {})).status, 404);
+  const a = addLead('5591020010', 'Salong Nej Demo AB', 'info@salong-nejdemo.se');
+  db.prepare('UPDATE leads SET do_not_call = 1 WHERE id = ?').run(a);
+  let r = await admin(`leads/${a}/demo`, {});
+  assert.equal(r.status, 409); assert.match((await r.json()).error, /nej tack/);
+  const b = addLead('5591020011', 'Salong Spärr Demo AB', 'info@salong-sparrdemo.se');
+  db.prepare("INSERT INTO suppress (kind, key, reason) VALUES ('org', '5591020011', 'optout')").run();
+  r = await admin(`leads/${b}/demo`, {});
+  assert.equal(r.status, 409, 'the lasting list stops it even when the row was never marked');
+  assert.ok(!db.prepare('SELECT 1 FROM demos WHERE lead_id IN (?, ?)').get(a, b), 'no demo stored');
+  const c = addLead('5591020012', 'Salong Ja Demo AB', 'info@salong-jademo.se');
+  r = await admin(`leads/${c}/demo`, {});
+  assert.equal(r.status, 200, 'control: a normal company gets its demo');
+  assert.match((await r.json()).url, /\/demo\/salong-ja-demo/);
+});
+
 test('chain off clears the chain reason; marking a chain blocks its name and domain', async () => {
   const id = addLead('5591020004', 'Klippkedjan Gävle AB', 'info@klippkedjan.se');
   db.prepare("UPDATE leads SET chain = 1, chain_reason = 'test', web_host = 'klippkedjan.se' WHERE id = ?").run(id);
