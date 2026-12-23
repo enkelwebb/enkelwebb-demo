@@ -76,7 +76,9 @@ test('"Vad vi sparar" names every company field the SCB import stores, and the c
     if (COLUMN_WORD[c]) assert.ok(keep.toLowerCase().includes(COLUMN_WORD[c]), `"Vad vi sparar" names ${COLUMN_WORD[c]} (${c})`);
   }
   assert.ok(keep.includes('vad kontrollen av hemsidan och mejladressen visade'), 'the website and mail-host results are named');
-  assert.match(outreach, /via Google och genom att öppna den adress vi hittar, och om företagets mejladress kan ta emot mejl/);
+  // src/leads.js checkLead: the website SCB or Google gives, else guessSite tries addresses made from the name or mail domain.
+  assert.match(read('src/leads.js'), /async function guessSite\(/);
+  assert.match(outreach, /via Google och genom att öppna adresser som kan vara företagets egen sida, och om företagets mejladress kan ta emot mejl/);
 });
 
 test('both order forms say before Send how to correct, the language, that the order is kept 12 months and how to get it', () => {
