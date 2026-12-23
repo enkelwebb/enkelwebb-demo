@@ -170,6 +170,10 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .receipt dl div{display:grid;grid-template-columns:minmax(110px,34%) 1fr;gap:12px;padding:7px 0;border-bottom:1px solid var(--rule);font-size:0.85rem;line-height:1.5;}
 .receipt dt{color:var(--mid);}
 .receipt dd{margin:0;white-space:pre-line;overflow-wrap:anywhere;}
+/* EW-REL-WALK-2: a row without a value (a trades service without price, a team member without role) uses the whole row */
+.receipt dl div.solo{grid-template-columns:1fr;}
+.receipt dl div.solo dt{color:var(--ink);}
+.receipt dl div.solo dd{display:none;}
 .receipt p{white-space:pre-line;font-size:0.82rem;}
 @media print{
   .topbar,.receipt-actions,.success-icon,.preview-panel{display:none !important;}
@@ -1501,7 +1505,7 @@ function receiptSections(payload) {
   return [
     { title: 'Din beställning', rows: order },
     { title: 'Dina uppgifter', rows: own },
-    { title: 'Tjänster och priser', rows: services },
+    { title: services.some(([, b]) => b) ? 'Tjänster och priser' : 'Tjänster', rows: services },   // trades leave prices empty (offert)
     { title: 'Medarbetare', rows: team },
     { title: 'Öppettider', rows: hours },
     { title: 'Villkor ' + val('villkorsversion'), text: terms },
@@ -1512,7 +1516,7 @@ function showReceipt(payload) {
   RECEIPT = receiptSections(payload);
   document.getElementById('receipt').innerHTML = RECEIPT.map(s => '<h3>' + esc(s.title) + '</h3>' + (s.text
     ? '<p>' + esc(s.text) + '</p>'
-    : '<dl>' + s.rows.map(([a, b]) => '<div><dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd></div>').join('') + '</dl>')).join('');
+    : '<dl>' + s.rows.map(([a, b]) => '<div' + (b ? '' : ' class="solo"') + '><dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd></div>').join('') + '</dl>')).join('');
 }
 function saveReceipt() {
   const lines = ['Kopia av beställning hos EnkelWebben', ''];
