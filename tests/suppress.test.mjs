@@ -111,9 +111,9 @@ if (DUMP) {
     assert.equal(out.refill.dropped.suppressed, undefined, 'no suppressed counter when the list is empty (same response as before)');
     assert.equal(out.picks.length, 3);
     assert.equal(t.db.prepare('SELECT count(*) n FROM suppress').get().n, 0);
-    // The frozen output of the same scenario on the release before this change (e2e9082), via --dump.
-    const base = process.env.EW_BASELINE ? JSON.parse(readFileSync(process.env.EW_BASELINE, 'utf8')) : null;
-    if (base) assert.deepEqual(out, base, 'byte-for-byte the same as the release before EW-SUPPRESS');
+    // The frozen output of the same scenario on the release before this change (e2e9082, made with --dump).
+    const base = JSON.parse(readFileSync(process.env.EW_BASELINE || new URL('./fixtures/suppress-empty-baseline.json', import.meta.url), 'utf8'));
+    assert.deepEqual(JSON.parse(JSON.stringify(out)), base, 'the same as the release before EW-SUPPRESS');
   });
 
   test('opt-out and erasure: lasting, minimal, respected by refill and picks', async () => {
