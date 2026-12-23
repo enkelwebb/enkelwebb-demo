@@ -1701,6 +1701,43 @@ async function openDrawer(id) {
   }
   drawDrawer(id);
 }
+// Radera (EW-RADERA-ERASURE, 2026-12-23). Förvalt sparas företagets org.nr och företagsdomän i den varaktiga spärren som
+// "raderad", så att ett företag som bett oss radera sina uppgifter aldrig kommer tillbaka med nästa hämtning från SCB.
+// Bara en fel post eller en dubblett raderas utan spärr, och bara om rutan bockas ur. Har företaget sagt nej tack sparas
+// spärren alltid (servern gör det också, vad knappen än skickar). Ångra: ta bort raden under Spärrlista > Varaktig spärr.
+const saidNo = l => !!(l.do_not_call || l.outcome === 'not_interested' || l.outcome === 'no_contact');
+const deleteBody = (l, keep) => ({ erasure: saidNo(l) || keep !== false });
+// Andra poster för samma företag (samma org.nr eller samma e-postadress): de slutar också mejlas om spärren sparas.
+function sameCompany(l) {
+  const org = String(l.org_nr || '').replace(/\D/g, '').slice(-10), mail = String(l.email || '').trim().toLowerCase();
+  return S.leads.filter(x => x.id !== l.id && ((org.length === 10 && String(x.org_nr || '').replace(/\D/g, '').slice(-10) === org)
+    || (mail && String(x.email || '').trim().toLowerCase() === mail)));
+}
+function deletePanel(l, box, done) {
+  const no = saidNo(l), others = no ? [] : sameCompany(l);
+  const keep = h('input', { type: 'checkbox', checked: true, disabled: no });
+  const go = h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+    go.disabled = true;
+    try {
+      const body = deleteBody(l, keep.checked);
+      const r = await api(`leads/${l.id}/delete`, body);
+      done(!body.erasure ? 'Raderad. Inget sparat i spärren.'
+        : r && r.kept === 0 ? 'Raderad. Inget kunde sparas i spärren (ingen org.nr eller företagsdomän).'
+        : 'Raderad. Org.nr och företagsdomän ligger kvar i den varaktiga spärren.');
+    } catch (err) { go.disabled = false; toast(err.message, true); }
+  } }, 'Radera för gott');
+  box.replaceChildren(
+    h('p', {}, h('strong', {}, `Radera ${nm(l)} helt?`), ' Det går inte att ångra.'),
+    h('label', { class: 'field ut-check' }, keep, h('span', { class: 'small' }, no
+      ? 'Företaget har sagt nej tack: org.nr och företagsdomän sparas i den varaktiga spärren, så att det aldrig hämtas eller mejlas igen.'
+      : 'Spara org.nr och företagsdomän i den varaktiga spärren, så att företaget aldrig hämtas eller mejlas igen. Rätt när de bett oss radera sina uppgifter. Bocka bara ur om posten är fel eller en dubblett.')),
+    others.length ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, `${others.length === 1 ? '1 annan post' : others.length + ' andra poster'} har samma org.nr eller e-post. `
+      + `Sparas spärren slutar ${others.length === 1 ? 'den' : 'de'} också att mejlas. Är det här en dubblett: bocka ur rutan.`)) : null,
+    h('div', { class: 'row' }, go, h('button', { class: 'btn', type: 'button', onclick: () => { box.hidden = true; } }, 'Avbryt')));
+  box.hidden = false;
+  box.scrollIntoView({ block: 'nearest' });
+  go.focus();
+}
 function drawDrawer(id) {
   const l = S.byId.get(id); if (!l) return;
   const dlg = $('#drawer');
@@ -1721,6 +1758,7 @@ function drawDrawer(id) {
     ...Object.entries(OUTCOME).map(([k, [t]]) => h('option', { value: k }, t)));
   oc.value = l.outcome || '';
   const close = () => dlg.close();
+  const delBox = h('div', { class: 'stack', hidden: true });   // Radera-rutan (deletePanel), visas först när man trycker Radera
   dlg.replaceChildren(
     h('div', { class: 'drawer-head' }, h('div', { style: 'min-width:0' }, h('h2', { id: 'd-title' }, nm(l)), h('div', { class: 'small muted' }, [l.city, l.area !== l.city ? l.area : null].filter(Boolean).join(' · '))),
       h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Stäng', onclick: close }, icon('x'))),
@@ -1798,10 +1836,10 @@ function drawDrawer(id) {
           if (!confirm(`Rensa samtal, resultat, anteckningar och e-post för ${nm(l)}?\n\nSalongen ligger kvar i listan och kommer tillbaka i kön. Det går inte att ångra.`)) return;
           close(); await resetCallInfo([l.id], 'Samtalsinfon är rensad');
         } }, 'Rensa samtalsinfo') : null,
-        h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-          if (!confirm(`Radera ${nm(l)} helt? Det går inte att ångra.` + (l.do_not_call || l.outcome === 'not_interested' ? '\n\nFöretaget har sagt nej tack: bara org.nr och företagsdomän sparas i spärren, så att det inte läggs in igen.' : ''))) return;
-          try { await api(`leads/${l.id}/delete`, {}); S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast('Raderad'); render(); updateRingCount(); } catch (err) { toast(err.message, true); }
-        } }, 'Radera'))));
+        h('button', { class: 'btn danger', type: 'button', onclick: () => deletePanel(l, delBox, msg => {
+          S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast(msg); render(); updateRingCount();
+        }) }, 'Radera')),
+      delBox));
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
 }
