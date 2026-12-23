@@ -238,13 +238,25 @@ export function markExamples(html, { kind, website } = {}) {
   if (h.includes('Ert telefonnummer')) {
     if (trades) {
       mark(/<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/, () => `<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`, 'no-phone row');
-      mark(/(id="kontakt"[^]*?<div class="actions">)/, (m, a) => `${a}<a class="btn btn-dark" href="${order}">Beställ den här sidan</a>`, 'no-phone order button');
+      // the order button in the contact actions comes below (EW-OFFERT-LINK), for leads with a phone too
     } else {
       // On a wide screen the end button stands right under this section, so the button here shows on phones only (one column)
       mark(/Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/, () => `Ert nummer och er e-post läggs in här när ni <a class="demo-contact-link" href="${order}">beställer sidan</a>.\n        </p>\n` +
         `        <p class="demo-contact-order" style="margin-top:24px"><a class="btn-gold" href="${order}" style="padding:16px 24px">Beställ den här sidan</a></p>`, 'no-phone contact');
       mark(/<\/head>/, () => '<style>.info-block-value a.demo-contact-link{display:inline;min-height:0}@media (min-width:769px){.demo-contact-order{display:none}}</style>\n</head>', 'no-phone contact room');
     }
+  }
+  // EW-OFFERT-LINK (2026-12-23): the trades contact section's "Begär offert via mejl" button and "Er e-post" row linked to
+  // #kontakt, the section they stand in, so a tap did nothing. A demo has no company e-mail to mail, so the button is the
+  // order button (the owner is the one looking), with a line saying what it becomes; the e-mail row is plain text.
+  // The hero's "Begär offert" and the phone bar's "Offert" still lead here, where there is now something to press.
+  // Delivery never comes here: ew-deliver.mjs makes the #kontakt links mailto:<order e-mail> (or tel: when there is none).
+  if (trades) {
+    mark(/<dt>E-post<\/dt><dd><a href="#kontakt">Er e-post<\/a><\/dd>/, () => '<dt>E-post</dt><dd>Er e-post</dd>', 'e-mail row');
+    mark(/(id="kontakt"[^]*?)<div class="actions"><a class="btn btn-dark" href="#kontakt"><svg class="icon" aria-hidden="true"><use href="#i-mail"\/><\/svg>Begär offert via mejl<\/a><\/div>/,
+      (m, a) => `${a}<div class="actions"><a class="btn btn-dark" href="${order}">Beställ den här sidan</a></div>\n          <p class="note">På er färdiga sida blir knappen Begär offert via mejl, till er e-post.</p>`, 'offer button');
+    const at = h.indexOf('id="kontakt"'), own = h.slice(at, h.indexOf('</section>', at)).match(/.{0,60}href="#kontakt".{0,40}/);
+    if (own) throw new Error(`Template changed: "${own[0]}" links the contact section to itself (example marks)`);
   }
   mark(/<p id="demo-note"/, () => `<div id="demo-order" style="text-align:center;padding:${trades ? '40px 16px 0' : '48px 16px 8px'}"><a class="${trades ? 'btn btn-dark' : 'btn-gold'}" href="${order}">Beställ den här sidan</a></div>\n  <p id="demo-note"`, 'end order button');
   // The page is not the company's own, so its footer does not claim their copyright (legal row 19). Delivery keeps it.
