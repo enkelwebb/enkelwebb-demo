@@ -125,8 +125,8 @@ export function siteIndex(pool) {
 // key is kept (at worst it holds one lead too many, never one too few).
 const LEGAL_FORM = /(^| )(ab|hb|kb|aktiebolag|handelsbolag|kommanditbolag|publ|enskild firma|ek for|ekonomisk forening|i likvidation|i konkurs)(?= |$)/g;
 const firmName = n => n ? fold(n).replace(LEGAL_FORM, ' ').replace(/ +/g, ' ').trim() : '';
-// The page part of a website (no scheme, host, query, trailing slash or index page): 'https://www.firma.se/' -> '',
-// 'https://bokasalong.example.se/salong-a/' -> '/salong-a'.
+// The page part of a website (no scheme, host, query, trailing slash or index page): the root of a firm's own site ->
+// '', a page on a shared booking host ('<host>/salong-a/') -> '/salong-a'.
 const sitePath = v => {
   const s = String(v == null ? '' : v).trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
   const i = s.search(/[/?#]/);
