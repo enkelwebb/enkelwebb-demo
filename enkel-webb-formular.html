@@ -519,7 +519,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <div class="color-grid" role="radiogroup" aria-labelledby="q-farg">
         <div class="color-opt"><input type="radio" name="farg" id="farg1" value="sand" onchange="updatePreview()"/><label for="farg1"><div class="cswatch" style="background:linear-gradient(135deg,#F5F0E8,#E8DDD0)"></div>Ljus beige / sand</label></div>
         <div class="color-opt"><input type="radio" name="farg" id="farg2" value="pink" onchange="updatePreview()"/><label for="farg2"><div class="cswatch" style="background:linear-gradient(135deg,#F0E6F6,#D4B8E0)"></div>Mjuk rosa / lila</label></div>
-        <div class="color-opt"><input type="radio" name="farg" id="farg3" value="gold" onchange="updatePreview()" checked/><label for="farg3"><div class="cswatch" style="background:linear-gradient(135deg,#1A1A1A,#C9A84C)"></div>Svart &amp; guld</label></div>
+        <div class="color-opt"><input type="radio" name="farg" id="farg3" value="gold" onchange="updatePreview()" checked/><label for="farg3"><div class="cswatch" id="farg3-swatch" style="background:linear-gradient(135deg,#1A1A1A,#C9A84C)"></div><span id="farg3-name">Svart &amp; guld</span></label></div>
         <div class="color-opt"><input type="radio" name="farg" id="farg4" value="forest" onchange="updatePreview()"/><label for="farg4"><div class="cswatch" style="background:linear-gradient(135deg,#2C3E35,#8B9E95)"></div>Mörkgrön / natur</label></div>
       </div>
 
@@ -795,7 +795,19 @@ function getThemeKey() {
   return 'soft_sand';
 }
 
+// EW-DEMO-WALK-EL (2026-12-23): from a trades demo the preselected "Svart & guld" (stil dark + farg gold) gives the demo's
+// navy and yellow (ew-design.mjs TRADE_THEMES dark_gold), so the option and the receipt (it reads this label) name that.
+// Other styles with gold give the dark and gold pair, so they keep the salon name.
+function tradeColourName() {
+  if (!TRADE) return;
+  const demoLook = (document.querySelector('input[name="stil"]:checked')?.value || 'dark') === 'dark';
+  const [deep, , , button] = TRADE_LOOK.dark_gold;
+  document.getElementById('farg3-name').textContent = demoLook ? 'Mörkblå & gul, som förslaget' : 'Svart & guld';
+  document.getElementById('farg3-swatch').style.background = demoLook ? `linear-gradient(135deg,${deep},${button})` : 'linear-gradient(135deg,#1A1A1A,#C9A84C)';
+}
+
 function updatePreview() {
+  tradeColourName();
   const { t, isDark } = previewTheme();
   const fval = document.querySelector('input[name="font"]:checked')?.value || 'modern';
   const f    = FONTS[fval];
