@@ -1,6 +1,8 @@
 // EW-FAILCLOSED-c (2026-12-24): cold review 2 of 240c850 (tests/review2-failclosed.test.mjs, merged in here) and the same
 // pattern next to it. Each R2 test was red on 1faf40a; the extra tests guard the fixes (atomic save, a check before every
-// mail, flag() = the SQL gates, the admin shows why sending is held, hand-send honours the pause).
+// mail, flag() = the SQL gates, the admin shows why sending is held, hand-send honours the pause). Review 3 of 92ac0c3
+// (tests/review3-failclosed.test.mjs, merged in below): the save is a compare-and-swap built on the JS reader, and a send
+// tick stays inside D1 Free's 50 queries per invocation.
 // Run: node --test tests/failclosed-c.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +28,7 @@ const racingDB = during => {
     ...env.DB,
     prepare(sql) {
       const real = env.DB.prepare(sql);
-      if (!/^INSERT (OR REPLACE )?INTO outreach_settings/.test(sql)) return real;
+      if (!/^(INSERT|UPDATE)\b[^;]*\boutreach_settings\b/.test(sql)) return real;   // any write to the settings row
       return { bind: (...a) => ({ run: async () => {
         if (once) { once = false; await during(); }
         return real.bind(...a).run();
@@ -67,7 +69,7 @@ test('R2-1 a Pausa and an automatic pause survive a racing save, and the racing 
   reset();
 });
 
-test('R2-1 the atomic save replaces a nested map whole: a removed egen gräns does not come back (no json_patch merge)', async () => {
+test('R2-1 a save replaces a nested map whole: a removed egen gräns does not come back (no json_patch merge)', async () => {
   reset();
   putSettings(JSON.stringify({ dayLimits: { '2027-01-07': 3, '2027-01-08': 4 }, emergencyStop: true }));
   assert.equal((await admin('outreach/settings', { dayLimits: { '2027-01-07': null } })).status, 200);
@@ -76,7 +78,7 @@ test('R2-1 the atomic save replaces a nested map whole: a removed egen gräns do
   reset();
 });
 
-test('R2-1 the save is one statement: an unreadable row still becomes the hold plus the change (no row = the change alone)', async () => {
+test('R2-1 an unreadable row still becomes the hold plus the change (no row = the change alone)', async () => {
   for (const json of ['{"emergencyStop":true', 'null', '[]', '"x"', '5', '{"a":1}x']) {
     reset(); putSettings(json);
     assert.equal((await admin('outreach/settings', { price: 2000 })).status, 200, json);
@@ -241,5 +243,106 @@ test('hand-send gives no picks while sending is paused (Pausa or an automatic pa
   const h = await (await stats('/api/stats/handsend?n=1')).json();
   assert.ok(!h.stopped && h.picks.length === 1, 'control: picks again after Starta igen ' + JSON.stringify(h.stopped));
   db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
+  reset();
+});
+
+// ── Review 3 of 92ac0c3 (each R3 test was red on 92ac0c3).
+// R3-1: the SQL CASE (json_valid/json_type) and the JS reader (settingsRow) disagreed on what an unreadable row is: a BLOB
+// row is held for the reader, but SQLite saw an object and json_set the patch on it, writing a clean row without the hold.
+test('R3-1 a BLOB row: held while unreadable, and a settings save keeps it held', async () => {
+  reset();
+  db.prepare('INSERT INTO outreach_settings (id, json) VALUES (1, ?)').run(new TextEncoder().encode('{"dailyMax":40}'));
+  assert.equal((await settingsNow()).emergencyStop, true, 'control: the reader treats the row as unreadable (held)');
+  assert.equal((await admin('outreach/settings', { price: 3500 })).status, 200);
+  const after = await settingsNow();
+  assert.equal(after.emergencyStop, true, 'a price save lifted the nödstopp of an unreadable row');
+  assert.equal(after.paused, true);
+  assert.equal(stored().price, 3500);
+  reset();
+});
+
+// R3-2: duplicate top-level keys. json_set changed the FIRST occurrence; JSON.parse keeps the LAST. So Nödstopp (and Pausa)
+// answered 200 but the reader still saw the old value.
+test('R3-2 Nödstopp on a row with a duplicate emergencyStop key really stops sending', async () => {
+  reset();
+  putSettings('{"emergencyStop":true,"emergencyStop":false}');
+  assert.equal((await settingsNow()).emergencyStop, false, 'control: the reader sees the last value');
+  assert.equal((await admin('outreach/stop', {})).status, 200);
+  assert.equal((await settingsNow()).emergencyStop, true, 'Nödstopp answered 200 but sending is not stopped');
+  reset();
+});
+test('R3-2 Pausa on a row with a duplicate paused key really pauses', async () => {
+  reset();
+  putSettings('{"paused":true,"paused":false}');
+  assert.equal((await admin('outreach/pause', {})).status, 200);
+  assert.equal((await settingsNow()).paused, true, 'Pausa answered 200 but sending is not paused');
+  reset();
+});
+
+test('the save gives up with nothing written when the row changes under it every time (never a blind write)', async () => {
+  reset();
+  putSettings(JSON.stringify({ emergencyStop: true, price: 1 }));
+  let bumps = 0;
+  const DB = { ...env.DB, prepare(sql) {
+    const real = env.DB.prepare(sql);
+    if (!/^UPDATE outreach_settings/.test(sql)) return real;
+    return { bind: (...a) => ({ run: async () => { putSettings(JSON.stringify({ emergencyStop: true, price: 100 + ++bumps })); return real.bind(...a).run(); } }) };
+  } };
+  const r = await admin('outreach/settings', { price: 3000 }, { ...env, DB });
+  assert.equal(r.status, 409, 'a clear error');
+  assert.match((await r.json()).error, /Inget sparades/);
+  assert.equal(bumps, 3, 'three tries');
+  assert.deepEqual(stored(), { emergencyStop: true, price: 103 }, 'the other writer\'s row is untouched');
+  const resume = await admin('outreach/resume', {}, { ...env, DB });
+  assert.equal(resume.status, 409, 'Starta igen does not lift the stop blind either');
+  assert.equal(stored().emergencyStop, true);
+  reset();
+});
+
+// R3-3: two extra D1 reads per mail (sendHold twice per row). On Workers Free (50 D1 queries per invocation, a batch = 1,
+// as tests/sec-d.test.mjs) a tick with 3 due rows took 49 queries on 1faf40a and 55 on 92ac0c3, so the 3rd row's second
+// hold read failed and the row waited. Now the row's reads and the first hold check are one batch.
+const budgetDB = limit => {
+  let n = 0;
+  const count = () => { if (++n > limit) throw new Error('Too many API requests by single Worker invocation'); };
+  const wrap = st => ({ bind: (...a) => wrap(st.bind(...a)), all: () => (count(), st.all()), first: c => (count(), st.first(c)), run: () => (count(), st.run()), raw: () => (count(), st.raw()), exec: () => st.exec() });
+  return { DB: { prepare: sql => wrap(env.DB.prepare(sql)), batch: l => (count(), env.DB.batch(l)) }, used: () => n };
+};
+test('R3-3 a tick with 3 due rows still sends all 3 within D1 Free\'s 50 queries', async () => {
+  reset();
+  for (let i = 0; i < 6; i++) w.addLead('559107000' + i, `Salong Tak ${i} AB`, `info@salong-tak${i}.se`, 'salon', 97 - i);
+  await w.tick('2026-12-28T05:00:00Z');   // plans the day (unlimited D1)
+  const planned = db.prepare("SELECT id FROM outreach_queue WHERE day = '2026-12-28' AND status = 'planned' ORDER BY id").all().map(r => r.id);
+  assert.ok(planned.length >= 3, 'control: at least 3 planned (' + planned.length + ')');
+  db.prepare("UPDATE outreach_queue SET planned_at = '2026-12-28T07:00:00.000Z' WHERE id IN (?, ?, ?)").run(planned[0], planned[1], planned[2]);
+  db.prepare("UPDATE outreach_queue SET planned_at = '2026-12-28T13:00:00.000Z' WHERE day = '2026-12-28' AND status = 'planned' AND id NOT IN (?, ?, ?)").run(planned[0], planned[1], planned[2]);
+  const b = budgetDB(50);
+  const n0 = net.mails.length;
+  await w.tick('2026-12-28T07:02:00Z', { ...env, DB: b.DB });
+  assert.equal(net.mails.length - n0, 3, `only ${net.mails.length - n0} of 3 due mails went out (${b.used()} D1 queries tried)`);
+  assert.ok(b.used() <= 45, 'clearly under 50: ' + b.used());
+  reset();
+});
+
+test('a D1 error on the hold read holds the rest of the tick and is logged as a D1 error, not as a nödstopp', async () => {
+  reset();
+  for (let i = 0; i < 3; i++) w.addLead('559107100' + i, `Salong Fel ${i} AB`, `info@salong-fel${i}.se`, 'salon', 95 - i);
+  await w.tick('2027-01-05T05:00:00Z');
+  const planned = db.prepare("SELECT count(*) n FROM outreach_queue WHERE day = '2027-01-05' AND status = 'planned'").get().n;
+  assert.ok(planned >= 2, 'control: ' + planned);
+  const orig = globalThis.fetch;
+  let broke = false;
+  globalThis.fetch = async (url, init) => {
+    const res = await orig(url, init);
+    if (!broke && String(url && url.url || url).includes('mail.test')) { broke = true; w.failOn(/FROM outreach_settings/); }
+    return res;
+  };
+  const n0 = net.mails.length, e0 = w.errors.length;
+  try { await w.tick('2027-01-05T13:55:00Z'); } finally { globalThis.fetch = orig; w.failOn(null); }
+  assert.ok(broke);
+  assert.equal(net.mails.length - n0, 1, 'held after the read failed');
+  const logged = w.errors.slice(e0).join('\n');
+  assert.match(logged, /D1-fel/); assert.doesNotMatch(logged, /nödstopp/);
+  assert.equal(db.prepare("SELECT count(*) n FROM outreach_queue WHERE day = '2027-01-05' AND status = 'planned'").get().n, planned - 1, 'the rest wait in the queue');
   reset();
 });
