@@ -302,15 +302,18 @@ test('fail closed: a missing or odd value never makes a row mailable, a missing 
   assert.equal(Q.gateListRows(Q.GATE_FIELDS, [noId], ctx)[0], null);
   assert.equal(Q.ownCache.size(), 0);
   // Odd ids (negative, not whole, a text, past OWN_MAX_ID) are not remembered and give the same answers; a bigger id grows the
-  // room and keeps what was there.
+  // room and keeps what was there (while it is still in the list: EW-GATE-ISOLATE-b drops ids that left the list, see
+  // tests/gate-isolate-erase.test.mjs).
   Q.ownCache.clear();
   const ids = [-1, 1.5, '7', Q.OWN_MAX_ID, Q.OWN_MAX_ID + 5, NaN, null];
   const odd = ids.map(id => toRow({ ...ok, id }));
   assert.deepEqual(Q.gateListRows(COLS, odd, ctx), ids.map(() => null));
   assert.equal(Q.ownCache.size(), 0);
   Q.gateListRows(COLS, [toRow({ ...ok, id: 3 })], ctx);
-  Q.gateListRows(COLS, [toRow({ ...ok, id: 100000 }), toRow({ ...ok, id: 4, email: 'anna.svensson@x.se' })], ctx);
+  const three = Q.ownCache.entry(3);
+  Q.gateListRows(COLS, [toRow({ ...ok, id: 100000 }), toRow({ ...ok, id: 3 }), toRow({ ...ok, id: 4, email: 'anna.svensson@x.se' })], ctx);
   assert.equal(Q.ownCache.size(), 3);
+  assert.equal(Q.ownCache.entry(3), three, 'the room grew and kept id 3');
   assert.deepEqual(Q.gateListRows(COLS, [3, 4, 100000].map(id => toRow({ ...ok, id })), ctx), [null, null, null], 'id 4 changed back: a miss');
   // Any gate column missing still refuses the list.
   assert.throws(() => Q.gateListRows(COLS.filter(c => c !== 'website'), [], ctx), /lacks website/);
