@@ -4,6 +4,7 @@
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
 import { displayName, displayStreet, mapStreet } from './names.js';
+import { BOOKING_HOSTS } from './booking-hosts.js';
 // ew-deliver.mjs (vault) reads the map rule from here, so a delivered page's map asks for the same place as the demo's
 export { mapStreet };
 
@@ -21,14 +22,24 @@ export function demoSlug(company) {
 }
 
 // Booking pages we link as the salon's own (the Places "website" of a salon without a site is often this). 2026-12-17
-const BOOKING_HOSTS = /(^|\.)bokadirekt\.se$/;
-export function bookingUrl(website) {
+// EW-BOOKING-SITES (2026-12-24): every booking host the lead scoring knows (src/booking-hosts.js), not only Bokadirekt, so
+// the "Bara bokningssida" leads (Booksy, Timma, Fresha ...) get buttons to their own page. The exact host or a subdomain
+// of it, never a login/admin page or subdomain, never a bare home or language page. Same rule in enkel-webb-formular.html.
+const BOOKING_HOST_LIST = Object.keys(BOOKING_HOSTS);
+const BOOKING_ADMIN_SUB = /^(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i;
+const BOOKING_ADMIN_PATH = /\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)(\/|$)/i;
+export function bookingHost(website) {
   try {
     const u = new URL(String(website || ''));
+    const host = u.hostname.toLowerCase();
+    const base = BOOKING_HOST_LIST.find(h => host === h || host.endsWith('.' + h));
     // no user name or password in the link (EW-FORM-HTTPS, 2026-12-23): it would stand on every booking button
-    return u.protocol === 'https:' && !u.username && !u.password && BOOKING_HOSTS.test(u.hostname) && u.pathname.length > 1 ? u.href : null;
+    if (u.protocol !== 'https:' || u.username || u.password || !base || BOOKING_ADMIN_SUB.test(host)) return null;
+    if (u.pathname.length <= 1 || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(u.pathname) || BOOKING_ADMIN_PATH.test(u.pathname)) return null;
+    return { url: u.href, host: base, platform: BOOKING_HOSTS[base] };
   } catch { return null; }
 }
+export function bookingUrl(website) { const b = bookingHost(website); return b ? b.url : null; }
 
 // One-click order (2026-12-17): the existing order form, pre-filled through its URL parameters (namn, telefon, adress, paket).
 const BRANSCH_FOR_KIND = { trades: 'el', plumbing: 'vvs', painting: 'maleri' };
@@ -160,7 +171,7 @@ function neutralRow(row) {
   const type = isBarber(r) ? 'barber' : isNails(r) ? 'nails' : isBeauty(r) ? 'beauty' : 'salon';
   const n = { kind: r.kind, name: NEUTRAL_NAME[type] || 'Företaget', city: 'Orten', street: displayStreet(r.street) ? 'Gatan 1' : '',
     postcode: String(r.postcode || '').trim() ? '12345' : '', phone: /^\+46\d{6,12}$/.test(String(r.phone || '')) ? '+46701234567' : null,
-    phone_display: null, website: bookingUrl(r.website) ? 'https://www.bokadirekt.se/places/foretaget-1' : '', slug: 'foretaget' };
+    phone_display: null, website: bookingHost(r.website) ? `https://www.${bookingHost(r.website).host}/foretaget-1` : '', slug: 'foretaget' };
   if (r.delivery) n.delivery = true;
   const nType = isBarber(n) ? 'barber' : isNails(n) ? 'nails' : isBeauty(n) ? 'beauty' : 'salon';
   if (nType !== type) throw new Error(`Guard page is a ${nType} page for a ${type} lead`);   // the check would test the wrong page
@@ -222,8 +233,10 @@ function salonPage(template, { name: rawName, city, street: rawStreet, postcode,
   sub(/Storgatan 22<br>\s*652 24 Karlstad<br>\s*Sverige/, String(street || '').trim() ? `${st}<br>\n          ${String(postcode || '').trim() ? pc + ' ' : ''}${town}` : town, 'address');
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;
   sub(/<a href="tel:\+46544567890">[^<]*<\/a>/, tel ? `<a href="tel:${tel}">${put(esc(phone_display || tel))}</a>` : 'Ert telefonnummer', 'phone');
-  const book = bookingUrl(website);
-  if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${put(esc(book))}"`, 'booking links');
+  const book = bookingHost(website);
+  if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${put(esc(book.url))}"`, 'booking links');
+  // A page on another booking site must not say "Boka via Bokadirekt" (EW-BOOKING-SITES 2026-12-24): the button says "Boka tid"
+  if (book && book.host !== 'bokadirekt.se') sub(/Boka via Bokadirekt/g, 'Boka tid', 'booking button name');
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');
   sub(/<p class="section-body">Drop-in välkomnas\.[^<]*<\/p>/, '', 'drop-in claim');

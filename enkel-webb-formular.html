@@ -1195,12 +1195,20 @@ document.querySelectorAll('input[name="paket"]').forEach(r => r.addEventListener
 // ══════════════════════════════════════════
 function getParam(k) { return new URLSearchParams(window.location.search).get(k) || ''; }
 // Bokningslänken från demon (?bokning=): demons bokningsknappar går dit, så samma länk fylls i här (EW-DEMO-WALK 2026-12-24).
-// Bara en https-sida på Bokadirekt (samma regel som demon, src/demo.js bookingUrl). Inte för hantverkare: där är fältet "Område".
+// Bara en https-sida på en bokningssajt (samma regel som demon, src/demo.js bookingHost). Inte för hantverkare: där är fältet "Område".
+// Bokningssajterna = src/booking-hosts.js (EW-BOOKING-SITES 2026-12-24; tests/demo-booking-sites.test.mjs håller listorna lika).
+const FORM_BOOKING_HOSTS = ['bokadirekt.se', 'timma.se', 'fresha.com', 'treatwell.se', 'vagaro.com', 'bokamera.se', 'boka.se',
+  'planway.com', 'bokning.nu', 'zoezi.se', 'cliento.com', 'booksy.com', 'voady.se'];
 function bookingParam() {
   if (TRADE) return '';
   try {
     const u = new URL(getParam('bokning'));
-    return u.protocol === 'https:' && /(^|\.)bokadirekt\.se$/i.test(u.hostname) && u.pathname.length > 1 && !u.username && !u.password ? u.href : '';
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || u.username || u.password || !FORM_BOOKING_HOSTS.some(h => host === h || host.endsWith('.' + h))) return '';
+    if (/^(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i.test(host)) return '';
+    if (u.pathname.length <= 1 || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(u.pathname)) return '';
+    if (/\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)(\/|$)/i.test(u.pathname)) return '';
+    return u.href;
   } catch { return ''; }
 }
 

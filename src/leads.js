@@ -1,5 +1,6 @@
 // Logik för att hitta och bedöma frisörsalonger.
 // Ren JavaScript utan beroenden: används av Workern och av tests/leads.test.mjs.
+import { BOOKING_HOSTS } from './booking-hosts.js';
 
 // Kända kedjor. Fler läggs till automatiskt när du markerar en post som "Kedja" i admin.
 export const KNOWN_CHAINS = [
@@ -11,12 +12,7 @@ const GENERIC = new Set(['salong', 'salon', 'frisor', 'frisör', 'frisören', 'f
   'hårsalong', 'studio', 'barber', 'barbershop', 'barbers', 'shop', 'klipp', 'klippet', 'och', 'the', 'by', 'design',
   'beauty', 'hairdesign', 'hårdesign', 'harvard', 'hårvård', 'ab', 'hb', 'aktiebolag', 'handelsbolag', 'kommanditbolag', 'i', 'pa', 'på', 'de', 'la', 'le', 'for', 'för']);
 
-// Plattformar som betyder "ingen egen hemsida".
-const BOOKING_HOSTS = {
-  'bokadirekt.se': 'Bokadirekt', 'timma.se': 'Timma', 'fresha.com': 'Fresha', 'treatwell.se': 'Treatwell',
-  'vagaro.com': 'Vagaro', 'bokamera.se': 'BokaMera', 'boka.se': 'Boka.se', 'planway.com': 'Planway',
-  'bokning.nu': 'Bokning.nu', 'zoezi.se': 'Zoezi', 'cliento.com': 'Cliento', 'booksy.com': 'Booksy', 'voady.se': 'Voady',
-};
+// Plattformar som betyder "ingen egen hemsida": src/booking-hosts.js (samma lista som demons bokningsknappar, EW-BOOKING-SITES 2026-12-24).
 const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com', 'linkedin.com'];
 const NOT_HAIR = /(nagel|naglar|nail|frans|lash|brow|\bspa\b|skönhet|skonhet|massage|tatuer|tattoo|hudvård|hudvard|klinik|solarium|piercing)/i;
 const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff)/i;
