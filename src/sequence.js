@@ -3,10 +3,11 @@
 // Unknown is always "skip" with a reason that is logged. No sending happens here.
 
 import { wrongTrade } from './leads.js';
-import { blockedEmail, FIRST_WEB } from './outreach.js';
+import { blockedValid, FIRST_WEB, validEmail } from './outreach.js';
 import { holdReason as mailHostHold } from './mailhost.js';
 import * as SC from './sendcal.js';
 import { isNetLimit } from './netbudget.js';
+import { OwnReadings, tenDigits } from './suppress.js';
 
 // Follow-ups (part 6): step 1 = 5 eligible send days after the first mail, step 2 = 10 after step 1, then closed.
 // Off by default: Oliver 2026-12-18 (card ew-texts-in-your-name): "Mail them once" -> settings.followUps = 0.
@@ -71,9 +72,24 @@ export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
 // The checks, their order and their answers are as before; each one does less work (tests/gate-cpu.test.mjs).
 const NO_LIST = Object.freeze([]);   // frozen: outreach.js builds its lookup once, not on every call
 // Without ctx.blocklist / ctx.contacted it reads them as empty: callers check ctxProblem first (decide, leadGate, gateLeadRows).
-export function staticGate(lead, ctx = {}) {
+// EW-GATE-ISOLATE (2026-12-24): the same checks in the same order, in three parts, so the admin's lead list can remember
+// the two parts that read only the company's own fields (gateListRows below):
+//   ownStart(lead)       source, org.nr, e-mail present, personal address, e-mail form   reads source, org_nr, email
+//   listPart(lead, ctx)  spärrlista, nej tack, already mailed                          reads the lists in ctx (never remembered)
+//                        and the lead's org_nr, email, website, norm_name; the matcher's readings of org_nr, email and
+//                        website (suppress.js OwnReadings) can be remembered, the lists never
+//   ownEnd(lead)         chain, name of another trade                                 reads chain, kind, name
+//   then the mail-server hold, which reads the clock (ctx.now; never remembered).
+// The e-mail form test was blockedEmail's first step; it is the last own-text check before the lists, so the order of
+// the answers is as before (tests/gate-isolate.test.mjs compares every path with the code as at 796b588).
+export const OWN_START_FIELDS = Object.freeze(['source', 'org_nr', 'email']);
+export const OWN_END_FIELDS = Object.freeze(['chain', 'kind', 'name']);
+export const OWN_READ_FIELDS = Object.freeze(['org_nr', 'email', 'website']);
+// The org.nr's last 10 digits; a text of exactly 10 digits is its own answer (no regex for the usual form).
+const orgDigits = v => tenDigits(v) ? v : String(v || '').replace(/\D/g, '').slice(-10);
+function ownStart(lead) {
   if (lead.source !== 'scb') return 'inte från SCB:s register (ingen registrerad företagsadress)';
-  const org = String(lead.org_nr || '').replace(/\D/g, '').slice(-10);
+  const org = orgDigits(lead.org_nr);
   // isLegalEntityNr(org) for an org that is already digits only and at most 10 long.
   if (org.length !== 10 || !(Number(org[2]) >= 2)) return 'inte en juridisk person (enskild firma)';
   // AB (5...) and HB/KB (9...): the first digit of the org number shows the group [Bolagsverket's numbering].
@@ -81,13 +97,31 @@ export function staticGate(lead, ctx = {}) {
   // Approved corporate address: the e-mail must be the one SCB has registered for the company (stored at import).
   if (!lead.email) return 'ingen e-post';
   if (personalAddress(lead.email)) return 'personlig e-postadress (bara allmänna företagsadresser)';
-  const email = String(lead.email).trim().toLowerCase();
-  const b = blockedEmail(lead, ctx.blocklist || NO_LIST, email);
+  if (!validEmail(String(lead.email).trim().toLowerCase())) return 'ogiltig e-post';
+  return null;
+}
+// Only after ownStart passed (source 'scb', a 10-digit org.nr, an e-mail that passed validEmail). own: see gateListRows.
+function listPart(lead, ctx, own) {
+  const org = orgDigits(lead.org_nr), email = String(lead.email).trim().toLowerCase();
+  const b = blockedValid(lead, ctx.blocklist || NO_LIST, email, own);
   if (b) return b;
   if ((ctx.step || 0) === 0 && ctx.contacted && (ctx.contacted.has(org) || ctx.contacted.has(email))) return 'företaget har redan fått mejl';
+  return null;
+}
+function ownEnd(lead) {
   if (flag(lead.chain)) return 'kedja';   // flag, not Number (EW-FAILCLOSED-b): Number('ja') is NaN, read as "not a chain"
   // Computed from the name at send time, so rows imported before this rule are held too (W46b, 2026-12-22).
   if (wrongTrade(lead)) return 'namnet tyder på annan bransch';
+  return null;
+}
+export const gateParts = Object.freeze({ ownStart, ownEnd, listPart });   // for tests/gate-isolate.test.mjs
+export function staticGate(lead, ctx = {}) {
+  const own = ownStart(lead);
+  if (own) return own;
+  const b = listPart(lead, ctx);
+  if (b) return b;
+  const end = ownEnd(lead);
+  if (end) return end;
   // The address's domain has no mail server (cached lookup, src/mailhost.js, EW-MXGATE 2026-12-23). ctx.now set = only a
   // fresh result holds; an old one is looked up again before the next pick.
   const mh = mailHostHold(lead, ctx.now);
@@ -138,14 +172,72 @@ export function gateListRows(cols, rows, ctx) {
   const at = GATE_FIELDS.map(k => cols.indexOf(k));
   const missing = GATE_FIELDS.filter((k, i) => at[i] < 0);
   if (missing.length) throw new Error('gateListRows: the list lacks ' + missing.join(', '));
+  // A missing block list or "already mailed" set holds every row it would list, as in gateLeadRows (EW-GATE-ISOLATE: this
+  // path called staticGate without asking, and staticGate reads a missing list as empty).
+  const bad = ctxProblem(ctx);
+  // One object literal with the GATE_FIELDS keys in their order (EW-GATE-ISOLATE, 2026-12-24): filled key by key through
+  // r[GATE_FIELDS[i]] it cost one slow keyed store per field and row, and gave staticGate's reads no fixed shape.
+  // tests/gate-isolate.test.mjs checks that these are exactly GATE_FIELDS.
+  const [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17] = at;
+  const ci = cols.indexOf('id');   // only to find a remembered entry; without it nothing is remembered
+  if (ci >= 0) ownRoom(rows, ci);
   const out = new Array(rows.length);
   for (let j = 0; j < rows.length; j++) {
-    const a = rows[j], r = {};
-    for (let i = 0; i < at.length; i++) r[GATE_FIELDS[i]] = a[at[i]];
-    out[j] = gateShown(r) ? staticGate(r, ctx) : r.source !== 'scb' || r.emailed ? null : false;
+    const a = rows[j];
+    const r = { source: a[c0], emailed: a[c1], email_ok: a[c2], interested: a[c3], ordered: a[c4], do_not_call: a[c5], chain: a[c6],
+      wrong_reason: a[c7], outcome: a[c8], web_status: a[c9], org_nr: a[c10], email: a[c11], website: a[c12], kind: a[c13], name: a[c14],
+      norm_name: a[c15], mail_host: a[c16], mail_host_at: a[c17] };
+    if (!gateShown(r)) { out[j] = r.source !== 'scb' || r.emailed ? null : false; continue; }
+    if (bad) { out[j] = bad; continue; }
+    // staticGate(r, ctx), with the own-text parts taken from OWN when the row's own fields are the same as last time.
+    const id = ci < 0 ? undefined : a[ci];
+    let o = Number.isInteger(id) && id >= 0 && id < OWN.length ? OWN[id] : undefined;
+    if (o === undefined || o.source !== r.source || o.org_nr !== r.org_nr || o.email !== r.email || o.website !== r.website
+      || o.chain !== r.chain || o.kind !== r.kind || o.name !== r.name) {
+      o = new OwnEntry(r);
+      if (Number.isInteger(id) && id >= 0 && id < OWN.length) OWN[id] = o;
+    }
+    let g = o.start || listPart(r, ctx, o);
+    if (!g) {
+      if (o.end === undefined) o.end = ownEnd(r);
+      g = o.end || mailHostHold(r, ctx.now);
+    }
+    out[j] = g || null;
   }
   return out;
 }
+// The own-text answers of the list's rows (ownStart, ownEnd) and the matcher's readings (suppress.js OwnReadings), kept per
+// lead id for the next list in the same isolate (EW-GATE-ISOLATE, 2026-12-24: the admin's list reloads after every save,
+// and working them out again cost about 4 of the gate's 6 ms warm at 5 000 leads). An entry is used only when the row's
+// source, org_nr, email, website, chain, kind and name are all === the values it was worked out from, and those parts read
+// nothing else (tests/gate-isolate.test.mjs spies on them), so it is the same answer as working it out again: a changed
+// field is a miss, never a stale answer. Nothing that a nej tack, a block, a sent mail, a setting or the clock changes is
+// kept: listPart and the mail-server hold run for every listed row on every request.
+// An array by lead id (a Map's inserts cost ~1.4 ms cold at 5 000 leads), grown to the largest id in the list, at most
+// OWN_MAX_ID: a lead with a bigger id is worked out every time, the same answer.
+let OWN = [];
+export const OWN_MAX_ID = 1 << 18;
+function ownRoom(rows, ci) {
+  let max = -1;
+  for (let j = 0; j < rows.length; j++) { const id = rows[j][ci]; if (Number.isInteger(id) && id > max && id < OWN_MAX_ID) max = id; }
+  if (max < OWN.length) return;
+  let n = 8192;
+  while (n <= max) n *= 2;
+  const next = new Array(Math.min(n, OWN_MAX_ID));
+  for (let i = 0; i < OWN.length; i++) if (OWN[i] !== undefined) next[i] = OWN[i];
+  OWN = next;
+}
+// One entry: the values it was worked out from, ownStart's answer, ownEnd's (undefined = not worked out yet), and, as an
+// OwnReadings, the matcher's readings (one object per lead: the first list in an isolate pays for it).
+class OwnEntry extends OwnReadings {
+  constructor(r) {
+    super();
+    this.source = r.source; this.org_nr = r.org_nr; this.email = r.email; this.website = r.website;
+    this.chain = r.chain; this.kind = r.kind; this.name = r.name;
+    this.start = ownStart(r); this.end = undefined;
+  }
+}
+export const ownCache = { size: () => OWN.reduce(n => n + 1, 0), clear: () => { OWN = []; } };   // for tests
 
 // General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
 // e.g. anna.svensson@ or a_svensson@, unless one part is a generic word [Atlas's rule, 2026-12-18].

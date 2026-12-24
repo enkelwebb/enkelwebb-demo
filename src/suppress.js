@@ -14,9 +14,17 @@ import { emailDomain, fold, isLegalEntityNr, isSharedHost } from './leads.js';
 
 export const REASONS = ['optout', 'erasure'];
 
+// A text of exactly 10 ASCII digits, the form SCB's rows have (EW-GATE-ISOLATE, 2026-12-24): orgTen's answer for it, and the
+// send gate's (sequence.js orgDigits), is the text itself, so both skip the trim and the regex for it.
+export function tenDigits(v) {
+  if (typeof v !== 'string' || v.length !== 10) return false;
+  for (let i = 0; i < 10; i++) { const c = v.charCodeAt(i); if (c < 48 || c > 57) return false; }
+  return true;
+}
 // The 10 digits of an org.nr in any form people write it: 559123-4567, 559123 4567, 16559123-4567 (SCB's 12 digits) and the
 // VAT number SE559123456701 (EW-SUPPRESS-RED 2026-12-23: the VAT form became a wrong key, 9123456701, and blocked nobody).
 export function orgTen(v) {
+  if (tenDigits(v)) return v;
   const s = String(v == null ? '' : v).trim(), d = s.replace(/\D/g, '');
   if (d.length === 12 && /^se/i.test(s) && d.endsWith('01')) return d.slice(0, 10);
   return d.length === 12 && d.startsWith('16') ? d.slice(2) : d;
@@ -240,24 +248,35 @@ export function gateMatcher(list) {
   }
   return matcherOf(orgs, doms);
 }
+// mailDomain for an address whose part after the last '@' is a plain host (almost all): that part is its answer, so the
+// address is not cut and lower-cased twice more (EW-GATE-CPU, 2026-12-23).
+const mailHost = e => {
+  const s = String(e == null ? '' : e).trim().toLowerCase(), at = s.lastIndexOf('@');
+  return (at >= 0 && plainHost(s.slice(at + 1))) || mailDomain(s);
+};
+// The matcher's three readings of a company's own text (EW-GATE-ISOLATE, 2026-12-24), filled on first use: ten =
+// orgTen(org_nr), host = mailHost(email), site = normDomain(website) or null (undefined = not read yet). sequence.js
+// gateListRows keeps one per lead for the next list and hands it back only while that lead's org_nr, email and website are
+// the same values (it has no orgNr/orgnr/epost fields). It holds nothing from a list: the key sets are read on every call.
+export class OwnReadings { constructor() { this.ten = undefined; this.host = undefined; this.site = undefined; } }
 function matcherOf(orgs, doms) {
   if (!orgs.size && !doms.size) return () => null;
-  // mailDomain for an address whose part after the last '@' is a plain host (almost all): that part is its answer, so the
-  // address is not cut and lower-cased twice more (EW-GATE-CPU, 2026-12-23).
-  const mailHost = e => {
-    const s = String(e == null ? '' : e).trim().toLowerCase(), at = s.lastIndexOf('@');
-    return (at >= 0 && plainHost(s.slice(at + 1))) || mailDomain(s);
-  };
   // The Set lookup first, the dearer checks only on a hit (EW-SEC-d-c, CPU). Same answers: orgKey is orgTen plus the
   // legal-person check, siteHost is normDomain minus platforms and free mail, and both are tests on the same value.
-  return lead => {
+  // own: an OwnReadings for this same lead, or anything else (a filter's index too) for none.
+  return (lead, own) => {
+    const o = own instanceof OwnReadings ? own : null;
     if (orgs.size) {
-      const ten = orgTen(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
+      let ten = o ? o.ten : undefined;
+      if (ten === undefined) { ten = orgTen(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr)); if (o) o.ten = ten; }
       if (orgs.has(ten) && ten.length === 10 && isLegalEntityNr(ten)) return 'org';
     }
     if (!doms.size) return null;
-    if (ownKeyUnder(doms, mailHost(lead && (lead.email ?? lead.epost)))) return 'domain';
-    const site = lead && lead.website ? normDomain(lead.website) : null;
+    let host = o ? o.host : undefined;
+    if (host === undefined) { host = mailHost(lead && (lead.email ?? lead.epost)); if (o) o.host = host; }
+    if (ownKeyUnder(doms, host)) return 'domain';
+    let site = o ? o.site : undefined;
+    if (site === undefined) { site = lead && lead.website ? normDomain(lead.website) : null; if (o) o.site = site; }
     return site && ownKeyUnder(doms, site) && !isPlatform(site) && !isFree(site) ? 'site' : null;
   };
 }
