@@ -2012,7 +2012,15 @@ $('#imp-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar
 $('#ver-go').addEventListener('click', async () => {
   if (busy) return;
   busy = true; stopFlag = false; $('#ver-go').disabled = true; $('#ver-status').classList.remove('hidden');
-  try { await verifyLoop('#ver-bar', '#ver-prog'); await verifyGoogleLoop('#ver-bar', '#ver-prog'); await loadLeads(); toast('Klart'); } catch (e) { toast(e.message, true); }
+  try {
+    await verifyLoop('#ver-bar', '#ver-prog');
+    const g = {};
+    await verifyGoogleLoop('#ver-bar', '#ver-prog', undefined, g);
+    await loadLeads();
+    // 'Klart' only when everything was checked: otherwise the loop's 'N hann inte kontrolleras ... Kör igen senare.' stays up
+    // (EW-D1-BUDGET review c).
+    if (!g.left) toast('Klart');
+  } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); }
 });
 $('#add-form').addEventListener('submit', async e => {
@@ -2114,7 +2122,7 @@ async function gSearch(stack, maxReq, onProg) {
   }
   return { found, leaves, pending: stack, used, err };
 }
-async function verifyGoogleLoop(barSel, textSel, area) {
+async function verifyGoogleLoop(barSel, textSel, area, res = {}) {
   const todo = S.leads.filter(l => l.source === 'google' && l.live && !l.web_checked_at && !l.chain && (!area || l.area === area));
   const total = todo.length;
   let done = 0, left = 0;
@@ -2134,6 +2142,7 @@ async function verifyGoogleLoop(barSel, textSel, area) {
     setProg(barSel, textSel, done / total, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}. ${msg}`);
     toast(msg, true);
   }
+  res.left = left;   // how many were not finished, for a caller that would otherwise say 'Klart' over the warning
   return done;
 }
 $('#g-form').addEventListener('submit', async e => {

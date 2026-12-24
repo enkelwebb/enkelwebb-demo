@@ -790,6 +790,7 @@ async function googleFindSite(env, body) {
     // Capped at the whole budget so a company is never starved; a fresh invocation always starts it.
     const need = Math.min(NET_BUDGET, (row.place_id ? 0 : 1) + 1 + L.checkMaxFetches(row));
     if (netLeft(env) < need) { out.unfinished = rows.slice(rows.indexOf(row)).map(r => r.id); break; }
+    const before = netLeft(env);
     try {
       let pid = row.place_id;
       if (!pid) {
@@ -811,8 +812,21 @@ async function googleFindSite(env, body) {
       }
       let r;
       try { r = await L.checkLead({ ...row, website }, netOf(env)); } catch (e) {
-        if (isNetLimit(e)) throw e;
-        r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+        if (!isNetLimit(e)) r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+        else if (before < NET_BUDGET) throw e;   // others used part of the budget: it goes first next time
+        else {
+          // It ran out with the whole budget to itself (redirect hops count too), so it may never fit one invocation and
+          // would stay unfinished, its details call charged again on every tick or click (EW-D1-BUDGET review c, the
+          // R1/L4 pattern): the first time it waits, the second time it is set aside as 'unchecked' with web_checked_at
+          // and google_checked_at set. Never 'none': Google lists a website, so it must never become mailable.
+          let info = {}; try { info = JSON.parse(row.web_info || '{}') || {}; } catch { /* tom */ }
+          const stops = (Number(info.netStops) || 0) + 1;
+          if (stops < 2) {
+            await env.DB.prepare('UPDATE leads SET web_info = ? WHERE id = ?').bind(JSON.stringify({ ...info, netStops: stops }), row.id).run();
+            throw e;
+          }
+          r = { web_status: 'unchecked', info: { error: 'kontrollen ryms inte i en körning (för många anrop utåt)' } };
+        }
       }
       const googleHost = L.hostOf(website);
       const own = u => (u && L.hostOf(u) !== googleHost ? u : null); // Googles egen länk sparas inte
