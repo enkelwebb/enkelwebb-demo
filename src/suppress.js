@@ -309,9 +309,15 @@ export async function backfillSuppress(db) {
 // company is held by this table: the nightly job deletes a lead that said nej tack (or "kontakta inte") when
 //   - it has not ordered (an order is a contract and is kept), and
 //   - the mark is at least a day old (a misclick can be undone in the admin the same day with the row intact), and
-//   - every key the row gives (org.nr, company e-mail domain) is already on the list, so a refill or import of the same
-//     company, by org.nr or by domain, is still refused. A row that gives no key (no AB/HB/KB number, free mailbox) is
-//     the only block there is, so it stays (the 6-month job then keeps only name, phone and ort; leads.js RETENTION_SQL).
+//   - every key the row gives (org.nr, company e-mail domain, its own website host) is already on the list, so a refill
+//     or import of the same company, by org.nr, by e-mail domain or by website (a Google/OSM row with only the site), is
+//     still refused. A row that gives no key (no AB/HB/KB number, free mailbox, no own site) is the only block there is,
+//     so it stays (the 6-month job then keeps only name, phone and ort; leads.js RETENTION_SQL).
+// The website key is read as Nej tack writes it (worker.js suppressLead, EW-SEC-d-b): a host another company in the
+// leads also has is not this firm's own and gives no key; the company's own second record (same org.nr or same name
+// without the legal form) does not make it shared (EW-NEJ-MINIMAL-b, 2026-12-24: the first version read only org.nr and
+// e-mail, so a lead whose own site was off the list was deleted and the same salon could come back by its website).
+// The leads with a website are read only for a row whose site key alone is missing (almost never), not every night.
 // The nightly batch after this removes its mail log, queue, calls and demos and keeps the events without the lead.
 // Answer: the number of lead rows deleted.
 export const OPTED_OUT_SQL = `coalesce(ordered, 0) = 0 AND (coalesce(do_not_call, 0) = 1 OR coalesce(outcome, '') IN ('no_contact', 'not_interested'))
@@ -319,8 +325,19 @@ export const OPTED_OUT_SQL = `coalesce(ordered, 0) = 0 AND (coalesce(do_not_call
 export async function pruneOptedOut(db, list) {
   if (!list || !list.length) return 0;
   const have = new Set(list.map(r => r.kind + ' ' + r.key));
-  const rows = (await db.prepare(`SELECT id, org_nr, email FROM leads WHERE ${OPTED_OUT_SQL}`).all()).results;
-  const ids = rows.filter(r => { const k = suppressKeys(r); return k.length && k.every(x => have.has(x.kind + ' ' + x.key)); }).map(r => r.id);
+  const held = keys => keys.length > 0 && keys.every(x => have.has(x.kind + ' ' + x.key));
+  const rows = (await db.prepare(`SELECT id, org_nr, norm_name, email, website FROM leads WHERE ${OPTED_OUT_SQL}`).all()).results;
+  const ids = [];
+  let index = null;
+  for (const r of rows) {
+    const keys = suppressKeys(r);
+    if (held(keys)) { ids.push(r.id); continue; }
+    // Only the website key off the list: it may be a host other companies share (then Nej tack kept no key for it).
+    const site = siteHost(r.website);
+    if (!site || have.has('domain ' + site) || !held(keys.filter(x => !(x.kind === 'domain' && x.key === site)))) continue;
+    index ??= siteIndex((await db.prepare("SELECT id, org_nr, norm_name, email, website FROM leads WHERE coalesce(website, '') <> ''").all()).results);
+    if (held(suppressKeys(r, index))) ids.push(r.id);
+  }
   const stmts = ids.map(id => db.prepare('DELETE FROM leads WHERE id = ?').bind(id));
   // 500 per batch: a batch is one query against D1's 50 per invocation (EW-SEC-b).
   for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500));

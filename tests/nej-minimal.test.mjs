@@ -188,3 +188,55 @@ test('pure helper: nothing on the list, nothing deleted', async () => {
   assert.equal(typeof S.pruneOptedOut, 'function');
   assert.equal(await S.pruneOptedOut({ prepare() { throw new Error('must not read'); } }, []), 0);
 });
+
+// EW-NEJ-MINIMAL-b (2026-12-24): the company's own website is a key too (EW-SUPPRESS-RED), so the row goes only when that key
+// is on the list as well. Its own second record (the Google row without AB) does not make the site "shared"; a host another
+// firm really uses gives no key, and then org.nr + e-mail domain are the whole block.
+test('own website: the row goes only when the site key is held; the second record stays blocked by it', async () => {
+  const S = await import(SRC + 'src/suppress.js');
+  const t = await start();
+  PAGE = [B];
+  await t.refill();
+  const idB = t.idOf(B.orgNr);
+  t.db.prepare("UPDATE leads SET website = 'https://www.betafrisor.se/' WHERE id = ?").run(idB);
+  // The same salon found again on Google: no org.nr, no e-mail, same site, name without "AB".
+  t.db.prepare("INSERT INTO leads (source, source_id, name, norm_name, website, city) VALUES ('osm', 'g1', 'Beta Frisör', 'beta frisor', 'https://betafrisor.se', 'Sandviken')").run();
+  const idG = t.db.prepare("SELECT id FROM leads WHERE source_id = 'g1'").get().id;
+  await t.admin(`leads/${idB}`, { outcome: 'no_contact', do_not_call: true });
+  const keys = supRows(t.db).map(r => r.kind + ' ' + r.key);
+  assert.ok(keys.includes('domain betafrisor.se'), 'Nej tack kept the own site (its second record is the same firm): ' + keys);
+
+  // Oliver took the site key back: org.nr + beta.se alone would let the Google row's salon come back by its site, so B stays.
+  await t.admin('suppress/delete', { kind: 'domain', key: 'betafrisor.se' });
+  age(t, [idB, idG]);
+  await night(t);
+  assert.ok(t.db.prepare('SELECT 1 FROM leads WHERE id = ?').get(idB), 'kept while its own site is off the list');
+
+  // Site key back on the list: B goes, the second record stays (it said nothing) but is held by the site key.
+  await t.admin('suppress/add', { rows: [{ orgnr: '', email: '', domain: 'betafrisor.se', reason: 'nej tack', note: 'svar' }] });
+  assert.ok(supRows(t.db).some(r => r.key === 'betafrisor.se'));
+  await night(t);
+  assert.ok(!t.db.prepare('SELECT 1 FROM leads WHERE id = ?').get(idB), 'B deleted once every key is held');
+  const g = t.db.prepare('SELECT org_nr, email, website FROM leads WHERE id = ?').get(idG);
+  assert.ok(g, 'the second record is not deleted (no nej tack of its own)');
+  assert.equal(S.suppressedBy(g, supRows(t.db)), 'site', 'and the list still holds it by the site');
+  const man = await t.admin('leads', { name: 'Beta Ny', website: 'betafrisor.se', city: 'Sandviken' });
+  assert.equal(man.status, 409, 'a new manual row by the website only is refused');
+});
+
+test('shared booking host: no site key is kept, org.nr + e-mail domain are the whole block, the row goes', async () => {
+  const t = await start();
+  PAGE = [A, B];
+  await t.refill();
+  const [idA, idB] = [A, B].map(c => t.idOf(c.orgNr));
+  t.db.prepare("UPDATE leads SET website = 'https://bokasalong.example.se/beta' WHERE id = ?").run(idB);
+  t.db.prepare("UPDATE leads SET website = 'https://bokasalong.example.se/alfa' WHERE id = ?").run(idA);
+  await t.admin(`leads/${idB}`, { outcome: 'no_contact', do_not_call: true });
+  const keys = supRows(t.db).map(r => r.kind + ' ' + r.key);
+  assert.ok(!keys.includes('domain bokasalong.example.se'), 'a host Alfa also uses is not kept: ' + keys);
+  assert.ok(keys.includes('org 5591001002') && keys.includes('domain beta.se'));
+  age(t, [idA, idB]);
+  await night(t);
+  assert.ok(!t.db.prepare('SELECT 1 FROM leads WHERE id = ?').get(idB), 'B deleted: its keys are all held');
+  assert.ok(t.db.prepare('SELECT 1 FROM leads WHERE id = ?').get(idA), 'Alfa (no nej tack) untouched');
+});
