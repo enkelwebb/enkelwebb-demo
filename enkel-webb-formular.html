@@ -951,10 +951,12 @@ function linkFix(link) {
 // Högst 500 tecken (BOOKING_MAX, samma som servern src/orders.js och ew-deliver.mjs): en längre länk får ingen knapp. Inget
 // maxlength på rutan: webbläsaren skulle klippa en inklistrad länk utan att säga något (EW-DEMO-COLDREV-LOWS 2026-12-24).
 const BOOKING_MAX = 500;
+// Längden som länken får på knapparna: adressen som länk (å, ä och ö blir 6 tecken var), annars texten (EW-LOWS-REV2323 2026-12-25)
+function linkLength(link) { const s = linkFix(link); try { return Math.max(s.length, new URL(s).href.length); } catch (_) { return s.length; } }
 function bookingHost(link) {
   const s = linkFix(link);
   if (s.length > BOOKING_MAX) return '';
-  try { const u = new URL(s); if (u.protocol === 'https:' && u.hostname.includes('.') && !/\s/.test(s) && !u.username && !u.password) return u.hostname; } catch (_) {}
+  try { const u = new URL(s); if (u.protocol === 'https:' && u.hostname.includes('.') && !/\s/.test(s) && !u.username && !u.password && u.href.length <= BOOKING_MAX) return u.hostname; } catch (_) {}
   return '';
 }
 // Bokningsrutan säger det som den levererade sidan säger (ew-deliver.mjs): en egen Bokadirekt-sida behåller orden, en
@@ -1208,6 +1210,7 @@ function bookingParam() {
   try {
     if (getParam('bokning').length > BOOKING_MAX) return '';
     const u = new URL(getParam('bokning'));
+    if (u.href.length > BOOKING_MAX) return '';   // som länk: å/ä/ö blir %-koder (EW-LOWS-REV2323)
     const host = u.hostname.toLowerCase();
     const base = FORM_BOOKING_HOSTS.find(h => host === h || host.endsWith('.' + h));
     if (u.protocol !== 'https:' || u.username || u.password || !base) return '';
@@ -1343,7 +1346,7 @@ function normaliseLink(el) {
 }
 function linkProblem(s) {
   if (bookingHost(s)) return '';
-  if (linkFix(s).length > BOOKING_MAX) return `Länken är för lång (högst ${BOOKING_MAX} tecken). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.`;
+  if (linkLength(s) > BOOKING_MAX) return `Länken är för lång (högst ${BOOKING_MAX} tecken). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.`;
   let u = null; try { u = new URL(linkFix(s)); } catch (_) {}
   if (u && (u.username || u.password)) return 'Ta bort inloggningen ur länken (det som står före @). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.';
   return 'Skriv hela adressen till bokningssidan, t.ex. https://www.bokadirekt.se/places/…';

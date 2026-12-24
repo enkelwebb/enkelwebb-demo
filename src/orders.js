@@ -29,6 +29,8 @@ export const REQUIRED = ['foretagsnamn'];
 export const CONSENT = { villkor_godkanda: 'villkoren', bestallning_bekraftad: 'bekräftelsen av beställningen', gdpr_godkand: 'personuppgifter (GDPR)' };
 
 const FIELD_NAME = /^[a-z0-9_-]{1,60}$/i;
+// The length a booking link has on the buttons: the address as linked (u.href), or the text itself if it is no address.
+const linkLength = s => { try { return Math.max(s.length, new URL(s).href.length); } catch { return s.length; } };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // text = request-kroppen (application/x-www-form-urlencoded). Returnerar { order } | { spam: true } | { error, status }.
@@ -50,7 +52,9 @@ export function parseOrder(text) {
   const yes = k => { const all = fields.filter(x => x[0] === k); return all.length > 0 && all.every(x => x[1].trim().toLowerCase() === 'ja'); };
   const unticked = Object.keys(CONSENT).filter(k => !yes(k)).map(k => CONSENT[k]);
   if (unticked.length) return { error: 'Kryssa i de här rutorna längst ned i formuläret: ' + unticked.join(', ') + '.', status: 400 };
-  if (fields.some(([k, v]) => k === 'bokningslank' && v.trim().length > BOOKING_MAX)) return { error: BOOKING_TOO_LONG, status: 400 };
+  // EW-LOWS-REV2323 (2026-12-25): every case of the field name (FIELD_NAME takes any), and the link as it is linked
+  // (å, ä and ö become 6 characters each in a link), as the forms, the demo and ew-deliver.mjs measure it.
+  if (fields.some(([k, v]) => k.toLowerCase() === 'bokningslank' && linkLength(v.trim()) > BOOKING_MAX)) return { error: BOOKING_TOO_LONG, status: 400 };
   const email = get('epost'), phone = get('telefon');
   if (!email && !phone) return { error: 'Fyll i telefon eller e-post.', status: 400 };
   if (email && !EMAIL.test(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };

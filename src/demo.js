@@ -38,6 +38,7 @@ export function bookingHost(website) {
   try {
     if (String(website || '').trim().length > BOOKING_MAX) return null;
     const u = new URL(String(website || ''));
+    if (u.href.length > BOOKING_MAX) return null;   // as linked: å/ä/ö are %-encoded (EW-LOWS-REV2323 2026-12-25)
     const host = u.hostname.toLowerCase();
     const base = BOOKING_HOST_LIST.find(h => host === h || host.endsWith('.' + h));
     // no user name or password in the link (EW-FORM-HTTPS, 2026-12-23): it would stand on every booking button
