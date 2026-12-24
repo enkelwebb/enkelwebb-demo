@@ -2361,6 +2361,8 @@ function outreachSettingsCard(o) {
   const own = Object.entries(s.dayLimits || {}).sort();
   return h('div', { class: 'card span2', id: 'ut-settings' }, h('h2', {}, 'Inställningar'),
     h('p', { class: 'sub' }, 'Gränserna är tak, inte mål. Helgdagar och helger är alltid 0. Ändringar gäller från nästa planering (kl. 00).'),
+    // The stored row couldn't be read (EW-FAILCLOSED-c): what shows here are the defaults, not what was saved.
+    s.unreadable ? h('div', { class: 'notice bad', style: 'margin-bottom:12px' }, icon('warn'), h('span', {}, 'De sparade inställningarna gick inte att läsa. Värdena nedan är standardvärden, inte det som var sparat. Kontrollera dem, spara och tryck sedan Starta igen.')) : null,
     h('div', { class: 'ut-form' },
       field('Nivå i lanseringen', num('ut-level', s.launchLevel, 0, 1, 0.25), '0 = lägsta antalet i varje lanseringssteg, 1 = högsta. Höjs själv när studsar och svar tillåter.'),
       field('Högst per dag efter lanseringen', num('ut-max', s.dailyMax, 0, 100), 'Från februari, före säsong och veckodag.'),
@@ -2390,7 +2392,8 @@ async function renderOutreach() {
   let o;
   try { o = await api('outreach/overview'); } catch (e) { body.replaceChildren(h('div', { class: 'notice bad' }, e.message)); return; }
   const kpi = (label, value, note) => h('div', { class: 'kpi' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null);
-  const st = o.settings, stopped = st.emergencyStop ? 'Nödstopp är på' : st.paused ? 'Pausat' + (st.pauseReason ? ': ' + st.pauseReason : '') : null;
+  // With the nödstopp on, the reason shows too (EW-FAILCLOSED-c): an unreadable settings row holds with both, and its reason says what to do.
+  const st = o.settings, stopped = st.emergencyStop ? 'Nödstopp är på' + (st.pauseReason ? ' · ' + st.pauseReason : '') : st.paused ? 'Pausat' + (st.pauseReason ? ': ' + st.pauseReason : '') : null;
   const mode = o.mode === 'live' ? 'Skarpt läge: mejlen skickas.' : o.mode === 'trial' ? 'Provläge: allt planeras och kontrolleras, men inget mejl skickas.' : 'Utskicken är avstängda.';
   const ctrl = h('div', { class: 'row', style: 'margin-top:12px' },
     stopped ? h('button', { class: 'btn primary', type: 'button', onclick: e => outreachControl('resume', e.currentTarget) }, 'Starta igen')

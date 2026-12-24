@@ -18,8 +18,11 @@ export const STOP_EVENTS = { reply: 'svarade', decline: 'tackade nej', removal: 
   restriction: 'reklamspärr hittad', customer: 'blev kund', complaint: 'klagomål' };
 
 // A flag on the lead row is clear only when it is unset or zero (EW-FAILCLOSED, 2026-12-23): Number('ja') is NaN and read
-// as "not set" before, so a flag with an odd value let the company through. Same as the SQL (coalesce(x, 0) = 0).
-export const flag = v => !(v == null || v === '' || v === false || Number(v) === 0);
+// as "not set" before, so a flag with an odd value let the company through. Same as the SQL gates (coalesce(x, 0) = 0 in
+// FIRST_MAIL_SQL, <> 0 in KEEP_AS_BLOCK and DEMO_REFUSED): SQLite keeps '', ' ' or '0x0' as TEXT in an INTEGER column and
+// TEXT is never equal to 0, so those are set too (EW-FAILCLOSED-c: Number('') is 0, so they read as clear here before).
+// Clear: null, undefined, false, 0 and '0'. Everything else is set.
+export const flag = v => !(v == null || v === false || v === 0 || v === '0');
 // Why this company must not get any more mail, from its lead row and its events; null = nothing stops it.
 export function stopReason(lead, events = []) {
   for (const e of events) if (STOP_EVENTS[e.kind]) return STOP_EVENTS[e.kind];

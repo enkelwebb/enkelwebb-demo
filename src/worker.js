@@ -966,11 +966,12 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
   const day = stockholmDay();
   const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
-  let left = cap - today, sent = 0, failed = 0, inRow = 0;
+  let left = cap - today, sent = 0, failed = 0, inRow = 0, held = null;
   if (left <= 0) return { mode: 'live', sent, failed, day };
   const block = await gateList(env);
   const one = async (lead, kind, slug, m, inReplyTo) => {
     const messageId = O.messageId(lead.id, kind, day);
+    if ((held = await sendHold(env))) return;   // Nödstopp or Pausa since the run started: nothing more tonight (EW-FAILCLOSED-c)
     const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
       .bind(lead.id, kind, m.to, m.subject, m.body, slug, day, messageId).first();
     left--;
@@ -989,16 +990,17 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   // Påminnelser först, i samma tråd som första mejlet.
   const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
   for (const l of due) {
-    if (left <= 0 || inRow >= 2) break;
+    if (held || left <= 0 || inRow >= 2) break;
     const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
     await one(l, 'followup', l.slug, O.followUpText(l, `${site}/demo/${l.slug}`), first || undefined);
   }
-  if (left > 0 && inRow < 2) {
+  if (!held && left > 0 && inRow < 2) {
     const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
     const { picks } = O.pickFirstMails(rows, block, left);
     const templates = {};
     for (const l of picks) {
-      if (left <= 0 || inRow >= 2) break;
+      if (held || left <= 0 || inRow >= 2) break;
+      if ((held = await sendHold(env))) break;   // before a demo page is made for a company that won't be mailed tonight
       let demo;
       try {
         demo = await ensureDemo(env, l, site, async kind => (templates[templatePath(kind)] ??= await demoTemplate(site, env, kind)));
@@ -1007,6 +1009,7 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
     }
   }
   if (inRow >= 2) console.error('outreach live: två misslyckade utskick i rad, stoppade natten');
+  if (held) { console.error('outreach live: ' + held + ' under natten, resten skickas inte'); return { mode: 'live', sent, failed, day, stopped: held }; }
   return { mode: 'live', sent, failed, day };
 }
 
@@ -1028,20 +1031,45 @@ async function settingsRow(env) {
   try { over = JSON.parse(row.json); } catch { over = null; }
   return over && typeof over === 'object' && !Array.isArray(over) ? over : null;
 }
-async function loadOutreachSettings(env) {
+// { st, unreadable }: unreadable = the row (or the read) failed, so st is the defaults plus the hold, not what was stored.
+async function outreachSettingsState(env) {
   let over;
   try { over = await settingsRow(env); }
-  catch (e) { console.error('outreach settings: could not read', e); return SC.settingsWith(SETTINGS_UNREADABLE); }
-  return SC.settingsWith(over || SETTINGS_UNREADABLE);
+  catch (e) { console.error('outreach settings: could not read', e); over = null; }
+  return { st: SC.settingsWith(over || SETTINGS_UNREADABLE), unreadable: !over };
+}
+async function loadOutreachSettings(env) { return (await outreachSettingsState(env)).st; }
+// Is sending held right now? One D1 read, made right before each mail (EW-FAILCLOSED-c, 2026-12-24: a run read the
+// settings once, so a Nödstopp or Pausa pressed while it was sending let the rest of its mails go). An unreadable row or a
+// failed read is the hold too. Returns 'nödstopp', 'pausat' or null.
+async function sendHold(env) {
+  const st = await loadOutreachSettings(env);
+  return st.emergencyStop ? 'nödstopp' : st.paused ? 'pausat' : null;
 }
 const STEP_KIND = ['first', 'followup', 'followup2'];
 // Every save starts from the stored row, and from the hold when that row is unreadable (EW-FAILCLOSED-b, 2026-12-24: it
 // started from {}, so changing the price on a damaged row lifted the hold and lost the nödstopp without Starta igen).
 // So a save never lifts the hold; only Starta igen does (its patch clears it). Settings changed before it are kept.
+// One statement (EW-FAILCLOSED-c, 2026-12-24): the save read the row and wrote {...row, ...patch} back in two D1 calls, so
+// a Nödstopp, a Pausa or the cron's automatic pause landing in between was written back to off. Now D1 sets only the
+// patch's top-level keys on the stored JSON (json_set), so a save can't undo a stop it never touched. Each key's value
+// replaces the stored one whole (not json_patch: that merges nested maps, so a dayLimits day the patch removed would come
+// back). No row: the patch alone. A row that isn't a JSON object: the hold plus the patch, as before.
+const SETTINGS_KEY = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 async function saveOutreachSettings(env, patch) {
-  const cur = await settingsRow(env);
-  if (!cur) console.error('outreach settings: unreadable row replaced, all sending stays held until Starta igen');
-  await env.DB.prepare("INSERT OR REPLACE INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now'))").bind(JSON.stringify({ ...(cur || SETTINGS_UNREADABLE), ...patch })).run();
+  const keys = Object.keys(patch || {});
+  if (keys.some(k => !SETTINGS_KEY.test(k))) throw new Error('outreach settings: bad key in patch');
+  let expr = 'outreach_settings.json';
+  const binds = [];
+  const set = keys.filter(k => patch[k] !== undefined), drop = keys.filter(k => patch[k] === undefined);   // undefined = key removed, as JSON.stringify did
+  if (set.length) { expr = `json_set(${expr}${', ?, json(?)'.repeat(set.length)})`; for (const k of set) binds.push(`$."${k}"`, JSON.stringify(patch[k])); }
+  if (drop.length) { expr = `json_remove(${expr}${', ?'.repeat(drop.length)})`; for (const k of drop) binds.push(`$."${k}"`); }
+  const held = JSON.stringify({ ...SETTINGS_UNREADABLE, ...patch });
+  // CASE runs its branches in order, so json_type only sees valid JSON. The admin shows the hold's reason (pauseReason).
+  await env.DB.prepare(`INSERT INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now'))
+    ON CONFLICT (id) DO UPDATE SET json = CASE WHEN json_valid(outreach_settings.json) = 0 THEN ?
+      WHEN json_type(outreach_settings.json) = 'object' THEN ${expr} ELSE ? END, updated = datetime('now')`)
+    .bind(JSON.stringify(patch || {}), held, ...binds, held).run();
 }
 async function eventCounts(env, sinceSql, bind = []) {
   const rows = (await env.DB.prepare(`SELECT kind, count(*) n FROM outreach_events WHERE at >= ${sinceSql} GROUP BY kind`).bind(...bind).all()).results;
@@ -1178,6 +1206,9 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   }
   if (scb.ok !== true) return done('skipped', scb.reason, [logEvent(env, lead.id, 'skip', row.step, scb.reason)]);
   const kind = STEP_KIND[row.step];
+  // Held since the run read the settings (Nödstopp, Pausa, automatic pause)? Then this row and the rest stay 'planned'.
+  // Checked here (before a demo page is made for the company) and again right before the mail.
+  if ((ctx.held = await sendHold(env))) return null;
   if (mode === 'trial') {
     return done('trial', null, [env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, ?, 'trial', ?, ?, ?, ?, ?)")
       .bind(lead.id, kind, msg.to, msg.subject, msg.body, ownDemo || demoSlug(lead.name) || null, date)]);
@@ -1190,6 +1221,7 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   }
   const m = stepText(lead, row.step, demo.url, site);
   const messageId = O.messageId(lead.id, kind, date);
+  if ((ctx.held = await sendHold(env))) return null;   // last check before the mail: nothing written for it yet
   const first = row.step ? await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(lead.id).first('msg_id') : null;
   const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
     .bind(lead.id, kind, m.to, m.subject, m.body, demo.slug, date, messageId).first();
@@ -1227,6 +1259,7 @@ async function outreachTick(env, now = new Date(), deps = {}) {
   for (const row of due) {
     if (ctx.failed >= 2) { console.error('outreach: två misslyckade utskick i rad, väntar till nästa körning'); break; }
     await sendQueued(env, s, row, date, mode, site, ctx);
+    if (ctx.held) { console.error('outreach: ' + ctx.held + ' under körningen, resten väntar i kön'); return { ...out, sent: ctx.sent, failed: ctx.failed, stopped: ctx.held }; }
     out.checked++;
     if (ctx.failed && await safetyCheck(env, s)) break;
   }
@@ -1294,7 +1327,7 @@ async function refillTick(env, now = new Date()) {
 // svar, kunder och intäkt, 30 dagars historik per dag och per bransch, nattens påfyllning. Bara läsning.
 const OUTREACH_PRICE = 3000;   // [assumption] paketet "3 000 kr" på enkelwebben.se; ändras i inställningen price
 async function outreachOverview(env, now = new Date()) {
-  const st = await loadOutreachSettings(env);
+  const { st, unreadable } = await outreachSettingsState(env);
   const { date: today } = SC.stockholmParts(now);
   const limit = SC.dayLimit(today, st);
   const queue = (await env.DB.prepare(`SELECT q.id, q.lead_id, l.name, l.kind, l.area, q.step, q.planned_at, q.status, q.reason, q.sent_at
@@ -1322,7 +1355,8 @@ async function outreachOverview(env, now = new Date()) {
   const conversion = sent >= 30 ? customers / sent : null;   // brief: ingen slutsats från färre än 30 utskick
   return {
     mode: env.OUTREACH_MODE || 'off', today, now: now.toISOString(),
-    settings: { paused: !!st.paused, pauseReason: st.pauseReason || null, emergencyStop: !!st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax,
+    // unreadable (EW-FAILCLOSED-c): the row couldn't be read, so the values below are the defaults, not what was stored.
+    settings: { paused: !!st.paused, pauseReason: st.pauseReason || null, emergencyStop: !!st.emergencyStop, unreadable, launchLevel: st.launchLevel, dailyMax: st.dailyMax,
       skipDays: st.skipDays, dayLimits: st.dayLimits, price, morningPct: st.morningPct, useIndustryWindows: st.useIndustryWindows, refill: R.refillSettings(st.refill) },
     day: { limit, done, left: Math.max(0, limit - done - (status.skipped || 0) - (status.failed || 0) - (status.missed || 0)), status, windows: SC.windowsFor(today, null, st) },
     next: nextRow ? { at: nextRow.planned_at, name: nextRow.name, step: nextRow.step, kind: nextRow.kind } : null,
@@ -1348,6 +1382,9 @@ const HANDSEND_MAX = 10;   // not exported: newer Workers runtimes refuse to sta
 async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   const s = await loadOutreachSettings(env);
   if (s.emergencyStop) return { picks: [], stopped: 'nödstopp i admin' };
+  // A pause holds hand-sent mail too (EW-FAILCLOSED-c, 2026-12-24): skills/ew-handsend says "respect the admin pause/emergency
+  // stop", but the endpoint checked only the nödstopp, so an automatic pause (a spam complaint, bounces) still gave picks.
+  if (s.paused) return { picks: [], stopped: s.pauseReason && s.pauseReason !== 'pausat i admin' ? 'pausat: ' + s.pauseReason : 'pausat i admin' };
   const day = stockholmDay(), block = await gateList(env), templates = {};
   const tpl = async k => (templates[templatePath(k)] ??= await demoTemplate(site, env, k));
   const item = async (lead, logId, since) => {
