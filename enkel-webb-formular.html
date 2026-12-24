@@ -658,7 +658,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
 <!-- ══════════════════ PREVIEW ══════════════════ -->
 <div class="preview-panel" id="preview-panel" aria-hidden="true">
-  <div class="preview-top-bar">Live-förhandsvisning — uppdateras i realtid</div>
+  <div class="preview-top-bar" id="p-topbar">Live-förhandsvisning — uppdateras i realtid</div>
   <div class="preview-scroll" id="mini-site">
     <!-- nav -->
     <div class="mini-nav" id="p-nav">
@@ -723,6 +723,9 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// EW-LIGHT-ACCENTS (2026-12-24): the light looks' accent (logo, buttons, labels, prices, booking band) is the darker shade the
+// delivered page gets (vault scripts/ew-design.mjs THEMES accent/muted), so small text reaches 4.5:1 and the preview shows the
+// real colour. light_gold keeps its bright gold on the dark footer (footerAccent).
 const THEMES = {
   // stil=dark, farg=gold  (default)
   dark_gold: {
@@ -738,22 +741,22 @@ const THEMES = {
     svcBg:'#162010', bookingBg:'#1A2820', infoBg:'#0F1A14', footerBg:'#162010'
   },
   soft_sand: {
-    bg:'#F7F4EF', nav:'#FAF8F4', accent:'#8B6F5E', text:'#1C1917', mid:'#6B6560',
+    bg:'#F7F4EF', nav:'#FAF8F4', accent:'#80634F', text:'#1C1917', mid:'#6B6560',
     heroImg:'img/salon-hair-wash-500.webp',
     aboutBg:'#FFFFFF', aboutText:'#1C1917', aboutMid:'#6B6560',
-    svcBg:'#FFFFFF', bookingBg:'#8B6F5E', infoBg:'#F7F4EF', footerBg:'#1C1917', footerMid:'#8F8A86', footerAccent:'#9C8576'
+    svcBg:'#FFFFFF', bookingBg:'#80634F', infoBg:'#F7F4EF', footerBg:'#1C1917', footerMid:'#8F8A86', footerAccent:'#9C8576'
   },
   soft_pink: {
-    bg:'#FAF0F5', nav:'#FDF8FB', accent:'#A06080', text:'#2A1820', mid:'#806070',
+    bg:'#FAF0F5', nav:'#FDF8FB', accent:'#955475', text:'#2A1820', mid:'#806070',
     heroImg:'img/salon-interior-500.webp',
     aboutBg:'#FFFFFF', aboutText:'#2A1820', aboutMid:'#806070',
-    svcBg:'#FFFFFF', bookingBg:'#A06080', infoBg:'#FAF0F5', footerBg:'#2A1820', footerMid:'#9E8692', footerAccent:'#B27E98'
+    svcBg:'#FFFFFF', bookingBg:'#955475', infoBg:'#FAF0F5', footerBg:'#2A1820', footerMid:'#9E8692', footerAccent:'#B27E98'
   },
   light_gold: {
-    bg:'#FAFAF8', nav:'#FFFFFF', accent:'#C9A84C', text:'#141210', mid:'#7A756E',
+    bg:'#FAFAF8', nav:'#FFFFFF', accent:'#866A1C', text:'#141210', mid:'#6E6962',
     heroImg:'img/salon-interior-500.webp',
-    aboutBg:'#FFFFFF', aboutText:'#141210', aboutMid:'#7A756E',
-    svcBg:'#FFFFFF', bookingBg:'#C9A84C', infoBg:'#FAFAF8', footerBg:'#141210', footerMid:'#89847E'
+    aboutBg:'#FFFFFF', aboutText:'#141210', aboutMid:'#6E6962',
+    svcBg:'#FFFFFF', bookingBg:'#866A1C', infoBg:'#FAFAF8', footerBg:'#141210', footerMid:'#89847E', footerAccent:'#C9A84C'
   },
   light_forest: {
     bg:'#F4F8F5', nav:'#FFFFFF', accent:'#3D5A45', text:'#141210', mid:'#5A6E60',
@@ -885,8 +888,9 @@ function updatePreview() {
   const bkh = document.getElementById('p-booking-h');
   bkh.style.color = isDark ? '#fff' : '#fff';
   bkh.style.fontFamily = f.head;
-  document.getElementById('p-booking-accent').style.color = isDark ? t.accent : 'rgba(255,255,255,0.8)';
-  document.getElementById('p-booking-sub').style.color = 'rgba(255,255,255,0.65)';
+  // EW-LIGHT-ACCENTS: on a light look's accent band, 0.8 / 0.65 white gave 2.0-3.6:1; 0.92 gives 4.6:1 or more
+  document.getElementById('p-booking-accent').style.color = isDark ? t.accent : 'rgba(255,255,255,0.92)';
+  document.getElementById('p-booking-sub').style.color = isDark ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.92)';
   document.getElementById('p-booking-sub').style.fontFamily = f.body;
   const bkbtn = document.getElementById('p-booking-btn');
   bkbtn.style.background = '#fff';
@@ -913,6 +917,10 @@ function updatePreview() {
 
   // overall panel bg
   document.getElementById('preview-panel').style.background = t.bg;
+  // EW-LIGHT-ACCENTS: the 'Live-förhandsvisning' label is white 50% for the dark looks (CSS); on a light look it was 1.0:1, so it takes the look's grey
+  const bar = document.getElementById('p-topbar');
+  bar.style.color = isDark ? '' : t.mid;
+  bar.style.borderBottomColor = isDark ? '' : 'rgba(0,0,0,0.06)';
 }
 
 // ══════════════════════════════════════════
