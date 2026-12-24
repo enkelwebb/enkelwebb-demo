@@ -46,7 +46,7 @@ const sameNumber = (display, phone) => {
   const d = String(display || '').trim(), n = d.replace(/[^\d+]/g, '');
   return /^[\d +()-]{6,24}$/.test(d) && (n.startsWith('0') ? '+46' + n.slice(1) : n) === phone;
 };
-export function orderLink({ name, city, street, postcode, phone, phone_display, slug, kind }) {
+export function orderLink({ name, city, street, postcode, phone, phone_display, slug, kind, website }) {
   const q = new URLSearchParams({ namn: String(name || '').trim(), paket: 'grund' });
   if (BRANSCH_FOR_KIND[kind]) q.set('bransch', BRANSCH_FOR_KIND[kind]);   // the form swaps the salon words for trade ones (2026-12-17)
   else if (isBarber({ name, kind })) q.set('tjanster', 'barber');   // the form pre-fills barber services, not colouring (2026-12-20)
@@ -57,6 +57,10 @@ export function orderLink({ name, city, street, postcode, phone, phone_display, 
   const pc = String(postcode || '').trim().replace(/^(\d{3})\s?(\d{2})$/, '$1 $2');
   const adr = [String(street || '').trim(), [pc, String(city || '').trim()].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   if (adr) q.set('adress', adr);
+  // The booking page the demo's buttons go to fills the form's booking field (EW-DEMO-WALK 2026-12-24). Not for trades:
+  // their form uses that field for "Område ni jobbar i".
+  const book = BRANSCH_FOR_KIND[kind] ? null : bookingUrl(website);
+  if (book) q.set('bokning', book);
   return `/enkel-webb-formular?${q}`;
 }
 
@@ -207,7 +211,7 @@ function salonPage(template, { name: rawName, city, street: rawStreet, postcode,
   sub(/<title>[^<]*<\/title>/, `<title>Förslag — ${name}</title>`, 'title');
   sub(/<meta name="description"[^>]*>/, `<meta name="description" content="Förslag på hemsida för ${name}. Inte företagets officiella sida."/>`, 'description');
   sub(/<div class="demo-banner">[\s\S]*?<\/div>/,
-    `<div class="demo-banner"><span role="region" aria-label="Om den här sidan">Förslag från <a href="${esc(homeLink(isBeauty({ name: company, kind }) ? 'beauty' : 'salon'))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${put(esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind })))}">Beställ sidan</a></span></div>`, 'banner');
+    `<div class="demo-banner"><span role="region" aria-label="Om den här sidan">Förslag från <a href="${esc(homeLink(isBeauty({ name: company, kind }) ? 'beauty' : 'salon'))}">EnkelWebben</a> · Inte företagets officiella sida · <a href="${put(esc(orderLink({ name: company, city, street, postcode, phone, phone_display, slug, kind, website })))}">Beställ sidan</a></span></div>`, 'banner');
   sub(/<\/head>/, '<style>.nav-logo{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:calc(100% - 120px);padding:0;margin:0}.demo-banner a[href^="/enkel-webb-formular"]{display:inline-block;position:relative;padding:1px 8px;border-radius:3px;background:#111;color:#fff;text-decoration:none}.demo-banner a[href^="/enkel-webb-formular"]::after{content:"";position:absolute;inset:-10px -6px}@media (max-width:400px){.demo-banner{letter-spacing:0;padding:7px 6px}}</style>\n</head>', 'head');
   sub(/Salongen Strand/g, name, 'name');
   sub(/Est\. 2012 &nbsp;·&nbsp; Karlstad/, town, 'hero tag');

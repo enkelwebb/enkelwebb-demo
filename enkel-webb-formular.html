@@ -1194,6 +1194,32 @@ document.querySelectorAll('input[name="paket"]').forEach(r => r.addEventListener
 // URL PREFILL
 // ══════════════════════════════════════════
 function getParam(k) { return new URLSearchParams(window.location.search).get(k) || ''; }
+// Bokningslänken från demon (?bokning=): demons bokningsknappar går dit, så samma länk fylls i här (EW-DEMO-WALK 2026-12-24).
+// Bara en https-sida på Bokadirekt (samma regel som demon, src/demo.js bookingUrl). Inte för hantverkare: där är fältet "Område".
+function bookingParam() {
+  if (TRADE) return '';
+  try {
+    const u = new URL(getParam('bokning'));
+    return u.protocol === 'https:' && /(^|\.)bokadirekt\.se$/i.test(u.hostname) && u.pathname.length > 1 && !u.username && !u.password ? u.href : '';
+  } catch { return ''; }
+}
+
+// Förhandsvisningen visar samma ord och bild som demon kunden kom från (?tjanster=, EW-DEMO-WALK 2026-12-24): en skönhetssalong
+// såg "Passion för ditt hår" och en hårbild bredvid sin egen demo med "Tid för dig själv". Orden är demons (src/demo.js).
+const PREVIEW_KIND = {
+  barber: { img: 'img/barber-haircut-600.webp' },
+  beauty: { img: 'img/makeup-portrait-600.webp', sub: 'Professionell skönhetsvård för dig. Boka din tid idag.',
+            aboutH: 'Tid för dig själv', aboutP: 'Vi tar hand om dig. Varje besök är en upplevelse.' }
+};
+function applyPreviewKind(kind) {
+  const k = Object.prototype.hasOwnProperty.call(PREVIEW_KIND, kind) ? PREVIEW_KIND[kind] : null;
+  if (!k) return;
+  const $ = id => document.getElementById(id);
+  $('p-about-img').style.backgroundImage = `url('${k.img}')`;
+  if (k.sub) $('p-sub').textContent = k.sub;
+  if (k.aboutH) $('p-about-h').textContent = k.aboutH;
+  if (k.aboutP) $('p-about-p').textContent = k.aboutP;
+}
 
 // ══════════════════════════════════════════
 // BRANSCH: elfirma (?bransch=el), VVS-firma (?bransch=vvs) eller målerifirma (?bransch=maleri), från en hantverkardemo — 2026-12-17
@@ -1641,6 +1667,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = getParam(p);
     if (v) document.getElementById(id).value = v;
   });
+  const booking = bookingParam();
+  if (booking) document.getElementById('f-bokning').value = booking;
   const demo = getParam('demo');
   if (/^[a-z0-9-]{1,72}$/.test(demo)) { const d = document.getElementById('hidden-demo'); d.value = demo; d.disabled = false; }
 
@@ -1652,6 +1680,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   if (TRADE) applyTrade();
+  else applyPreviewKind(getParam('tjanster'));
   buildHours();
   if (TRADE) {
     TRADE.svcs.forEach(n => addService(n));
