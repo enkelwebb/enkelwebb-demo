@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import * as Q from '../src/sequence.js';
 import * as S from '../src/suppress.js';
 import { makeWorld } from './testgap-world.mjs';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
@@ -96,7 +97,7 @@ test('through the Worker: list and drawer route agree with the old rule, and a n
   w.db.prepare("UPDATE leads SET web_status = 'own' WHERE id = ?").run(own);
   const mailed = w.addLead(org(4), 'Salong Fyra AB', 'info@salong-fyra.se');
   w.db.prepare("UPDATE leads SET emailed = '2026-12-20' WHERE id = ?").run(mailed);
-  const list = async () => new Map((await (await w.admin('leads')).json()).leads.map(l => [l.id, l]));
+  const list = async () => new Map(listRows(await (await w.admin('leads')).json()).map(l => [l.id, l]));
   const gate = async id => { const r = await w.admin(`leads/${id}/gate`); assert.equal(r.status, 200); return (await r.json()).gate; };
 
   let L = await list();

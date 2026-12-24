@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld } from './testgap-world.mjs';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 const w = await makeWorld();
 const { db, admin, addLead, net } = w;
@@ -61,7 +62,7 @@ test('Kontakta inte with a corrected e-mail in the same save blocks the new addr
   await admin(`leads/${id}`, { do_not_call: false });
   assert.ok(db.prepare("SELECT 1 FROM suppress WHERE kind = 'org' AND key = '5591020003'").get(), 'lasting list kept');
   const list = await (await admin('leads')).json();
-  assert.ok(list.leads.find(x => x.id === id).gate, 'still stopped in Nya att mejla');
+  assert.ok(listRows(list).find(x => x.id === id).gate, 'still stopped in Nya att mejla');
 });
 
 test('Skapa demo: never for a company that said nej tack (row or lasting list), 404 for an unknown one', async () => {

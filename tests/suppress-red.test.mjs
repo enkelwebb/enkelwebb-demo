@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { makeWorld, SITE, TOKEN } from './testgap-world.mjs';
 import * as S from '../src/suppress.js';
 import { scbPage } from '../src/scb.js';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
@@ -28,7 +29,7 @@ async function probe(setup, day = '2026-12-28') {
   {
     const w = await makeWorld();
     const who = await setup(w);
-    const list = (await (await w.admin('leads')).json()).leads;
+    const list = listRows(await (await w.admin('leads')).json());
     const r = await w.worker.fetch(new Request(SITE + '/api/stats/handsend?n=10', { headers: { authorization: 'Bearer ' + TOKEN } }), w.env, {});
     const picks = (await r.json()).picks || [];
     for (const [k, v] of Object.entries(who)) res[k] = { gate: list.find(l => l.id === v.id)?.gate ?? (list.some(l => l.id === v.id) ? null : 'no row'), picked: picks.some(p => p.id === v.id) };

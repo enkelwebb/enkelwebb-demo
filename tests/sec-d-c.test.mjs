@@ -15,6 +15,7 @@ import * as S from '../src/suppress.js';
 import { isLegalEntityNr } from '../src/leads.js';
 import { scbPage } from '../src/scb.js';
 import { makeWorld, SITE, TOKEN } from './testgap-world.mjs';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 // A valid AB org.nr (5591xxxxxx, Luhn check digit) for any i.
 function org(i) {
@@ -132,7 +133,7 @@ test("the admin's lead list with 3 000 leads and 20 000 keys answers fast and st
   const w = await bigWorld(3000, 20000);
   const [t, res] = await ms(() => w.admin('leads'));
   assert.equal(res.status, 200);
-  const leads = (await res.json()).leads, by = Object.fromEntries(leads.map(l => [l.org_nr, l.gate]));
+  const leads = listRows(await res.json()), by = Object.fromEntries(leads.map(l => [l.org_nr, l.gate]));
   assert.equal(by[org(10)], 'nej tack sparat (org.nr)');
   assert.equal(by[org(11)], 'nej tack sparat (domän)');
   assert.equal(by[org(13)], 'nej tack sparat (hemsida)');

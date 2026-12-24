@@ -994,6 +994,29 @@ async function ensureLive(l) {
   return S.byId.get(l.id);
 }
 function setLeads(list) { S.leads = list.map(hydrate); S.byId = new Map(list.map(l => [l.id, l])); }
+// GET leads svarar med rader utan nycklar (EW-LEADLIST-SLIM): cols namnger dem. Bara listans kolumner, så varje rad märks
+// _slim; lådan och ring-läget hämtar hela posten (ensureFull). gate: bara ett skäl (sträng) eller ett uttryckligt null
+// ("inget stoppar") blir ett gate-fält; false (inte uträknad) och allt annat ger inget fält, och firstMail mejlar bara gate === null.
+function listRows(d) {
+  const c = d.cols, gi = c.indexOf('gate');
+  const keep = (i, v) => i !== gi || v === null || typeof v === 'string';
+  return d.rows.map(a => { const o = { _slim: true }; for (let i = 0; i < c.length; i++) if (keep(i, a[i])) o[c[i]] = a[i]; return o; });
+}
+async function ensureFull(l) {
+  if (!l || !l._slim) return l;
+  const d = await api('leads/' + l.id);
+  // Kom en nyare rad medan hämtningen var ute (t.ex. "Skickat" bockat, eller listan laddad om), vinner den: det här svaret
+  // kan vara läst före sparningen och skulle annars lägga tillbaka salongen i "Nya att mejla".
+  const cur = S.byId.get(l.id);
+  if (cur !== l) {
+    if (!cur) throw new Error('Posten finns inte.');
+    return cur._slim ? ensureFull(cur) : cur;
+  }
+  if (!d.lead) throw new Error('Posten finns inte.');
+  if (l._demo) d.lead._demo = l._demo;
+  putLead(d.lead);
+  return S.byId.get(l.id);
+}
 function putLead(l) {
   if (!l) return;
   hydrate(l);
@@ -1003,7 +1026,7 @@ function putLead(l) {
 }
 // Demosidan öppnad (plan C6): räknas av sidans egen besöksräknare (utan kakor; dina egna besök räknas inte), per salong.
 const demoSeen = l => S.demoViews && S.demoViews.get(l.id);
-async function loadLeads() { const d = await api('leads'); S.demoViews = new Map((d.demoViews || []).map(v => [v.id, v])); setLeads(d.leads); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
+async function loadLeads() { const d = await api('leads'); S.demoViews = new Map((d.demoViews || []).map(v => [v.id, v])); setLeads(listRows(d)); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
 
 function areas() {
   const m = new Map();
@@ -1408,6 +1431,16 @@ function renderRing() {
   }
   S.ringId = lead.id;
   const bar = gAreaBar(visible, 'kön');
+  // Samtalskortet visar hela posten (skäl, adress, osäkerhet, hemsidans uppgifter): hämtas först (EW-LEADLIST-SLIM).
+  if (lead._slim) {
+    const wait = h('div', { class: 'card loading' }, 'Hämtar posten …');
+    body.replaceChildren(...[bar].filter(Boolean), wait);
+    ensureFull(lead).then(() => { if (S.view === 'ring') renderRing(); }, e => {
+      // T.ex. raderad i natt (404): visa felet och låt Oliver gå vidare till nästa i kön i stället för att fastna här.
+      if (wait.isConnected) wait.replaceWith(fullFailCard(lead, e.message));
+    });
+    return;
+  }
   if (lead.source === 'google' && !lead.live) {
     const err = S.gFail.get(lead.id);
     if (!err) {
@@ -1420,6 +1453,17 @@ function renderRing() {
   }
   const pos = visible.findIndex(l => l.id === lead.id);
   body.replaceChildren(...[bar].filter(Boolean), h('div', { class: 'call-layout' }, callCard(lead, pos, visible.length), queueSide(visible, lead)));
+}
+
+// Posten gick inte att hämta (t.ex. raderad sedan listan laddades): felet och vägen vidare till nästa i kön.
+function fullFailCard(l, err) {
+  return h('article', { class: 'call-card' },
+    h('div', { class: 'call-head' }, h('div', { class: 'call-pos' }, h('span', {}, 'Vald salong'), h('span', {}, l.area || '')),
+      h('h2', { class: 'call-name unloaded' }, nm(l)),
+      h('div', { class: 'notice bad', style: 'margin-top:12px' }, icon('warn'), h('span', {}, 'Kunde inte hämta posten: ' + err))),
+    h('div', { class: 'step row' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { S.skipped.add(l.id); nextLead(); } }, 'Nästa i kön'),
+      h('button', { class: 'btn', type: 'button', onclick: () => renderRing() }, 'Försök igen')));
 }
 
 // Salong från Google som inte gick att hämta (t.ex. dagens gräns nådd).
@@ -1698,7 +1742,10 @@ addEventListener('resize', () => { const m = matchMedia('(max-width:720px)').mat
 
 // ── Detaljpanel ───────────────────────────────────────────
 async function openDrawer(id) {
-  const l0 = S.byId.get(id); if (!l0) return;
+  let l0 = S.byId.get(id); if (!l0) return;
+  // Listan har bara listans kolumner (EW-LEADLIST-SLIM): hela posten först, annars öppnas lådan inte (tomma fält sparas aldrig).
+  if (l0._slim) { try { l0 = await ensureFull(l0); } catch (e) { toast('Kunde inte hämta posten: ' + e.message, true); return; } }
+  if (!l0) return;
   if (l0.source === 'google' && !l0.live && S.g.configured && !S.gFail.has(id)) {
     try { toast('Hämtar från Google …'); await ensureLive(l0); toast('Hämtad från Google'); } catch (e) { S.gFail.set(id, e.message); toast(e.message, true); }
   }

@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeWorld } from './testgap-world.mjs';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
@@ -27,7 +28,7 @@ test('single-lead routes return the same gate as the lead list, so a held lead n
   const blocked = w.addLead(org(2), 'Salong Två AB', 'info@salong-tva.se');
   const fine = w.addLead(org(3), 'Salong Tre AB', 'info@salong-tre.se');
   w.db.prepare("INSERT INTO blocklist (pattern, kind, note) VALUES ('salong-tva.se', 'domain', 't')").run();
-  const list = new Map((await (await w.admin('leads')).json()).leads.map(l => [l.id, l]));
+  const list = new Map(listRows(await (await w.admin('leads')).json()).map(l => [l.id, l]));
   assert.equal(list.get(personal).gate, 'personlig e-postadress (bara allmänna företagsadresser)');
   assert.equal(list.get(blocked).gate, 'spärrad domän');
   assert.equal(list.get(fine).gate, null);

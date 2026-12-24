@@ -26,6 +26,7 @@ export async function makeWorld(over = {}) {
     return {
       bind: (...a) => stmt(sql, a),
       all: async () => { guard(); return { results: db.prepare(sql).all(...args) }; },
+      raw: async () => { guard(); return db.prepare(sql).all(...args).map(r => Object.values(r)); },   // D1 .raw(): rows as arrays (EW-LEADLIST-SLIM)
       first: async col => { guard(); const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
       run: async () => { guard(); const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
       exec() { guard(); const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
