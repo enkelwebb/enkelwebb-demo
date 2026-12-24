@@ -1965,15 +1965,24 @@ function osmToLead(e, barbers) {
   };
 }
 // from = var på stapeln kontrollen börjar (SCB-hämtningen har redan fyllt halva), så att stapeln aldrig går bakåt.
-async function verifyLoop(barSel, textSel, from = 0) {
-  let total = null, done = 0;
+async function verifyLoop(barSel, textSel, from = 0, res = {}) {
+  let total = null, done = 0, left = 0;
   while (!stopFlag) {
     const d = await api('verify', { limit: 3 });
     done += d.checked;
     if (total == null) total = d.remaining + d.checked;
     setProg(barSel, textSel, from + (1 - from) * (total ? done / total : 1), `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
+    // A call that finished none (out of external fetches for that call, EW-D1-BUDGET) ends the loop for this time, and the
+    // admin is told how many are left instead of the bar just stopping (EW-VERIFYLOOP-QUIET, as verifyGoogleLoop).
+    if (!d.checked && d.remaining) left = d.remaining;
     if (!d.remaining || !d.checked) break;
   }
+  const msg = left ? `${fmt(left)} hann inte kontrolleras (för många anrop utåt i en körning). Kör igen senare.` : '';
+  if (left) {
+    setProg(barSel, textSel, from + (1 - from) * (total ? done / total : 1), `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}. ${msg}`);
+    toast(msg, true);
+  }
+  res.left = left; res.msg = msg;   // for a caller that would otherwise say 'Klart' over the warning
   return done;
 }
 $('#imp-form').addEventListener('submit', async e => {
@@ -1999,11 +2008,15 @@ $('#imp-form').addEventListener('submit', async e => {
     log(`${fmt(sum.added)} nya, ${fmt(sum.existing)} fanns redan. ${fmt(sum.chains)} kedjor sorterades bort.`, 'ok');
     await loadLeads();
     log('Kontrollerar hemsidorna. Det tar ungefär en sekund per salong, och du kan använda resten av panelen under tiden.');
-    const n = await verifyLoop('#imp-bar', '#imp-prog');
+    const v = {};
+    const n = await verifyLoop('#imp-bar', '#imp-prog', 0, v);
     await loadLeads();
     const fresh = S.leads.filter(l => l.area && l.area.toLowerCase() === area.toLowerCase());
     const good = fresh.filter(l => callable(l) && l.score >= 60).length;
-    log(stopFlag ? `Stoppad efter ${fmt(n)} kontroller. Fortsätt med "Kontrollera resten".` : `Klart. ${fmt(good)} salonger i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
+    // No 'Klart' over the loop's warning (EW-VERIFYLOOP-QUIET): the rest are checked with "Kontrollera resten".
+    if (stopFlag) log(`Stoppad efter ${fmt(n)} kontroller. Fortsätt med "Kontrollera resten".`, 'ok');
+    else if (v.left) log(`${fmt(n)} kontrollerade. ${v.msg.replace('Kör igen senare.', 'Kör "Kontrollera resten" senare.')}`, 'err');
+    else log(`Klart. ${fmt(good)} salonger i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
     if (!stopFlag) $('#imp-log').append(h('div', { style: 'margin-top:8px' }, (CALLS_ON ? h('button', { class: 'btn primary', 'data-goto': 'ring' }, 'Börja ringa') : h('button', { class: 'btn primary', 'data-goto': 'lista' }, 'Öppna listan'))));
   } catch (err) { log(err.message, 'err'); }
   finally { busy = false; $('#imp-go').disabled = false; $('#imp-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
@@ -2013,13 +2026,15 @@ $('#ver-go').addEventListener('click', async () => {
   if (busy) return;
   busy = true; stopFlag = false; $('#ver-go').disabled = true; $('#ver-status').classList.remove('hidden');
   try {
-    await verifyLoop('#ver-bar', '#ver-prog');
-    const g = {};
+    const v = {}, g = {};
+    await verifyLoop('#ver-bar', '#ver-prog', 0, v);
     await verifyGoogleLoop('#ver-bar', '#ver-prog', undefined, g);
     await loadLeads();
-    // 'Klart' only when everything was checked: otherwise the loop's 'N hann inte kontrolleras ... Kör igen senare.' stays up
-    // (EW-D1-BUDGET review c).
-    if (!g.left) toast('Klart');
+    // 'Klart' only when everything was checked: otherwise the loops' 'N hann inte kontrolleras ... Kör igen senare.' stays up
+    // (EW-D1-BUDGET review c, EW-VERIFYLOOP-QUIET).
+    if (!g.left && !v.left) toast('Klart');
+    // The Google loop may have written over the free loop's warning in the progress text: put it back.
+    else if (v.left && !$('#ver-prog').textContent.includes(v.msg)) $('#ver-prog').textContent += ' ' + v.msg;
   } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); }
 });
@@ -2287,13 +2302,16 @@ $('#scb-form').addEventListener('submit', async e => {
       setProg('#scb-bar', '#scb-prog', .5, `Stoppad efter ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
       slog(`Stoppad. Hämta igen för att ta resten (redan sparade ${word} dubbleras inte).`); return;
     }
+    const v = {};
     if (sum.added) {
       slog('Kontrollerar hemsidorna gratis (egen e-postdomän och troliga namn) …');
-      await verifyLoop('#scb-bar', '#scb-prog', .5);
+      await verifyLoop('#scb-bar', '#scb-prog', .5, v);
       await loadLeads();
     }
     const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60
       && (tk ? l.kind === tk : !Object.values(SCB_TRADE_KIND).includes(l.kind))).length;
+    // No 'Klart' over the loop's warning (EW-VERIFYLOOP-QUIET): its progress text stays up and the log says what to do.
+    if (v.left) { slog(`${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB sparade. ${v.msg.replace('Kör igen senare.', 'Kör "Kontrollera resten" senare.')}`, 'err'); return; }
     setProg('#scb-bar', '#scb-prog', 1, `Klart: ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
     slog(`Klart. ${fmt(good)} SCB-${word} i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
   } catch (err) { slog(err.message, 'err'); }
