@@ -24,7 +24,9 @@ const HOSTS = {
   // Only used with OUTREACH_MODE "live" and MAIL_API_KEY set; see the Resend test below.
   'api.resend.com': 'Resend',
   // The admin's area search runs in Oliver's own browser and sends only a place name (kommun or län), no company data.
-  'overpass-api.de': null, 'overpass.private.coffee': null, 'nominatim.openstreetmap.org': null,
+  'overpass.private.coffee': null, 'nominatim.openstreetmap.org': null,
+  // The ODbL notice on demos of OSM leads links to OSM's copyright page; nothing is sent there (legal.md row 27).
+  'www.openstreetmap.org': null,
   // Links and our own site, nothing is sent to them by the code.
   'enkelwebben.se': null, 'www.w3.org': null, 'www.bokadirekt.se': null, 'www.facebook.com': null, 'www.firma.se': null, 'www.': null, 'http://www.': null,
 };

@@ -305,7 +305,17 @@ export function renderDemoFor(template, row) {
   const h = trades ? tradesPage(template, row) : salonPage(template, row);
   checkTemplate(template, row, trades, !(row && row.delivery));   // the template's own leftovers, never company text (EW-GUARD-TEXT)
   if (row && row.delivery) return h;
-  return examplesPage(h, row).replace('</title>', () => '</title>\n' + shareTags(row));   // delivery: ew-deliver.mjs builds the paid page from it
+  const page = examplesPage(h, row).replace('</title>', () => '</title>\n' + shareTags(row));   // delivery: ew-deliver.mjs builds the paid page from it
+  return row && row.source === 'osm' ? withOsmNotice(page) : page;
+}
+// Leads from OpenStreetMap (the admin's 'Hämta från OpenStreetMap') are ODbL data: their demo carries the notice,
+// under the demo note (legal.md row 27, 2026-12-25). SCB, Google and manual leads get nothing; delivery neither (the
+// paid page is built from the customer's own answers).
+const OSM_NOTICE = '<p id="demo-osm" style="text-align:center;padding:0 16px 16px;font:12px sans-serif">Uppgifter från <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-bidragsgivare</a> (ODbL)</p>';
+function withOsmNotice(h) {
+  const note = /<p id="demo-note"[^>]*>[^<]*<\/p>/;
+  if (!note.test(h)) throw new Error('Template changed: nothing matched for "demo note" (OSM notice)');
+  return h.replace(note, m => m + '\n  ' + OSM_NOTICE);
 }
 // ── What a demo may say about a real company ── 2026-12-21 (W12)
 // The demo carries a real company's name, so nothing on it may read as a fact we have not checked (marknadsföringslagen

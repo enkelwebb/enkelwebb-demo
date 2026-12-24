@@ -151,7 +151,7 @@ function htmlPage(body, nonce, status = 200, extraHeaders = {}) {
   const csp = [
     "default-src 'self'", `script-src 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline'",
     "font-src 'self'", "img-src 'self' data:",
-    "connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org",
+    "connect-src 'self' https://overpass.private.coffee https://nominatim.openstreetmap.org",   // not the main Overpass server: legal.md row 25
     "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');
   return new Response(body.replaceAll('<script>', `<script nonce="${nonce}">`), {
@@ -983,7 +983,7 @@ async function demoPage(req, env, p) {
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return demoGone(req);
   await ensureSchema(env);
   // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
-  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind, l.org_nr, l.email FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind, l.org_nr, l.email, l.source FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
   if (!row || SUP.suppressedBy(row, await getSuppress(env))) return demoGone(req);
   const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
@@ -994,10 +994,10 @@ async function demoPage(req, env, p) {
 // Det demoPage visar för leadet (samma fält från leads), så att ett mallfel som beror på adress, telefon eller bokningssida
 // syns redan här och företaget inte får något mejl, i stället för en länk som svarar 500 (EW-SEC-c).
 const demoRowOf = (lead, city) => ({ name: lead.name, city, kind: lead.kind, street: lead.street, postcode: lead.postcode,
-  phone: lead.phone, phone_display: lead.phone_display, website: lead.website });
+  phone: lead.phone, phone_display: lead.phone_display, website: lead.website, source: lead.source });
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
 async function createDemo(req, env, id) {
-  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email, website, street, postcode, phone, phone_display FROM leads WHERE id = ?').bind(id).first();
+  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call, org_nr, email, website, street, postcode, phone, phone_display, source FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
