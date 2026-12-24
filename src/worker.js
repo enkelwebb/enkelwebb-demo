@@ -728,10 +728,23 @@ async function googleVerify(env, body) {
       website: row.website || L.fixUrl(it.website), city: row.city || String(it.city || '').slice(0, 60) || row.area,
     };
     let r;
+    const before = netLeft(env);
     try { r = await L.checkLead(live, netOf(env)); } catch (e) {
+      if (!isNetLimit(e)) r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
       // Out of external fetches (EW-D1-BUDGET): left unchecked, no verdict; the admin sends it again.
-      if (isNetLimit(e)) { unfinished.push(row.source_id); return; }
-      r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+      else if (before < NET_BUDGET) { unfinished.push(row.source_id); return; }
+      else {
+        // It ran out with the whole budget to itself (redirect hops count too), so it may never fit one click and would
+        // come back unfinished on every click (EW-D1-BUDGET review L4, the R1 pattern of verifyLeads): the first time it
+        // waits, the second time it is set aside as 'unchecked' with web_checked_at set (never mailed, never "no website").
+        let info = {}; try { info = JSON.parse(row.web_info || '{}') || {}; } catch { /* tom */ }
+        const stops = (Number(info.netStops) || 0) + 1;
+        if (stops < 2) {
+          await env.DB.prepare('UPDATE leads SET web_info = ? WHERE id = ?').bind(JSON.stringify({ ...info, netStops: stops }), row.id).run();
+          unfinished.push(row.source_id); return;
+        }
+        r = { web_status: 'unchecked', info: { error: 'kontrollen ryms inte i en körning (för många anrop utåt)' } };
+      }
     }
     const googleHost = L.hostOf(live.website || '');
     const own = u => (u && L.hostOf(u) !== googleHost ? u : null); // Googles egen länk sparas inte, det vi själva hittat sparas
@@ -771,8 +784,12 @@ async function googleFindSite(env, body) {
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
   for (const row of rows) {
-    // Two Google calls and a website check need room (EW-D1-BUDGET); otherwise this company waits for the next click or night.
-    if (netLeft(env) < 6) { out.unfinished = rows.slice(rows.indexOf(row)).map(r => r.id); break; }
+    // The Google calls and the worst-case website check must all fit before any Google quota is taken (EW-D1-BUDGET review
+    // L2: it started with 6 fetches left, a social listing then ran the full guess search out of fetches, and the details
+    // call was charged again on the next try). Otherwise this company waits for the next click or night, nothing spent.
+    // Capped at the whole budget so a company is never starved; a fresh invocation always starts it.
+    const need = Math.min(NET_BUDGET, (row.place_id ? 0 : 1) + 1 + L.checkMaxFetches(row));
+    if (netLeft(env) < need) { out.unfinished = rows.slice(rows.indexOf(row)).map(r => r.id); break; }
     try {
       let pid = row.place_id;
       if (!pid) {
