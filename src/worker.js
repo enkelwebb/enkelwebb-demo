@@ -341,7 +341,9 @@ async function leadList(env) {
   // mejla" (EW-GATE-CPU-b). false = inte uträknad: adminen läser raden som utan spärrfält och mejlar den inte.
   const gates = Q.gateListRows(LIST_READ, rows, { blocklist: await gateList(env), contacted: await contactedSet(env), now: new Date() });
   const n = LIST_FIELDS.length;
-  for (let j = 0; j < rows.length; j++) { const a = rows[j]; a.length = n; a.push(gates[j]); }
+  // Bara en sträng (skälet) eller ett uttryckligt null ("inget stoppar") går vidare; allt annat (undefined, ett hål, ett fel
+  // värde) blir false = inte uträknad. JSON skriver undefined i en array som null, som sidan annars läser som "inget stoppar".
+  for (let j = 0; j < rows.length; j++) { const a = rows[j], g = gates[j]; a.length = n; a.push(typeof g === 'string' || g === null ? g : false); }
   return { cols: [...LIST_FIELDS, 'gate'], rows };
 }
 
