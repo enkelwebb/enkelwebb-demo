@@ -61,10 +61,11 @@ test('nextStep: a sent mail with no day closes the sequence (was: dropped, so th
 });
 
 test('stopReason: a flag with an unreadable value stops (was: Number("ja") is NaN, read as "not set")', () => {
-  for (const [k, v] of [['ordered', 'ja'], ['interested', 'true'], ['email_ok', 'x'], ['answered', 'yes'], ['do_not_call', 'true'], ['do_not_call', true]]) {
+  // '' and ' ' stop too (EW-FAILCLOSED-c): every SQL gate reads them as set (TEXT is never 0).
+  for (const [k, v] of [['ordered', 'ja'], ['interested', 'true'], ['email_ok', 'x'], ['answered', 'yes'], ['do_not_call', 'true'], ['do_not_call', true], ['do_not_call', ''], ['ordered', ' ']]) {
     assert.ok(Q.stopReason(lead({ [k]: v })), `${k} = ${JSON.stringify(v)}`);
   }
-  for (const v of [0, '0', null, undefined, '', false]) assert.equal(Q.stopReason(lead({ do_not_call: v, ordered: v })), null, 'not set: ' + JSON.stringify(v));
+  for (const v of [0, '0', null, undefined, false]) assert.equal(Q.stopReason(lead({ do_not_call: v, ordered: v })), null, 'not set: ' + JSON.stringify(v));
 });
 
 test("leadGate and gateLeadRows: no block list or no 'already mailed' set gives a reason, never null (the admin's firstMail reads null as 'nothing stops it')", () => {
@@ -232,11 +233,11 @@ test('the 6-month clean-up keeps a "nej tack" with any value but 0 as a block ro
 });
 
 test('staticGate/decide: a chain flag with an odd value holds the company (was: Number("ja") is NaN, read as "not a chain")', () => {
-  for (const chain of ['ja', 'true', 2, -1, true]) {
+  for (const chain of ['ja', 'true', 2, -1, true, '', ' ']) {   // '' too (EW-FAILCLOSED-c): the SQL gates read it as set
     const d = Q.decide(lead({ chain }), 0, ctx0());
     assert.equal(d.send, false, 'chain ' + JSON.stringify(chain)); assert.match(d.reason, /kedja/);
   }
-  for (const chain of [0, '0', null, undefined, '', false]) assert.deepEqual(Q.decide(lead({ chain }), 0, ctx0()), { send: true }, 'not a chain: ' + JSON.stringify(chain));
+  for (const chain of [0, '0', null, undefined, false]) assert.deepEqual(Q.decide(lead({ chain }), 0, ctx0()), { send: true }, 'not a chain: ' + JSON.stringify(chain));
 });
 
 test('the admin "nej tack" with any truthy value also writes the durable suppress row (was: only true or 1 did; "ja" set the flag but kept no key)', async () => {
