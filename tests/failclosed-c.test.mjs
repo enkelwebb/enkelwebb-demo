@@ -159,16 +159,24 @@ test('R2-2 an unreadable settings read right before a mail holds it (fails close
   reset();
 });
 
-test('R2-2 the old nightly engine (OUTREACH_ENGINE=nightly) stops the rest of the night when Nödstopp is pressed mid-run', async () => {
+// EW-NIGHTLY-RETIRE (2026-12-24): the old 03:17 engine is gone, so this guards a leftover OUTREACH_ENGINE=nightly instead:
+// the night job sends nothing at all, and the 5-minute queue it no longer switches off stops mid-tick on Nödstopp as above.
+test('R2-2 a leftover OUTREACH_ENGINE=nightly: the night job sends nothing, and Nödstopp mid-tick stops the rest of the tick', async () => {
   reset();
   db.prepare("DELETE FROM mail_log").run();
-  const nightly = { ...env, OUTREACH_ENGINE: 'nightly', OUTREACH_MODE: 'live', OUTREACH_CAP: '5' };
+  const leftover = { ...env, OUTREACH_ENGINE: 'nightly', OUTREACH_MODE: 'live', OUTREACH_CAP: '5' };
   for (let i = 0; i < 4; i++) w.addLead('559106300' + i, `Salong Natt ${i} AB`, `info@salong-natt${i}.se`, 'salon', 96 - i);
-  const p = pressAfterFirstMail('stop');
   const n0 = net.mails.length;
-  try { await worker.scheduled({ cron: '17 3 * * *' }, nightly); } finally { p.restore(); }
-  assert.ok(p.pressed(), 'control: the nightly engine sent a mail');
-  assert.equal(net.mails.length - n0, 1, 'Nödstopp was on after the first mail, but the night went on');
+  await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse('2027-01-13T02:17:00Z') }, leftover);
+  assert.equal(net.mails.length, n0, 'the night job sent a mail');
+  assert.equal(db.prepare('SELECT count(*) n FROM mail_log').get().n, 0, 'the night job wrote no mail_log row');
+  await w.tick('2027-01-13T05:00:00Z', leftover);   // plans the day: the leftover switch does not turn the queue off either
+  const planned = db.prepare("SELECT count(*) n FROM outreach_queue WHERE day = '2027-01-13' AND status = 'planned'").get().n;
+  assert.ok(planned >= 2, 'control: at least two planned (' + planned + ')');
+  const p = pressAfterFirstMail('stop');
+  try { await w.tick('2027-01-13T13:55:00Z', leftover); } finally { p.restore(); }
+  assert.ok(p.pressed(), 'control: the queue sent a mail');
+  assert.equal(net.mails.length - n0, 1, 'Nödstopp was on after the first mail, but the tick went on');
   assert.equal(db.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'failed')").get().n, 0, 'nothing left half-sent or failed');
   reset();
 });

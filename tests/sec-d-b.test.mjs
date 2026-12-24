@@ -77,18 +77,15 @@ test('send gate and suppressedBy give one answer for every lead and key (one rul
   }
 });
 
-test('the rows the old nightly engine reads carry the website, so its gate can see it', async () => {
+// The FOLLOWUP_SQL half of this test went with the old nightly engine (EW-NIGHTLY-RETIRE, 2026-12-24): the queue reads the
+// whole lead row (SELECT *) for a reminder, and the 'follow-up (5-minute queue, followUps 1)' test below holds it by website.
+test('the rows FIRST_MAIL_SQL picks carry the website, so the gate can see it', async () => {
   const id = w.addLead('5591400010', 'Salong Rad AB', 'salongrad@gmail.com');
-  w.db.prepare("UPDATE leads SET website = 'https://salong-rad.se', emailed = date('now', '-10 days') WHERE id = ?").run(id);
+  w.db.prepare("UPDATE leads SET website = 'https://salong-rad.se' WHERE id = ?").run(id);
   w.db.prepare("INSERT INTO demos (slug, lead_id, name, city) VALUES ('salong-rad', ?, 'Salong Rad AB', 'Gävle')").run(id);
-  const day = new Date().toISOString().slice(0, 10);
-  const fu = w.db.prepare(O.FOLLOWUP_SQL).all(day, day, 10);
-  assert.equal(fu.length, 1);
-  assert.equal(fu[0].website, 'https://salong-rad.se', 'FOLLOWUP_SQL selects the website');
-  assert.ok(O.blocked(fu[0], gate([['domain', 'salong-rad.se']])), 'and the gate holds the follow-up');
-  w.db.prepare("UPDATE leads SET emailed = NULL WHERE id = ?").run(id);
   const first = w.db.prepare(O.FIRST_MAIL_SQL).all(10).find(r => r.id === id);
   assert.equal(first.website, 'https://salong-rad.se', 'FIRST_MAIL_SQL selects the website');
+  assert.ok(O.blocked(first, gate([['domain', 'salong-rad.se']])), 'and the gate holds it on that row');
   db.prepare('DELETE FROM demos WHERE lead_id = ?').run(id); db.prepare('DELETE FROM leads WHERE id = ?').run(id);
 });
 

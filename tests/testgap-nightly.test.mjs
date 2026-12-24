@@ -34,23 +34,44 @@ test('the refill failing does not hide a send-job result, and is logged', async 
   assert.ok(w.errors.some(e => /^lead refill/.test(e)), 'the refill error is logged: ' + JSON.stringify(w.errors));
 });
 
-test('OUTREACH_ENGINE=nightly: the 5-minute job plans nothing; the night job runs the old engine and survives its errors', async () => {
-  const nightly = { ...env, OUTREACH_ENGINE: 'nightly' };
-  await worker.scheduled(at('2027-01-04T05:00:00Z'), nightly);
-  assert.ok(!db.prepare("SELECT 1 FROM outreach_queue WHERE day = '2027-01-04'").get(), 'no plan from the 5-minute job');
+// EW-NIGHTLY-RETIRE (2026-12-24): the old 03:17 send engine and its OUTREACH_ENGINE switch are gone. Before, the switch
+// turned the 5-minute queue off and the night job sent. A switch left set in the dashboard must now change nothing: the
+// queue plans as without it (and still keeps the pause and the send calendar), the night job sends nothing and its
+// clean-up still runs.
+test('a leftover OUTREACH_ENGINE=nightly: the 5-minute job plans as usual and keeps the pause and the calendar; the night job only cleans up', async () => {
+  const leftover = { ...env, OUTREACH_ENGINE: 'nightly' }, live = { ...leftover, OUTREACH_MODE: 'live' };
+  w.addLead('5591030003', 'Salong Kvarglömd AB', 'info@salong-kvarglomd.se');
+  // Paused: no plan. Then the same day unpaused: planned, the same companies as without the switch.
+  db.prepare("INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, '{\"paused\":true}')").run();
+  await worker.scheduled(at('2027-01-04T05:00:00Z'), leftover);
+  assert.ok(!db.prepare("SELECT 1 FROM outreach_queue WHERE day = '2027-01-04'").get(), 'paused: no plan');
+  db.prepare('DELETE FROM outreach_settings').run();
+  // The send calendar: a Sunday and the Christmas pause get no mail (sendcal.js), with the switch as without it. Nothing
+  // is queued for the new company yet, so only the calendar holds it here.
+  for (const d of ['2027-01-03', '2026-12-25']) {
+    await worker.scheduled(at(d + 'T05:00:00Z'), live);
+    await worker.scheduled(at(d + 'T10:00:00Z'), live);
+    assert.equal(db.prepare('SELECT v FROM meta WHERE k = ?').get('outreach_plan_' + d)?.v, '0', 'the calendar gives ' + d + ' no mail');
+    assert.ok(!db.prepare('SELECT 1 FROM outreach_queue WHERE day = ?').get(d), 'nothing planned on ' + d);
+  }
+  await worker.scheduled(at('2027-01-04T05:00:00Z'), leftover);
+  const withSwitch = db.prepare("SELECT lead_id FROM outreach_queue WHERE day = '2027-01-04' ORDER BY lead_id").all().map(r => r.lead_id);
+  assert.ok(withSwitch.length > 0, 'the 5-minute job planned the day (it used to plan nothing with the switch)');
+  db.prepare("DELETE FROM outreach_queue WHERE day = '2027-01-04'").run(); db.prepare("DELETE FROM meta WHERE k = 'outreach_plan_2027-01-04'").run();
+  await worker.scheduled(at('2027-01-04T05:00:00Z'), env);
+  assert.deepEqual(db.prepare("SELECT lead_id FROM outreach_queue WHERE day = '2027-01-04' ORDER BY lead_id").all().map(r => r.lead_id), withSwitch, 'the same plan as without the switch');
+  // The night job, trial and live: no old engine runs, nothing is sent and no mail_log row is written.
+  const logged = db.prepare('SELECT coalesce(max(id), 0) n FROM mail_log').get().n;
   w.errors.length = 0;
-  w.failOn(/FROM blocklist ORDER BY added_at/);   // the old engines read the block list first (before any mail)
-  try {
-    await worker.scheduled({ cron: '17 3 * * *' }, nightly);
-    await worker.scheduled({ cron: '17 3 * * *' }, { ...nightly, OUTREACH_MODE: 'live' });
-  } finally { w.failOn(null); }
-  assert.ok(w.errors.some(e => /^outreach trial/.test(e)), 'trial engine error caught: ' + JSON.stringify(w.errors));
-  assert.ok(w.errors.some(e => /^outreach live/.test(e)), 'live engine error caught: ' + JSON.stringify(w.errors));
+  for (const e of [leftover, live]) await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse('2027-01-05T02:17:00Z') }, e);
+  assert.ok(!w.errors.some(e => /^outreach (trial|live)/.test(e)), 'no old engine ran: ' + JSON.stringify(w.errors));
   assert.equal(net.mails.length, 0, 'nothing sent');
+  assert.equal(db.prepare('SELECT count(*) n FROM mail_log WHERE id > ?').get(logged).n, 0, 'no mail_log row from the night job');
   // and the night clean-up itself still ran: the login_fail rows older than a day are gone
   db.prepare('INSERT INTO login_fail (ip, ts) VALUES (?, ?)').run('old', Date.now() - 3 * 86400000);
-  await worker.scheduled({ cron: '17 3 * * *' }, nightly);
+  await worker.scheduled({ cron: '17 3 * * *' }, live);
   assert.equal(db.prepare("SELECT count(*) n FROM login_fail WHERE ip = 'old'").get().n, 0);
+  db.prepare("DELETE FROM outreach_queue").run();
 });
 
 // EW-FAILCLOSED (2026-12-23): it used the defaults before, so a saved emergency stop in a broken row was lost. Now it holds.

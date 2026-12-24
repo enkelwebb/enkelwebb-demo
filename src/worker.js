@@ -54,7 +54,7 @@ const SCHEMA = [
   // Egna demosidor per salong (/demo/<slug>), raderas efter DEMO_DAYS dagar.
   `CREATE TABLE IF NOT EXISTS demos (slug TEXT PRIMARY KEY, lead_id INTEGER, name TEXT NOT NULL, city TEXT, created TEXT DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER)`,
-  // Automatiska mejl (plan C3 steg 3). mode 'trial' = vad som skulle ha skickats i natt; inget skickas.
+  // Automatiska mejl (plan C3 steg 3). mode 'trial' = vad 5-minutersjobbet skulle ha skickat i dag; inget skickas.
   // Skarpt läge: 'pending' (skrivs innan API-anropet) -> 'sent' eller 'failed'. msg_id = vårt Message-ID.
   `CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, lead_id INTEGER, kind TEXT NOT NULL, mode TEXT NOT NULL, to_addr TEXT, subject TEXT, body TEXT, demo_slug TEXT, day TEXT, msg_id TEXT, error TEXT, created TEXT DEFAULT (datetime('now')))`,
   // Google: räknare (per dag och månad, amerikansk tid som hos Google) och sparade sökrutor per område.
@@ -320,7 +320,7 @@ const LEAD_COLS = `id, source, source_id, has_phone, name, phone, phone_display,
   kind, chain, chain_reason, unsure, web_status, web_url, web_info, web_checked_at, has_bokadirekt, bokadirekt_url, score, why,
   reviewed, answered, interested, email_ok, ordered, package, do_not_call, wrong_reason, notes, follow_up, attempts, last_call, outcome, emailed, org_nr, place_id, google_checked_at, mail_host, mail_host_at, created_at, updated_at, norm_name`;
 // norm_name (EW-LEADLIST-SLIM): spärrens namnregel (outreach.js blockedEmail) läser den; utan den släppte adminens spärr ett
-// spärrat namn igenom, fast nattens utskick (FIRST_MAIL_SQL) stoppade det.
+// spärrat namn igenom, fast utskicket (FIRST_MAIL_SQL) stoppade det.
 // Adminens leadlista (GET leads, EW-LEADLIST-SLIM 2026-12-23): JSON för 5 000 hela rader med alla 50 kolumner tog 14,5 ms
 // mot Workers Free:s 10 ms CPU. Listan får nu bara kolumnerna som listan, räknarna, filtren, sökningen och mejlkorten i
 // admin.html läser, som rader utan nycklar (cols + rows, D1 .raw()). Hela posten (why, unsure, web_info, adress, plats-ID,
@@ -1212,7 +1212,8 @@ async function planOutreachDay(env, s, date, mode, site) {
   const dueFollowUps = [];
   for (const [id, history] of histories) {
     const next = Q.nextStep(history, s);
-    if (!next || next.step === 0 || next.due > date) continue;
+    // Past its window (sequence.js followUpLate) a reminder is never planned: no daily skip line for an old company.
+    if (!next || next.step === 0 || next.due > date || Q.followUpLate(history, date)) continue;
     dueFollowUps.push({ id, step: next.step, history });
   }
   for (let i = 0; i < dueFollowUps.length; i += PLAN_CHUNK) {

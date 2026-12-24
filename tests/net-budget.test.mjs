@@ -180,7 +180,7 @@ test('refill Google step: 3 companies whose Google listing is a social page', as
 });
 
 
-test('nightly cron: clean-up with 5 000 leads and demos (and the old nightly engine at a 50 cap)', async () => {
+test('nightly cron: clean-up with 5 000 leads and demos (and a leftover OUTREACH_ENGINE=nightly sends nothing)', async () => {
   resetOutreach();
   putSettings({});
   db.exec('BEGIN');
@@ -190,14 +190,18 @@ test('nightly cron: clean-up with 5 000 leads and demos (and the old nightly eng
   let m = metered();
   await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse(at(day, '02:17')) }, m.env);
   within(record('03:17 nightly clean-up', '5000 leads, 1000 demos', m), 'nightly clean-up');
+  // EW-NIGHTLY-RETIRE (2026-12-24): the old 03:17 send engine is gone. A switch left in the dashboard is only the same
+  // clean-up: same budget, and no mail and no mail_log row (the 5-minute queue's ticks above are the only send path).
   m = metered({ OUTREACH_ENGINE: 'nightly', OUTREACH_CAP: '50' }, { ext: EXT_LIMIT, d1: D1_LIMIT });
-  const before = db.prepare("SELECT count(*) n FROM mail_log WHERE mode = 'sent'").get().n;
+  const logged = db.prepare('SELECT coalesce(max(id), 0) n FROM mail_log').get().n, mails0 = w.net.mails.length;
   await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse(at(day, '02:17')) }, m.env);
-  const sent = db.prepare("SELECT count(*) n FROM mail_log WHERE mode = 'sent'").get().n - before;
-  const failed = db.prepare("SELECT count(*) n FROM mail_log WHERE mode = 'failed'").get().n;
-  const u = record('03:17 nightly + outreachLive', 'OUTREACH_CAP 50', m, `${sent} sent, ${failed} failed`);
-  if (!MEASURE) assert.equal(failed, 0, 'no mail is marked failed because the invocation ran out of fetches');
-  within(u, 'outreachLive');
+  const u = record('03:17 nightly, leftover OUTREACH_ENGINE', 'OUTREACH_CAP 50', m, 'no mail');
+  if (!MEASURE) {
+    assert.equal(db.prepare('SELECT count(*) n FROM mail_log WHERE id > ?').get(logged).n, 0, 'no mail_log row from the night job');
+    assert.equal(w.net.mails.length, mails0, 'no mail from the night job');
+    assert.equal(u.hosts.mail || 0, 0, 'no call to the mail service');
+  }
+  within(u, 'nightly with a leftover switch');
 });
 
 const adminAs = (path, body, e) => w.admin(path, body, e);
@@ -327,20 +331,6 @@ test('a refused website fetch is not "no website": the company stays unchecked',
   refuse = null;
   db.prepare("UPDATE leads SET web_checked_at = datetime('now'), web_info = '{\"v\":3}' WHERE id = ?").run(id);
 });
-test('the old nightly engine: a refused mail is not marked failed and the company is picked again', async () => {
-  unmetered();
-  resetOutreach();
-  putSettings({});
-  const failed0 = db.prepare("SELECT count(*) n FROM mail_log WHERE mode = 'failed'").get().n;
-  refuse = 'mail.test';
-  await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse(at(day, '02:17')) }, { ...env, OUTREACH_ENGINE: 'nightly', OUTREACH_CAP: '5' });
-  assert.equal(db.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('failed', 'pending')").get().n, failed0, 'no failed or pending row');
-  assert.equal(db.prepare("SELECT count(*) n FROM mail_log WHERE mode = 'sent'").get().n, 0, 'the run stopped at the refused mail');
-  assert.ok(w.errors.some(e => /outreach live: för många anrop utåt/.test(e)), 'logged');
-  await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse(at(day, '02:17')) }, { ...env, OUTREACH_ENGINE: 'nightly', OUTREACH_CAP: '5' });
-  assert.equal(db.prepare("SELECT count(*) n FROM mail_log WHERE mode = 'sent'").get().n, 5, 'the next run sends the full cap, the refused company too');
-});
-
 test('table', () => {
   const pad = (s, n) => String(s).padEnd(n);
   console.log('\n' + pad('path', 40) + pad('size', 52) + pad('ext', 5) + pad('D1', 6) + pad('assets', 7) + 'note');

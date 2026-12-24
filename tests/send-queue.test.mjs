@@ -180,7 +180,7 @@ await postJ('outreach/settings', { dailyMax: 40, dayLimits: { '2027-01-07': null
 // 10. Default again (one mail per company): no FU2 is ever planned, though it would be due by 25 Jan.
 for (let t = Date.parse('2027-01-25T05:00:00Z'); t <= Date.parse('2027-01-25T13:00:00Z'); t += 900000) await tick(new Date(t).toISOString(), live);
 eq(q('2027-01-25').filter(r => r.step > 0).length, 0, 'no reminders with the default settings');
-// 9. The 03:17 night job no longer sends (only with OUTREACH_ENGINE=nightly).
+// 9. The 03:17 night job never sends: the old nightly engine and its OUTREACH_ENGINE switch are gone (EW-NIGHTLY-RETIRE).
 const mn = mails.length; await worker.scheduled({ cron: '17 3 * * *' }, live); eq(mails.length, mn, 'night job sends nothing');
 
 // 11. A company whose mail domain has no mail server (EW-MXGATE, 2026-12-23): the send job skips it with the reason

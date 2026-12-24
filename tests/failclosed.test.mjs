@@ -79,11 +79,11 @@ test("leadGate and gateLeadRows: no block list or no 'already mailed' set gives 
   assert.equal(Q.leadGate(lead({ emailed: '2026-12-21' }), {}), null, 'already mailed rows keep null (firstMail needs !emailed anyway)');
 });
 
-test('blocked and pickFirstMails: no block list holds every company (was: an empty list, everyone passed)', () => {
+test('blocked: no block list holds every company (was: an empty list, everyone passed)', () => {
   assert.equal(O.blocked(lead(), []), null, 'control');
   for (const list of [undefined, null, 'kedja.se', {}]) assert.ok(O.blocked(lead(), list), 'list ' + JSON.stringify(list));
-  const { picks, skipped } = O.pickFirstMails([lead(), lead({ id: 2 })], undefined);
-  assert.equal(picks.length, 0); assert.equal(skipped.length, 2);
+  // The pick step of the old nightly engine (pickFirstMails) is gone (EW-NIGHTLY-RETIRE, 2026-12-24); the queue's pick
+  // asks decide, whose missing block list holds the company (the 'decide: no block list' test above).
 });
 
 test('scbFreshCheck: a workplace list with an empty entry is "unknown", not a crash', async () => {
@@ -119,19 +119,32 @@ test('an unreadable settings row holds all sending, also a stored emergency stop
   db.prepare('DELETE FROM outreach_settings').run(); db.prepare('DELETE FROM outreach_queue').run();
 });
 
-test('the old nightly engine (OUTREACH_ENGINE=nightly, live) honours the emergency stop and the pause (was: it never read them)', async () => {
-  const nightly = { ...env, OUTREACH_ENGINE: 'nightly', OUTREACH_MODE: 'live' };
+// EW-NIGHTLY-RETIRE (2026-12-24): the old 03:17 engine (and its OUTREACH_ENGINE switch) is gone. This test guarded that
+// it honoured the Nödstopp and the pause; now it guards that a leftover OUTREACH_ENGINE=nightly in the dashboard does no
+// harm: the night job never sends, and the 5-minute queue (the only send path) still honours every hold.
+test('a leftover OUTREACH_ENGINE=nightly: the night job never sends, and the queue honours the emergency stop and the pause', async () => {
+  const leftover = { ...env, OUTREACH_ENGINE: 'nightly', OUTREACH_MODE: 'live' }, d = '2027-01-12';
   w.addLead('5591040002', 'Salong Natt Stopp AB', 'info@salong-nattstopp.se');
+  const clearDay = () => { db.prepare('DELETE FROM outreach_queue WHERE day = ?').run(d); db.prepare('DELETE FROM meta WHERE k = ?').run('outreach_plan_' + d); };
+  const lastLog = () => db.prepare('SELECT coalesce(max(id), 0) n FROM mail_log').get().n;
   for (const json of ['{"emergencyStop":true}', '{"paused":true}', '{not json']) {
     db.prepare('INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, ?)').run(json);
-    const n0 = net.mails.length;
-    await worker.scheduled({ cron: '17 3 * * *' }, nightly);
+    clearDay();
+    const n0 = net.mails.length, l0 = lastLog();
+    await worker.scheduled({ cron: '17 3 * * *' }, leftover);
+    await w.day(d, leftover);
     assert.equal(net.mails.length, n0, 'nothing sent with ' + json);
+    assert.equal(lastLog(), l0, 'no mail_log row with ' + json);
+    assert.ok(!db.prepare("SELECT 1 FROM outreach_queue WHERE day = ?").get(d), 'nothing planned with ' + json);
   }
   db.prepare('DELETE FROM outreach_settings').run();
-  const n0 = net.mails.length;
-  await worker.scheduled({ cron: '17 3 * * *' }, nightly);
-  assert.ok(net.mails.length > n0, 'control: without a stop the old engine does send (so the test above can fail)');
+  clearDay();
+  const n0 = net.mails.length, l0 = lastLog();
+  await worker.scheduled({ cron: '17 3 * * *' }, leftover);
+  assert.equal(net.mails.length, n0, 'the night job sends nothing, also with nothing held');
+  assert.equal(lastLog(), l0, 'and writes no mail_log row');
+  await w.day(d, leftover);
+  assert.ok(net.mails.length > n0, 'control: the queue does send on a free send day (so the holds above are what stopped it)');
 });
 
 test('a "nej tack" flag with any value but 0 takes the demo page down (was: only exactly 1 did)', async () => {

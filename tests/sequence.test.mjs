@@ -86,6 +86,16 @@ eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-05' })),
 eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-05', events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: false, reason: 'frånvaro till 2027-01-11' });
 eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-11', events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: true }, 'sent once back');
 eq(Q.decide(lead(), 0, ctx({ events: [{ kind: 'ooo', detail: '2027-01-11' }] })), { send: true }, 'an old auto-reply does not hold the first mail');
+// A reminder at the latest 21 days after the mail before it (EW-NIGHTLY-RETIRE: the old nightly engine's 7-21 day window;
+// the text says "förra veckan" and "tre veckor till"). 2026-12-21 + 21 = 2027-01-11 is the last day.
+eq(Q.followUpLate(h0, '2027-01-11'), null, 'day 21: still in time');
+eq(Q.followUpLate(h0, '2027-01-12'), '2027-01-11', 'day 22: too late');
+eq(Q.followUpLate([{ step: 0, day: '2026-12-21' }, { step: 1, day: '2027-01-05' }], '2027-01-20'), null, 'counted from the latest mail');
+eq(Q.followUpLate([], '2027-01-05'), 'okänt', 'no sent day: too late (fail closed)');
+eq(Q.followUpLate(h0, undefined), 'okänt', 'no today: too late (fail closed)');
+eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-12' })), { send: false, reason: 'för sent för påminnelsen (senast 2027-01-11)', final: true }, 'FU1 past its window');
+eq(Q.decide(lead(), 1, ctx({ settings: FU, history: h0, today: '2027-01-25', events: [{ kind: 'ooo', detail: '2027-01-20' }] })), { send: false, reason: 'för sent för påminnelsen (senast 2027-01-11)', final: true }, 'an out-of-office past the window closes it too');
+eq(Q.decide(lead(), 2, ctx({ settings: FU, history: [...h0, { step: 1, day: '2027-01-05' }], today: '2027-01-27' })), { send: false, reason: 'för sent för påminnelsen (senast 2027-01-26)', final: true }, 'FU2 too: 21 days after FU1');
 const h2 = [...h0, { step: 1, day: '2027-01-05' }, { step: 2, day: '2027-01-20' }];
 eq(Q.decide(lead(), 2, ctx({ settings: FU, history: h2, today: '2027-02-10' })), { send: false, reason: 'sekvensen är avslutad', final: true });
 eq(Q.decide(lead({ org_nr: '8501011234' }), 0, ctx()).final, true, 'sole trader is final');

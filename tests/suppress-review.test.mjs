@@ -77,14 +77,29 @@ test('domain keys are normalised the same way on both sides', async () => {
   assert.ok(O.blocked({ email: 'a@gmail.com', org_nr: '5591001001' }, S.asGate([{ kind: 'org', key: '5591001001' }])));
 });
 
-test('the nightly follow-up sees the org.nr (a gmail company kept by org.nr only)', async () => {
+// Was a test of the old nightly engine's FOLLOWUP_SQL; that engine is gone (EW-NIGHTLY-RETIRE, 2026-12-24), so the same
+// finding is held on the 5-minute queue, the only send path: a reminder to a gmail company kept by its org.nr only.
+test('a queue reminder sees the org.nr (a gmail company kept by org.nr only is not reminded; the control is)', async () => {
   clean();
-  db.prepare("INSERT INTO leads (id, source, source_id, name, norm_name, email, org_nr, emailed) VALUES (501, 'scb', '5591002001', 'Gmail Hår AB', 'gmail har', 'gmailhar@gmail.com', '5591002001', date('now', '-10 days'))").run();
-  db.prepare("INSERT INTO demos (slug, lead_id, name, city) VALUES ('gmail-har', 501, 'Gmail Hår AB', 'Gävle')").run();
-  const day = new Date().toISOString().slice(0, 10);
-  const due = db.prepare(O.FOLLOWUP_SQL).all(day, day, 10);
-  assert.equal(due.length, 1, 'the follow-up query finds it');
-  assert.ok(O.blocked(due[0], S.asGate([{ kind: 'org', key: '5591002001' }])), 'and the gate holds it by org.nr');
+  const Q = await import('../src/sequence.js'), SC = await import('../src/sendcal.js');
+  const reset = () => db.exec("DELETE FROM outreach_queue; DELETE FROM outreach_events; DELETE FROM outreach_settings; DELETE FROM meta WHERE k LIKE 'outreach_%';");
+  reset();
+  db.prepare("INSERT INTO outreach_settings (id, json) VALUES (1, '{\"followUps\":1}')").run();
+  const first = '2027-01-04';
+  for (const [id, org, name, slug] of [[501, '5591002001', 'Gmail Hår AB', 'gmail-har'], [502, '5591002002', 'Gmail Kontroll AB', 'gmail-kontroll']]) {
+    db.prepare("INSERT INTO leads (id, source, source_id, name, norm_name, email, org_nr, kind, city, emailed) VALUES (?, 'scb', ?, ?, ?, ?, ?, 'salon', 'Gävle', ?)")
+      .run(id, org, name, name.toLowerCase(), slug.replace('-', '') + '@gmail.com', org, first);
+    db.prepare("INSERT INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, 'Gävle')").run(slug, id, name);
+    db.prepare("INSERT INTO outreach_queue (lead_id, step, day, planned_at, status) VALUES (?, 0, ?, ?, 'sent')").run(id, first, first + 'T08:00:00.000Z');
+  }
+  db.prepare("INSERT INTO suppress (kind, key, reason) VALUES ('org', '5591002001', 'optout')").run();
+  const due = Q.nextStep([{ step: 0, day: first }], SC.settingsWith({ followUps: 1 })).due;
+  await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.parse(due + 'T05:00:00Z') }, env);   // plans the day
+  const fu = db.prepare('SELECT lead_id FROM outreach_queue WHERE day = ? AND step = 1').all(due).map(r => r.lead_id);
+  assert.deepEqual(fu, [502], 'only the control company gets its reminder planned');
+  const skip = db.prepare("SELECT detail FROM outreach_events WHERE lead_id = 501 AND kind = 'skip' AND step = 1").get();
+  assert.match(skip?.detail || '', /nej tack sparat \(org\.nr\)/, 'held by its org.nr key, with the reason');
+  reset(); clean();
 });
 
 test('release day: leads that already said nej tack are copied into the list once', async () => {

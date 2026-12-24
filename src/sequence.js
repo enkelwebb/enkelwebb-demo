@@ -66,6 +66,20 @@ export function nextStep(history = [], settings = SC.DEFAULT_SETTINGS) {
   return due ? { step, due } : null;
 }
 
+// A reminder goes at the latest FOLLOW_UP_LATEST calendar days after the mail before it (EW-NIGHTLY-RETIRE, 2026-12-24).
+// The old nightly engine only sent one 7-21 days after the first mail; the queue had no upper end, so after a long pause,
+// a missed day or followUps switched on later, a company mailed weeks ago could get "jag skickade ... förra veckan" and
+// "Sidan ligger kvar i ungefär tre veckor till" while its demo was nearly gone. Past the window the sequence stays closed.
+// history = the company's sent mails [{ step, day }]; today = Stockholm date. Returns the last allowed day when it is too
+// late, else null. No sent day or no today = too late (fail closed; decide has asked for both before this anyway).
+export const FOLLOW_UP_LATEST = 21;
+export function followUpLate(history, today) {
+  const days = Array.isArray(history) ? history.map(h => h && h.day).filter(Boolean).sort() : [];
+  if (!days.length || !today) return 'okänt';
+  const until = SC.addDays(days[days.length - 1], FOLLOW_UP_LATEST);
+  return today > until ? until : null;
+}
+
 // Part 7 checks that need no network. lead = the leads row; ctx = { blocklist, contacted (Set of org_nr and e-mail
 // addresses already mailed under ANOTHER lead), step }. Returns null (pass) or the reason to skip.
 // CPU (EW-GATE-CPU, 2026-12-23): the admin's lead list runs this for up to 5 000 rows in one request on Workers Free (10 ms).
@@ -366,6 +380,8 @@ export function decide(lead, step, ctx) {
   const next = nextStep(ctx.history, ctx.settings);
   if (!next || next.step !== step) return { send: false, reason: next ? `fel steg (nästa är ${next.step})` : 'sekvensen är avslutad', final: !next };
   if (next.due && !(ctx.today && next.due <= ctx.today)) return { send: false, reason: `påminnelsen är inte dags förrän ${next.due}` };
+  const late = step > 0 && followUpLate(ctx.history, ctx.today);
+  if (late) return { send: false, reason: `för sent för påminnelsen (senast ${late})`, final: true };
   const ooo = step > 0 && pausedUntil(ctx.events, ctx.today);
   if (ooo) return { send: false, reason: `frånvaro till ${ooo}` };
   const missing = ctxProblem(ctx, step);
