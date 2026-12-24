@@ -326,6 +326,16 @@ export async function checkLead(lead, fetchFn, now = new Date()) {
   return { ...res, info: { guessed: guessDomains(lead.name, lead), v: CHECK_V } };
 }
 
+// Most fetch() calls checkLead can make for this lead once a website from elsewhere (Google) is added, whatever that
+// website turns out to be (EW-D1-BUDGET review L2, 2026-12-24): a social page runs the full guess search (own mail domain
+// 3 tries, then every guess; fetchSite tries each one twice), any other site at most https + http, twice each.
+// Redirect hops are not in this count (src/netbudget.js keeps 10 spare for them).
+export function checkMaxFetches(lead) {
+  const mail = emailDomain(lead.email);
+  const guesses = guessList(lead.name, lead).filter(g => g.d !== mail).length;
+  return Math.max(4, (mail ? 6 : 0) + 2 * guesses);
+}
+
 // Cloudflare tillåter 6 samtidiga anslutningar per anrop; fler köar medan tidsgränsen tickar. Därför högst 5 åt gången.
 async function guessSite(lead, fetchFn, now) {
   // Domänen i företagets egen e-post (info@salongx.se) provas först och grundligt: den är nästan alltid deras.

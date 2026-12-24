@@ -2117,16 +2117,22 @@ async function gSearch(stack, maxReq, onProg) {
 async function verifyGoogleLoop(barSel, textSel, area) {
   const todo = S.leads.filter(l => l.source === 'google' && l.live && !l.web_checked_at && !l.chain && (!area || l.area === area));
   const total = todo.length;
-  let done = 0;
+  let done = 0, left = 0;
   for (let i = 0; i < todo.length && !stopFlag; i += 3) {
     const chunk = todo.slice(i, i + 3);
     const d = await api('google/verify', { items: chunk.map(liveItem) });
     d.leads.forEach(putLead);
     // Out of external fetches for that call (EW-D1-BUDGET): the unchecked ones go again at the end (each call finishes one).
+    // A call that finished none of its chunk ends them for this time, and the admin is told (EW-D1-BUDGET review L3).
     const again = chunk.filter(l => (d.unfinished || []).includes(l.source_id));
-    if (again.length < chunk.length) todo.push(...again);
+    if (again.length < chunk.length) todo.push(...again); else left += again.length;
     done += chunk.length - again.length;
     setProg(barSel, textSel, done / total, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
+  }
+  if (left) {
+    const msg = `${fmt(left)} hann inte kontrolleras (för många anrop utåt i en körning). Kör igen senare.`;
+    setProg(barSel, textSel, done / total, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}. ${msg}`);
+    toast(msg, true);
   }
   return done;
 }
@@ -2218,20 +2224,22 @@ async function scbFindSites(btn) {
   busy = true; stopFlag = false; btn.disabled = true;
   $('#scb-status').classList.remove('hidden');
   const sum = { checked: 0, found: 0, noSite: 0, noPlace: 0 };
-  let stopped = null;
+  let stopped = null, left = 0;
   try {
     for (let i = 0; i < todo.length && !stopFlag && !stopped; i += 3) {
       const chunk = todo.slice(i, i + 3);
       const d = await api('google/findsite', { ids: chunk.map(l => l.id) });
       setUsage(d.usage); d.leads.forEach(putLead); stopped = d.stopped;
       // Out of external fetches for that call (EW-D1-BUDGET): the unchecked ones go again at the end, while calls make progress.
+      // A call that finished none of its chunk ends them for this time, and the admin is told (EW-D1-BUDGET review L3).
       const again = chunk.filter(l => (d.unfinished || []).includes(l.id));
-      if (again.length < chunk.length) todo.push(...again);
+      if (again.length < chunk.length) todo.push(...again); else left += again.length;
       for (const k in sum) sum[k] += d[k] || 0;
       setProg('#scb-bar', '#scb-prog', Math.min(1, sum.checked / total), `Google: ${fmt(sum.checked)} av ${fmt(total)} kontrollerade`);
     }
     $('#scb-log').append(h('div', { class: 'ok' }, `Google: ${fmt(sum.found)} hade en hemsida (kontrollerad), ${fmt(sum.noSite)} saknar hemsida hos Google, ${fmt(sum.noPlace)} finns inte på Google Maps.`));
     if (stopped) $('#scb-log').append(h('div', { class: 'err' }, stopped));
+    if (left) $('#scb-log').append(h('div', { class: 'err' }, `${fmt(left)} hann inte kontrolleras via Google (för många anrop utåt i en körning). Kör igen senare.`));
     // Raderna ovan saknar spärrens svar (firstMail mejlar då inget): ladda listan igen så "Nya att mejla" stämmer (EW-GATE-CPU-b-review).
     await loadLeads();
   } catch (e) { toast(e.message, true); }
