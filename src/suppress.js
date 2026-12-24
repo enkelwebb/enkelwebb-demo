@@ -318,15 +318,21 @@ export async function backfillSuppress(db) {
 // without the legal form) does not make it shared (EW-NEJ-MINIMAL-b, 2026-12-24: the first version read only org.nr and
 // e-mail, so a lead whose own site was off the list was deleted and the same salon could come back by its website).
 // The leads with a website are read only for a row whose site key alone is missing (almost never), not every night.
+// Only SCB rows (EW-NEJ-MINIMAL-c, cold review 2026-12-24): an SCB row comes back only through SCB, and SCB holds it by its
+// AB/HB/KB number (every SCB row has one). A row from OSM, Google or a manual add is never mailed, but it is what keeps the
+// same salon out of the SCB refill: the refill matches an SCB company to it by phone or name + ort (scb.js findDuplicate)
+// and only writes the org.nr onto it. Deleted, the same salon came back from SCB by its org.nr with a free mailbox and was
+// picked for a first mail (tests/nej-minimal-c.test.mjs). Those rows stay; the 6-month job keeps only name, phone and ort.
 // The nightly batch after this removes its mail log, queue, calls and demos and keeps the events without the lead.
 // Answer: the number of lead rows deleted.
-export const OPTED_OUT_SQL = `coalesce(ordered, 0) = 0 AND (coalesce(do_not_call, 0) = 1 OR coalesce(outcome, '') IN ('no_contact', 'not_interested'))
+export const OPTED_OUT_SQL = `source = 'scb' AND coalesce(ordered, 0) = 0 AND (coalesce(do_not_call, 0) = 1 OR coalesce(outcome, '') IN ('no_contact', 'not_interested'))
   AND max(coalesce(created_at, ''), coalesce(updated_at, '')) < datetime('now', '-1 day')`;
 export async function pruneOptedOut(db, list) {
   if (!list || !list.length) return 0;
+  const rows = (await db.prepare(`SELECT id, org_nr, norm_name, email, website FROM leads WHERE ${OPTED_OUT_SQL}`).all()).results;
+  if (!rows.length) return 0;   // most nights: no key set built over the whole list (CPU: 20 000 keys cost about 3 ms)
   const have = new Set(list.map(r => r.kind + ' ' + r.key));
   const held = keys => keys.length > 0 && keys.every(x => have.has(x.kind + ' ' + x.key));
-  const rows = (await db.prepare(`SELECT id, org_nr, norm_name, email, website FROM leads WHERE ${OPTED_OUT_SQL}`).all()).results;
   const ids = [];
   let index = null;
   for (const r of rows) {
