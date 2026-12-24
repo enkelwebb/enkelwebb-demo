@@ -184,9 +184,9 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
     db.exec(`INSERT INTO leads (${cols.join(',')}) VALUES (${vals.join(',')}); INSERT INTO calls (lead_id, result) VALUES (${id}, 'answered');`);
   };
   add(1);                                   // aldrig uppringd: raderas
-  add(2, { outcome: "'not_interested'" }); // nej tack: raderas
-  add(3, { do_not_call: 1 });              // ring inte: raderas (inga fler samtal)
-  add(4, { outcome: "'no_contact'" });     // raderas
+  add(2, { outcome: "'not_interested'" }); // nej tack: behålls som spärr, utan samtal (EW-CALLLIST-NEJ)
+  add(3, { do_not_call: 1 });              // ring inte: behålls som spärr, utan samtal
+  add(4, { outcome: "'no_contact'" });     // kontakta inte: behålls som spärr, utan samtal
   add(5, { ordered: 1 });                  // beställt: behålls
   add(6, { interested: 1 });               // intresserad: behålls
   add(7, { email_ok: 1 });                 // vill ha mejl: behålls
@@ -197,12 +197,12 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   add(12, { outcome: 'NULL', interested: 'NULL' }); // tomma kolumner: raderas ändå
   // Beviset i /api/stats/outreach räknar med exakt samma villkor som rensningen (ett delat villkor, kan inte glida isär).
   ok(L.STOP_CALLS_SQL[0].endsWith(L.STOP_CALLS_WHERE) && L.STOP_CALLS_LEFT_SQL.endsWith(L.STOP_CALLS_WHERE), 'samma WHERE i DELETE och räkningen');
-  eq(db.prepare(L.STOP_CALLS_LEFT_SQL).get().n, 6, 'före rensningen: 6 salonger träffas (1, 2, 3, 4, 11, 12)');
+  eq(db.prepare(L.STOP_CALLS_LEFT_SQL).get().n, 3, 'före rensningen: 3 salonger träffas (1, 11, 12)');
   L.STOP_CALLS_SQL.forEach(sql => db.exec(sql));
   eq(db.prepare(L.STOP_CALLS_LEFT_SQL).get().n, 0, 'efter rensningen: inga kvar');
   const ids = db.prepare('SELECT id FROM leads ORDER BY id').all().map(r => r.id);
-  eq(ids, [5, 6, 7, 8, 9, 10], 'samtalslistan tömd utom de som bett om något');
-  eq(db.prepare('SELECT lead_id FROM calls ORDER BY lead_id').all().map(r => r.lead_id), ids, 'samtal till raderade salonger borta');
+  eq(ids, [2, 3, 4, 5, 6, 7, 8, 9, 10], 'samtalslistan tömd utom de som bett om något och nej tack-spärrarna');
+  eq(db.prepare('SELECT lead_id FROM calls ORDER BY lead_id').all().map(r => r.lead_id), [5, 6, 7, 8, 9, 10], 'samtal till raderade salonger och till spärrarna borta');
   ok(db.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").get(), 'markerad som gjord');
   ok(L.STOP_CALLS_FROM >= '2026-12-19', 'körs tidigast natten mot 19 dec');
 }
