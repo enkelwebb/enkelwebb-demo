@@ -133,17 +133,18 @@ export async function scbPage(env, body, deps = {}) {
   }
   const out = { received: rows.length, added: 0, existing: 0, matched: 0, dropped, sizeFilter: !!okSize, stopped: 0,
     nextCursor: pg.hasMore && pg.nextCursorId != null ? pg.nextCursorId : null, hasMore: !!pg.hasMore && pg.nextCursorId != null };
-  // Beställda salonger rörs inte. Dina anteckningar står kvar; posten hamnar bara utanför ringlistan.
+  // Beställda salonger rörs inte. Dina anteckningar står kvar; posten hamnar bara utanför ringlistan. coalesce: en flagga
+  // som är NULL läses överallt annars som "inte satt" (mejlbar), så spärren måste nå den raden också (EW-FAILCLOSED-b).
   for (let i = 0; i < nowBlocked.length; i += MAX_PARAMS) {
     const part = nowBlocked.slice(i, i + MAX_PARAMS);
     const r = await env.DB.prepare(`UPDATE leads SET do_not_call = 1, updated_at = datetime('now')
-      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND do_not_call = 0 AND ordered = 0`).bind(...part).run();
+      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND coalesce(do_not_call, 0) = 0 AND coalesce(ordered, 0) = 0`).bind(...part).run();
     out.stopped += r.meta?.changes || 0;
   }
   for (let i = 0; i < nowClosed.length; i += MAX_PARAMS) {
     const part = nowClosed.slice(i, i + MAX_PARAMS);
     const r = await env.DB.prepare(`UPDATE leads SET wrong_reason = 'closed', updated_at = datetime('now')
-      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND wrong_reason IS NULL AND ordered = 0`).bind(...part).run();
+      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND coalesce(wrong_reason, '') = '' AND coalesce(ordered, 0) = 0`).bind(...part).run();
     out.stopped += r.meta?.changes || 0;
   }
   if (!kept.length) return out;

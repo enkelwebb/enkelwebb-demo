@@ -51,6 +51,8 @@ function gateOf(list) {
   return g;
 }
 export function blocked(lead, blocklist) {
+  // No list = it could not be read: hold the company (EW-FAILCLOSED, 2026-12-23; gateOf made it an empty list, so all passed).
+  if (!Array.isArray(blocklist)) return 'spärrlistan saknas: kan inte kontrollera';
   return blockedEmail(lead, blocklist, String(lead.email || '').trim().toLowerCase());
 }
 // The same, for a caller that already has the address trimmed and in lower case (sequence.js staticGate).

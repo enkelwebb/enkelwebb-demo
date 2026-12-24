@@ -427,19 +427,20 @@ async function updateLead(env, id, body) {
     else v = String(v || '').slice(0, 4000) || null;
     sets.push(`${k} = ?`); vals.push(v);
   }
-  if (body.chain === false || body.chain === 0) { sets.push('chain_reason = NULL'); }
+  if ('chain' in body && !body.chain) { sets.push('chain_reason = NULL'); }
   if ('website' in body) { sets.push('web_checked_at = NULL', "web_status = 'unchecked'"); }
   if (!sets.length) return json({ error: 'Inget att spara.' }, 400);
   sets.push("updated_at = datetime('now')");
   await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
-  // Nej tack (knappen, Spärrlistan, "Kontakta inte"): sparas också i den varaktiga spärren (EW-SUPPRESS).
-  if ((body.do_not_call === true || body.do_not_call === 1) || body.outcome === 'not_interested') {
+  // Nej tack (knappen, Spärrlistan, "Kontakta inte"): sparas också i den varaktiga spärren (EW-SUPPRESS). Samma regel som
+  // flaggan ovan (v ? 1 : 0): förut bara true eller 1, så "ja" satte flaggan men sparade ingen nyckel (EW-FAILCLOSED-b).
+  if (('do_not_call' in body && body.do_not_call) || body.outcome === 'not_interested') {
     await suppressLead(env, { id, norm_name: lead.norm_name, org_nr: lead.org_nr, email: 'email' in body ? body.email || lead.email : lead.email, website: lead.website }, 'optout');
   }
 
   // Lärdomar till verktyget: kedjor hamnar i spärrlistan och slår igenom på andra poster.
   // För Google-poster finns namn och hemsida bara i webbläsaren (live_name, live_website); i databasen ligger en hash.
-  if (body.wrong_reason === 'chain' || body.chain === true || body.chain === 1) {
+  if (body.wrong_reason === 'chain' || ('chain' in body && body.chain)) {   // som flaggan (v ? 1 : 0), EW-FAILCLOSED-b
     const isG = lead.source === 'google';
     const label = String((isG ? body.live_name : lead.name) || '').trim().slice(0, 120);
     const nm = isG ? L.normName(label) : lead.norm_name;
@@ -450,7 +451,7 @@ async function updateLead(env, id, body) {
     if (nm) await env.DB.prepare('INSERT OR IGNORE INTO blocklist (pattern, kind, note) VALUES (?, ?, ?)').bind(nm, 'name', label || nm).run();
     if (usableHost) await env.DB.prepare('INSERT OR IGNORE INTO blocklist (pattern, kind, note) VALUES (?, ?, ?)').bind(usableHost, 'domain', label || usableHost).run();
     await env.DB.prepare(`UPDATE leads SET chain = 1, chain_reason = 'Markerad som kedja av dig', score = 0
-      WHERE (id = ? OR norm_name IN (?, ?) OR (web_host IS NOT NULL AND web_host IN (?, ?, ?))) AND ordered = 0`)
+      WHERE (id = ? OR norm_name IN (?, ?) OR (web_host IS NOT NULL AND web_host IN (?, ?, ?))) AND coalesce(ordered, 0) = 0`)   // NULL = inte kund, som i FIRST_MAIL_SQL (EW-FAILCLOSED-b)
       .bind(id, nm || '-', nmKey || '-', usableHost || '-', hostKey || '-', (isG && lead.web_host) || '-').run();
   }
   if ('website' in body && L.fixUrl(body.website)) await verifyLeads(env, [id], 1);
@@ -813,10 +814,10 @@ async function googleApi(req, env, path, body) {
 
 // ── Demosidor per salong ──
 const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
-// "Nej tack" (do_not_call): demosidan försvinner direkt och raderas samma natt.
+// "Nej tack" (do_not_call, any value but 0: EW-FAILCLOSED 2026-12-23, it was "= 1"): demosidan försvinner direkt och raderas samma natt.
 // Också ett företag på den varaktiga spärren (EW-SUPPRESS-b), om dess rad aldrig blev markerad (spärren klistrades in
 // men "Markera matchande" avbröts): org.nr, eller e-postdomänen exakt. demoPage kollar dessutom underdomäner och hemsidan.
-const DEMO_REFUSED = `lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) = 1
+const DEMO_REFUSED = `lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) <> 0
   OR org_nr IN (SELECT key FROM suppress WHERE kind = 'org')
   OR lower(substr(email, instr(email, '@') + 1)) IN (SELECT key FROM suppress WHERE kind = 'domain'))`;
 // mall1 for salons, mall3 (Hantverkarmallen) for kind 'trades' (demo.js templatePath).
@@ -931,6 +932,9 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   if (env.OUTREACH_MODE !== 'live') return { mode: env.OUTREACH_MODE || 'off', sent: 0 };
   const send = O.mailSender(env);
   if (!send) { console.error('outreach live: inget mejlkonto inställt, inget skickat'); return { mode: 'live', sent: 0, error: 'no sender' }; }
+  // Samma paus och nödstopp som 5-minutersjobbet (EW-FAILCLOSED, 2026-12-23: det gamla nattjobbet läste dem aldrig).
+  const st = await loadOutreachSettings(env);
+  if (st.paused || st.emergencyStop) return { mode: 'live', sent: 0, stopped: st.emergencyStop ? 'nödstopp' : 'pausat' };
   const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
   const day = stockholmDay();
   const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
@@ -984,17 +988,32 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
 // (sequence.js decide), utspridda i dagens fönster (sendcal.js planDay), högst dagens gräns; resten väntar till nästa dag,
 // (3) rader vars minut har passerat kontrolleras igen (svar, spärr, frånvaro, färsk SCB-kontroll) och skickas.
 // Trial: allt utom själva sändningen (raden blir 'trial' och texten hamnar i mail_log som 'trial').
+// No row = never changed: the defaults. A row that can't be read or isn't a settings object holds all sending, with the
+// reason in the admin (EW-FAILCLOSED, 2026-12-23: it gave the defaults, so a saved nödstopp was lost). Återstart in the
+// admin (Starta igen) writes a fresh row.
+const SETTINGS_UNREADABLE = { paused: true, emergencyStop: true, pauseReason: 'Utskicksinställningarna gick inte att läsa: kontrollera dem under Utskick och tryck Starta igen' };
+// The stored row: {} when there is none, null when it can't be parsed or isn't a settings object. A failed read throws.
+async function settingsRow(env) {
+  const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first();
+  if (!row) return {};
+  let over = null;
+  try { over = JSON.parse(row.json); } catch { over = null; }
+  return over && typeof over === 'object' && !Array.isArray(over) ? over : null;
+}
 async function loadOutreachSettings(env) {
-  const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first().catch(() => null);
-  let over = {};
-  try { over = row ? JSON.parse(row.json) : {}; } catch { over = {}; }
-  return SC.settingsWith(over);
+  let over;
+  try { over = await settingsRow(env); }
+  catch (e) { console.error('outreach settings: could not read', e); return SC.settingsWith(SETTINGS_UNREADABLE); }
+  return SC.settingsWith(over || SETTINGS_UNREADABLE);
 }
 const STEP_KIND = ['first', 'followup', 'followup2'];
+// Every save starts from the stored row, and from the hold when that row is unreadable (EW-FAILCLOSED-b, 2026-12-24: it
+// started from {}, so changing the price on a damaged row lifted the hold and lost the nödstopp without Starta igen).
+// So a save never lifts the hold; only Starta igen does (its patch clears it). Settings changed before it are kept.
 async function saveOutreachSettings(env, patch) {
-  const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first();
-  let cur = {}; try { cur = row ? JSON.parse(row.json) : {}; } catch { cur = {}; }
-  await env.DB.prepare("INSERT OR REPLACE INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now'))").bind(JSON.stringify({ ...cur, ...patch })).run();
+  const cur = await settingsRow(env);
+  if (!cur) console.error('outreach settings: unreadable row replaced, all sending stays held until Starta igen');
+  await env.DB.prepare("INSERT OR REPLACE INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now'))").bind(JSON.stringify({ ...(cur || SETTINGS_UNREADABLE), ...patch })).run();
 }
 async function eventCounts(env, sinceSql, bind = []) {
   const rows = (await env.DB.prepare(`SELECT kind, count(*) n FROM outreach_events WHERE at >= ${sinceSql} GROUP BY kind`).bind(...bind).all()).results;
@@ -1127,7 +1146,7 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   const scb = await Q.scbFreshCheck(env, lead.org_nr, ctx.fetch);
   if (scb.ok === false) {
     return done('skipped', scb.reason, [logEvent(env, lead.id, 'restriction', row.step, scb.reason),
-      env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND ordered = 0").bind(lead.id)]);
+      env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND coalesce(ordered, 0) = 0").bind(lead.id)]);
   }
   if (scb.ok !== true) return done('skipped', scb.reason, [logEvent(env, lead.id, 'skip', row.step, scb.reason)]);
   const kind = STEP_KIND[row.step];
@@ -1317,7 +1336,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   for (const o of open) {
     if (picks.length >= n) break;
     const stop = Q.stopReason(o, await leadEvents(env, o.id));
-    if (stop || O.blocked(o, block) || Number(o.do_not_call) || Number(o.ordered)) {   // svarade, sa nej tack eller spärrades medan utkastet låg
+    if (stop || O.blocked(o, block) || Q.flag(o.do_not_call) || Q.flag(o.ordered)) {   // svarade, sa nej tack eller spärrades medan utkastet låg
       await env.DB.batch([env.DB.prepare("UPDATE mail_log SET mode = 'hand_dropped', error = ? WHERE id = ?").bind(stop || 'spärrad', o.log_id), logEvent(env, o.id, 'skip', 0, 'handutkast: ' + (stop || 'spärrad'))]);
       skipped.push({ id: o.id, why: stop || 'spärrad' }); continue;
     }
@@ -1353,7 +1372,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     const scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn);
     if (scb.ok === false) {
       await env.DB.batch([logEvent(env, lead.id, 'restriction', 0, scb.reason),
-        env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND ordered = 0").bind(lead.id)]);
+        env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND coalesce(ordered, 0) = 0").bind(lead.id)]);
       skipped.push({ id: lead.id, why: scb.reason }); continue;
     }
     if (scb.ok !== true) { skipped.push({ id: lead.id, why: scb.reason }); continue; }
@@ -1401,7 +1420,7 @@ async function demoAgain(env, body, site) {
   const ids = [...new Set(rows.map(r => r.id))];
   if (ids.length > 1) return { status: 409, body: { error: 'Flera företag passar, ange id.', ids } };
   const lead = rows[0], no = (await leadEvents(env, lead.id)).find(e => DEMO_AGAIN_NO[e.kind]);
-  const why = Number(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await gateList(env));
+  const why = Q.flag(lead.do_not_call) ? 'spärrad' : no ? DEMO_AGAIN_NO[no.kind] : O.blocked(lead, await gateList(env));
   if (why) return { status: 409, body: { error: 'Visas inte igen: ' + why, id: lead.id } };
   const found = { ok: true, id: lead.id, name: lead.name, to: lead.email, org_nr: lead.org_nr, website: lead.website || null };   // website: vault optedOut (EW-SEC-d-c)
   if (body.dry) return { status: 200, body: { ...found, dry: true } };
@@ -1512,7 +1531,8 @@ async function api(req, env, path) {
     // knappen än skickar. Svaret säger hur många nycklar som sparades (0 = ingen org.nr eller företagsdomän att spara).
     const gone = await env.DB.prepare('SELECT id, norm_name, org_nr, email, website, do_not_call, outcome FROM leads WHERE id = ?').bind(Number(m[1])).first();
     let kept = 0;
-    if (gone && (body.erasure === true || Number(gone.do_not_call) === 1 || ['not_interested', 'no_contact'].includes(gone.outcome))) kept = await suppressLead(env, gone, 'erasure');
+    // Q.flag (EW-FAILCLOSED-b): any nej-tack value but 0 counts; it was 'Number(do_not_call) === 1', so 2 or 'ja' kept nothing.
+    if (gone && (body.erasure === true || Q.flag(gone.do_not_call) || ['not_interested', 'no_contact'].includes(gone.outcome))) kept = await suppressLead(env, gone, 'erasure');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(Number(m[1])),
       env.DB.prepare('DELETE FROM demos WHERE lead_id = ?').bind(Number(m[1])),
@@ -1604,9 +1624,8 @@ async function api(req, env, path) {
   }
   // Inställningar från Utskick-fliken (S3 del 2): bara de nycklar cleanSettingsPatch godkänner, med kontroll.
   if (path === 'outreach/settings' && req.method === 'POST') {
-    const row = await env.DB.prepare('SELECT json FROM outreach_settings WHERE id = 1').first();
-    let cur = {}; try { cur = row ? JSON.parse(row.json) : {}; } catch { cur = {}; }
-    const c = SC.cleanSettingsPatch(body, cur);
+    // An unreadable row gives {} to check against; the save itself starts from the hold (saveOutreachSettings).
+    const c = SC.cleanSettingsPatch(body, (await settingsRow(env)) || {});
     if (!c.ok) return json({ error: c.errors.join(' ') }, 400);
     await saveOutreachSettings(env, c.patch);
     await logEvent(env, null, 'admin_settings', null, Object.keys(c.patch).join(', ')).run();
