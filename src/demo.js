@@ -344,6 +344,13 @@ function examplesPage(html, { kind, website } = {}) {
     if (trades) {
       mark(/<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/, () => `<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`, 'no-phone row');
       // the order button in the contact actions comes below (EW-OFFERT-LINK), for leads with a phone too
+      // EW-SE1-TRADES (2026-12-24): on the 320x568 iPhone SE (1st gen) this link stood at 562-606 px after the jump to
+      // #kontakt, under the fixed call bar (490-568), so the owner who tapped "Ring oss" or "Begär offert" saw no order link.
+      // Under 380 px the jump lands 64 px lower in the section (eyebrow 20 px under the menu) and the call bar, whose two
+      // buttons only lead here on a no-phone demo, steps aside while the contact rows show (the link's 44 px tap box then
+      // at 498-542 of 568). Its own class: the template's hero rule keeps is-away. Wider screens and the words are unchanged.
+      mark(/<\/head>/, () => '<style>@media (max-width:379px){#kontakt{scroll-margin-top:-64px}.call-bar.demo-at-kontakt{transform:translateY(110%);visibility:hidden}}</style>\n</head>', 'no-phone jump room');
+      mark(/<\/body>/, () => `<script>(function(){var d=document.querySelector('#kontakt .contact-details'),b=document.querySelector('.call-bar');if(!d||!b||!window.IntersectionObserver)return;new IntersectionObserver(function(e){b.classList.toggle('demo-at-kontakt',e[0].isIntersecting)}).observe(d)})();</script>\n</body>`, 'no-phone call bar');
     } else {
       // One order button on each screen (EW-DEMO-PORT 2026-12-24: phones had this one, the end button ~160 px below and a
       // "beställer sidan" link in the sentence). The button here, where the "Kontakta oss" buttons land, and no end button
