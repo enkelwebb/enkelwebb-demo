@@ -2000,13 +2000,13 @@ $('#imp-form').addEventListener('submit', async e => {
     const leads = (data.elements || []).map(x => osmToLead(x, barbers)).filter(Boolean);
     if (!leads.length) { log(`Hittade inga frisörer för "${area}". Kontrollera stavningen, t.ex. "Karlstad", "Göteborg" eller "Värmlands län".`, 'err'); return; }
     log(`Hittade ${fmt(leads.length)} frisörer i kartdatan.`);
-    const sum = { added: 0, existing: 0, chains: 0 };
+    const sum = { added: 0, existing: 0, chains: 0, blocked: 0 };
     for (let i = 0; i < leads.length; i += 100) {
       const r = await api('import', { area: area.charAt(0).toUpperCase() + area.slice(1), leads: leads.slice(i, i + 100) });
-      sum.added += r.added; sum.existing += r.existing; sum.chains += r.chains;
+      sum.added += r.added; sum.existing += r.existing; sum.chains += r.chains; sum.blocked += r.blocked || 0;
       setProg('#imp-bar', '#imp-prog', .1 + .1 * Math.min(1, (i + 100) / leads.length), 'Sparar …');
     }
-    log(`${fmt(sum.added)} nya, ${fmt(sum.existing)} fanns redan. ${fmt(sum.chains)} kedjor sorterades bort.`, 'ok');
+    log(`${fmt(sum.added)} nya, ${fmt(sum.existing)} fanns redan. ${fmt(sum.chains)} kedjor sorterades bort.` + (sum.blocked ? ` ${fmt(sum.blocked)} hölls tillbaka: de har sagt nej eller är spärrade.` : ''), 'ok');
     await loadLeads();
     log('Kontrollerar hemsidorna. Det tar ungefär en sekund per salong, och du kan använda resten av panelen under tiden.');
     const v = {};

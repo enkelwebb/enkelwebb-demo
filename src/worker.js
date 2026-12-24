@@ -5,7 +5,7 @@ import ADMIN_HTML from './admin.html';
 import LOGIN_HTML from './login.html';
 import DEMO_GONE_HTML from './demo-gone.html';
 import * as L from './leads.js';
-import { scbPage, ScbError } from './scb.js';
+import { scbPage, ScbError, selectIn } from './scb.js';
 import { renderDemoFor, templatePath, demoSlug, DEMO_DAYS, hoursLines, ratingLine } from './demo.js';
 import * as O from './outreach.js';
 import * as SC from './sendcal.js';
@@ -360,13 +360,28 @@ async function importLeads(env, body) {
   const area = String(body.area || '').trim().slice(0, 60);
   const incoming = Array.isArray(body.leads) ? body.leads.slice(0, 300) : [];
   const block = await getBlocklist(env), supp = await getSuppress(env), held = SUP.suppressMatcher(supp);   // one lookup for all rows (EW-SEC-d-c)
-  let added = 0, chains = 0, existing = 0, invalid = 0, suppressed = 0;
+  let added = 0, chains = 0, existing = 0, invalid = 0, suppressed = 0, blocked = 0;
+  const rows = incoming.map(raw => ({ raw, l: L.cleanIncoming(raw, area) }));
+  // En salong som sagt nej (eller ring inte, fel i listan, har hemsida) finns kvar som spärrad rad med namn, telefon och ort.
+  // Ny OSM-nod eller manuellt tillagd för samma salong: samma telefon, eller samma namn på samma ort (findDuplicate, samma
+  // regel som SCB-hämtningen), och den läggs inte in igen. Google-rader har hashat namn, så gkey jämförs också (EW-BLOCK-NEWID).
+  // Namnet jämförs bara mot radens egen ort (city, annars sökområdet), inte mot importens område: det kan vara ett helt län,
+  // och samma namn i en annan stad är en annan salong.
+  for (const r of rows) if (r.l) r.l.names = [r.l.norm_name, await gkey(r.l.norm_name)];
+  const bcols = `SELECT id, source, source_id, phone, norm_name, city, area FROM leads WHERE ${L.blockRow()} AND `;
+  const blockById = new Map();
+  const ok = rows.filter(r => r.l).map(r => r.l);
+  for (const b of await selectIn(env, bcols + 'phone IN (?)', [...new Set(ok.map(l => l.phone).filter(Boolean))])) blockById.set(b.id, b);
+  for (const b of await selectIn(env, bcols + 'norm_name IN (?)', [...new Set(ok.flatMap(l => l.names).filter(Boolean))])) blockById.set(b.id, b);
+  const blockRows = [...blockById.values()];
   const stmts = [];
-  for (const raw of incoming) {
-    const l = L.cleanIncoming(raw, area);
+  for (const { raw, l } of rows) {
     if (!l) { invalid++; continue; }
     // Den varaktiga spärren (EW-SUPPRESS-b): samma företagsdomän (e-post eller hemsida), eller org.nr om raden har ett.
     if (supp.length && held({ email: l.email, website: l.website, org_nr: raw && raw.org_nr })) { suppressed++; continue; }
+    // Samma nod som den spärrade raden: UPSERT:en nedan lämnar den som den är (EW-OSM-REFILL) och den räknas som "fanns redan".
+    if (blockRows.length && !blockRows.some(b => b.source === l.source && b.source_id === l.source_id) &&
+      L.findDuplicate(l, blockRows, null)) { blocked++; continue; }
     const j = L.judgeLead(l, block);
     if (j.chain) chains++;
     const { score, why } = L.scoreLead({ ...l, ...j, web_status: 'unchecked' });
@@ -392,7 +407,7 @@ async function importLeads(env, body) {
     added = after - before; existing = stmts.length - added;
   }
   await flagSharedNames(env);
-  return { received: incoming.length, added, existing, chains, invalid, ...(suppressed ? { suppressed } : {}) };
+  return { received: incoming.length, added, existing, chains, invalid, ...(suppressed ? { suppressed } : {}), ...(blocked ? { blocked } : {}) };
 }
 
 // Samma namn på tre eller fler orter: troligen en kedja. Markeras som osäker, inte borttagen.
@@ -1802,6 +1817,7 @@ async function api(req, env, path) {
     if (!l) return json({ error: 'Namn saknas.' }, 400);
     if (SUP.suppressedBy({ email: l.email, website: l.website, org_nr: body.org_nr }, await getSuppress(env))) return json({ error: 'Företaget har sagt nej tack (varaktig spärr). Ta bort spärren under Spärrlista först om det var fel.' }, 409);
     const r = await importLeads(env, { area: body.city || 'Manuellt tillagda', leads: [{ ...body, source: 'manual', source_id: l.source_id }] });
+    if (r.blocked) return json({ error: 'Salongen finns redan i listan som spärrad (nej tack, ring inte, fel i listan eller har hemsida): samma telefon eller samma namn på samma ort. Ångra spärren på den posten om det var fel.' }, 409);
     const id = await env.DB.prepare('SELECT id FROM leads WHERE source = ? AND source_id = ?').bind('manual', l.source_id).first('id');
     if (id) await verifyLeads(env, [id], 1);
     return json({ ...r, lead: id ? await withGate(env, await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id = ?`).bind(id).first()) : null });

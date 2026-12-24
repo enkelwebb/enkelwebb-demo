@@ -74,7 +74,7 @@ async function codes(env, fetchFn) {
 }
 
 // SELECT ... WHERE <col> IN (...) i delar, så att D1:s gräns för bundna värden aldrig nås.
-async function selectIn(env, sql, values) {
+export async function selectIn(env, sql, values) {
   const out = [];
   for (let i = 0; i < values.length; i += MAX_PARAMS) {
     const part = values.slice(i, i + MAX_PARAMS);
