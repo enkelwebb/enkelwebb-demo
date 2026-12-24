@@ -2,7 +2,8 @@
 // pattern next to it. Each R2 test was red on 1faf40a; the extra tests guard the fixes (atomic save, a check before every
 // mail, flag() = the SQL gates, the admin shows why sending is held, hand-send honours the pause). Review 3 of 92ac0c3
 // (tests/review3-failclosed.test.mjs, merged in below): the save is a compare-and-swap built on the JS reader, and a send
-// tick stays inside D1 Free's 50 queries per invocation.
+// tick reads each row in one batch. Review 4 of 033f1ff (tests/review4-failclosed.test.mjs, merged in at the end): the
+// Nödstopp never gives up.
 // Run: node --test tests/failclosed-c.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -290,7 +291,7 @@ test('the save gives up with nothing written when the row changes under it every
   } };
   const r = await admin('outreach/settings', { price: 3000 }, { ...env, DB });
   assert.equal(r.status, 409, 'a clear error');
-  assert.match((await r.json()).error, /Inget sparades/);
+  assert.match((await r.json()).error, /inget sparades/);
   assert.equal(bumps, 3, 'three tries');
   assert.deepEqual(stored(), { emergencyStop: true, price: 103 }, 'the other writer\'s row is untouched');
   const resume = await admin('outreach/resume', {}, { ...env, DB });
@@ -299,16 +300,17 @@ test('the save gives up with nothing written when the row changes under it every
   reset();
 });
 
-// R3-3: two extra D1 reads per mail (sendHold twice per row). On Workers Free (50 D1 queries per invocation, a batch = 1,
-// as tests/sec-d.test.mjs) a tick with 3 due rows took 49 queries on 1faf40a and 55 on 92ac0c3, so the 3rd row's second
-// hold read failed and the row waited. Now the row's reads and the first hold check are one batch.
+// R3-3: two extra D1 reads per mail (sendHold twice per row): a tick with 3 due rows took 49 queries on 1faf40a and 55 on
+// 92ac0c3. Now the row's reads and the first hold check are one batch (43). The 50 here is a budget guard like
+// tests/sec-d.test.mjs, not D1's limit: that is 1 000 queries per invocation also on Workers Free, a batch counting as one
+// (developers.cloudflare.com/d1/platform/limits/, page of 2026-12-23, per review 4); 50 is Free's external subrequests.
 const budgetDB = limit => {
   let n = 0;
   const count = () => { if (++n > limit) throw new Error('Too many API requests by single Worker invocation'); };
   const wrap = st => ({ bind: (...a) => wrap(st.bind(...a)), all: () => (count(), st.all()), first: c => (count(), st.first(c)), run: () => (count(), st.run()), raw: () => (count(), st.raw()), exec: () => st.exec() });
   return { DB: { prepare: sql => wrap(env.DB.prepare(sql)), batch: l => (count(), env.DB.batch(l)) }, used: () => n };
 };
-test('R3-3 a tick with 3 due rows still sends all 3 within D1 Free\'s 50 queries', async () => {
+test('R3-3 a tick with 3 due rows sends all 3 within a budget of 50 D1 queries (guard: queries per row must not grow)', async () => {
   reset();
   for (let i = 0; i < 6; i++) w.addLead('559107000' + i, `Salong Tak ${i} AB`, `info@salong-tak${i}.se`, 'salon', 97 - i);
   await w.tick('2026-12-28T05:00:00Z');   // plans the day (unlimited D1)
@@ -344,5 +346,86 @@ test('a D1 error on the hold read holds the rest of the tick and is logged as a 
   const logged = w.errors.slice(e0).join('\n');
   assert.match(logged, /D1-fel/); assert.doesNotMatch(logged, /nödstopp/);
   assert.equal(db.prepare("SELECT count(*) n FROM outreach_queue WHERE day = '2027-01-05' AND status = 'planned'").get().n, planned - 1, 'the rest wait in the queue');
+  reset();
+});
+
+// ── Review 4 of 033f1ff. R4-1 was red on 033f1ff; R4-2 is a guard (D1's real batch shape).
+// R4-1: Nödstopp was a compare-and-swap like any save. If another writer changed the row inside each of its 3 tries, it
+// answered 409 and the stop was NOT in effect. Setting emergencyStop only adds a hold, so its last write always lands.
+test('R4-1 Nödstopp that loses three races is still in effect (a stop must never be lost)', async () => {
+  reset();
+  putSettings(JSON.stringify({ price: 1 }));
+  let bumps = 0;
+  const DB = { ...env.DB, prepare(sql) {
+    const real = env.DB.prepare(sql);
+    if (!/^(UPDATE|INSERT INTO) outreach_settings/.test(sql)) return real;
+    // Another writer (a settings save in a second tab, the cron) lands just before each of Nödstopp's writes.
+    return { bind: (...a) => ({ run: async () => { if (bumps < 3) putSettings(JSON.stringify({ price: 100 + ++bumps })); return real.bind(...a).run(); } }) };
+  } };
+  const r = await admin('outreach/stop', {}, { ...env, DB });
+  assert.equal(bumps, 3, 'control: the stop lost its three compare-and-swap tries');
+  const s = await settingsNow();
+  assert.equal(s.emergencyStop, true, `Nödstopp answered ${r.status} and sending is NOT stopped (stored: ${JSON.stringify(stored())})`);
+  assert.equal(r.status, 200, 'and it says the stop is on');
+  assert.deepEqual(stored(), { price: 103, emergencyStop: true }, 'built on a fresh read: the other writer\'s change is kept');
+  reset();
+});
+test('R4-1 the blind stop on an unreadable or duplicate-key row: held, and the reader sees the stop', async () => {
+  for (const json of ['{"emergencyStop":false,"emergencyStop":false}', '{"broken']) {
+    reset(); putSettings(json);
+    let bumps = 0;
+    const DB = { ...env.DB, prepare(sql) {
+      const real = env.DB.prepare(sql);
+      if (!/^(UPDATE|INSERT INTO) outreach_settings/.test(sql)) return real;
+      return { bind: (...a) => ({ run: async () => { if (bumps < 3) { bumps++; putSettings(json.includes('}') ? json.replace('}', ',"x":' + bumps + '}') : json + bumps); } return real.bind(...a).run(); } }) };
+    } };
+    assert.equal((await admin('outreach/stop', {}, { ...env, DB })).status, 200, json);
+    assert.equal(bumps, 3, 'control ' + json);
+    assert.equal((await settingsNow()).emergencyStop, true, json);
+  }
+  reset();
+});
+test('R4-1 Pausa and a settings save still never write blind, and the admin says what did not happen', async () => {
+  reset();
+  putSettings(JSON.stringify({ price: 1 }));
+  let bumps = 0;
+  const DB = { ...env.DB, prepare(sql) {
+    const real = env.DB.prepare(sql);
+    if (!/^(UPDATE|INSERT INTO) outreach_settings/.test(sql)) return real;
+    return { bind: (...a) => ({ run: async () => { putSettings(JSON.stringify({ price: 100 + ++bumps })); return real.bind(...a).run(); } }) };
+  } };
+  assert.equal((await admin('outreach/pause', {}, { ...env, DB })).status, 409);
+  assert.equal(stored().paused, undefined, 'no blind pause');
+  assert.equal((await admin('outreach/settings', { price: 5 }, { ...env, DB })).status, 409);
+  assert.notEqual(stored().price, 5, 'no blind save');
+  assert.match(html, /Pausen sparades INTE/); assert.match(html, /Ändringen sparades INTE/);
+  reset();
+});
+
+// R4-2 (guard): real D1 batch() returns D1Result objects ({ results, success, meta }), the test world's stand-in returns
+// bare row arrays. sendQueued's batch reader must stop on a hold with the real shape too.
+test('R4-2 the send tick reads the hold from a D1-shaped batch result too', async () => {
+  reset();
+  const date = '2027-01-12';
+  const id = w.addLead('5566778899', 'Review Fyra Salong', 'info@reviewfyra.se');
+  db.prepare("INSERT INTO outreach_queue (lead_id, step, day, planned_at, status) VALUES (?, 0, ?, ?, 'planned')").run(id, date, date + 'T08:00:00.000Z');
+  db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES (?, '5')").run('outreach_plan_' + date);
+  let pressed = false, rowBatches = 0;
+  const DB = { ...env.DB,
+    batch: async list => {
+      if (list.length === 5) rowBatches++;   // the row's reads + the first hold check
+      return (await env.DB.batch(list)).map(rows => (Array.isArray(rows) ? { results: rows, success: true, meta: { changes: 0 } } : { results: null, success: true, meta: { changes: Number(rows && rows.changes) || 0 } }));
+    },
+    prepare(sql) {
+      // Nödstopp lands after the tick's first settings read, before the row's batch.
+      if (/^SELECT \* FROM outreach_queue WHERE status = 'planned'/.test(sql) && !pressed) { pressed = true; putSettings(JSON.stringify({ emergencyStop: true })); }
+      return env.DB.prepare(sql);
+    } };
+  const before = net.mails.length;
+  await worker.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.parse(date + 'T08:01:00Z') }, { ...env, DB });
+  assert.ok(pressed, 'control: the stop landed mid-tick');
+  assert.equal(rowBatches, 1, 'control: the row was read through the batch');
+  assert.equal(net.mails.length, before, 'no mail after the Nödstopp');
+  assert.equal(db.prepare('SELECT status FROM outreach_queue WHERE lead_id = ?').get(id).status, 'planned', 'the row waits');
   reset();
 });

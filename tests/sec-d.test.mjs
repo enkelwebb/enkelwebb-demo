@@ -1,7 +1,9 @@
 // EW-SEC-d (2026-12-23): security review of the mailbox-day release 8e58ca3..45e5c77 (EW-GUARD-TEXT, EW-BARBER-WORD,
 // EW-SUPPRESS-RED). Findings in the vault: projects/enkelwebben/sec-d-2026-12-23.md.
-// SQLite as D1 with D1's Workers Free limit of 50 queries per invocation (a batch() counts as one query, as in
-// tests/security-b.test.mjs). Made-up companies only; nothing goes to the net.
+// SQLite as D1 with a budget of 50 D1 queries per invocation (a batch() counts as one query, as in
+// tests/security-b.test.mjs). D1's real limit is 1 000 queries per invocation, also on Workers Free
+// (developers.cloudflare.com/d1/platform/limits/, page of 2026-12-23, per EW-FAILCLOSED-c review 4); 50 is the Free limit on external subrequests. The
+// budget here is a guard against queries growing per row, not D1's limit. Made-up companies only; nothing goes to the net.
 // Run: node --test tests/sec-d.test.mjs
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -20,7 +22,7 @@ registerHooks({
 const worker = (await import('../src/worker.js')).default;
 console.error = () => {};
 
-const LIMIT = 50;
+const LIMIT = 50;   // a budget guard, not D1's limit (1 000 per invocation): see the top of the file
 let queries = 0;
 const count = () => { if (++queries > LIMIT) throw new Error('Too many API requests by single Worker invocation'); };
 const db = new DatabaseSync(':memory:');

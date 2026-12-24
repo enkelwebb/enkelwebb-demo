@@ -1000,6 +1000,7 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
     const templates = {};
     for (const l of picks) {
       if (held || left <= 0 || inRow >= 2) break;
+      if ((held = await sendHold(env))) break;   // before a demo page is made for a company that won't be mailed tonight
       let demo;
       try {
         demo = await ensureDemo(env, l, site, async kind => (templates[templatePath(kind)] ??= await demoTemplate(site, env, kind)));
@@ -1035,7 +1036,7 @@ function parseSettingsRow(row) {
 }
 async function settingsRow(env) { return parseSettingsRow(await env.DB.prepare(SETTINGS_SQL).first()); }
 // { st, unreadable, failed }: unreadable = the row (or the read) failed, so st is the defaults plus the hold, not what was
-// stored; failed = the read itself threw (D1 error or the query limit), not a bad row.
+// stored; failed = the read itself threw (a D1 error), not a bad row.
 function settingsState(over, failed = false) {
   return { st: SC.settingsWith(over || SETTINGS_UNREADABLE), unreadable: !over, failed };
 }
@@ -1062,17 +1063,29 @@ const STEP_KIND = ['first', 'followup', 'followup2'];
 // the row is still exactly what was read (same type and bytes); otherwise it reads again and rebuilds, a few times, and
 // then gives up with nothing written (SETTINGS_BUSY). Same 2 D1 queries as before when nobody races it. Each key of the
 // patch replaces the stored value whole, so a dayLimits day the patch removed stays removed.
+// The Nödstopp alone never gives up (EW-FAILCLOSED-c review 4: a stop that lost three races answered 409 and sending went
+// on). Setting emergencyStop only adds a hold, so after the tries it reads once more and writes that row plus the stop, in
+// JS (not SQL json_set: that keeps a duplicate key, and JSON.parse reads the last one). Pausa and saves never write blind.
 const SETTINGS_TRIES = 3;
+const STOP_PATCH = Object.freeze({ emergencyStop: true });
 async function saveOutreachSettings(env, patch) {
+  let cur = null;
   for (let i = 0; i < SETTINGS_TRIES; i++) {
     const row = await env.DB.prepare(SETTINGS_SQL).first();
-    const cur = parseSettingsRow(row);
+    cur = parseSettingsRow(row);
     if (!cur) console.error('outreach settings: unreadable row replaced, all sending stays held until Starta igen');
     const next = JSON.stringify({ ...(cur || SETTINGS_UNREADABLE), ...patch });
     const r = row
       ? await env.DB.prepare("UPDATE outreach_settings SET json = ?, updated = datetime('now') WHERE id = 1 AND typeof(json) = ? AND hex(json) = ?").bind(next, row.t, row.h).run()
       : await env.DB.prepare("INSERT INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now')) ON CONFLICT (id) DO NOTHING").bind(next).run();
     if (Number(r && r.meta && r.meta.changes) > 0) return;
+  }
+  if (patch === STOP_PATCH) {
+    console.error('outreach settings: Nödstopp lost ' + SETTINGS_TRIES + ' races, written over the row');
+    try { cur = parseSettingsRow(await env.DB.prepare(SETTINGS_SQL).first()); } catch { cur = null; }   // the freshest row to build on
+    await env.DB.prepare("INSERT INTO outreach_settings (id, json, updated) VALUES (1, ?, datetime('now')) ON CONFLICT (id) DO UPDATE SET json = excluded.json, updated = excluded.updated")
+      .bind(JSON.stringify({ ...(cur || SETTINGS_UNREADABLE), ...STOP_PATCH })).run();
+    return;
   }
   const e = new Error('outreach settings: changed by another request ' + SETTINGS_TRIES + ' times in a row, nothing saved');
   e.code = 'SETTINGS_BUSY';
@@ -1196,14 +1209,15 @@ async function planOutreachDay(env, s, date, mode, site) {
 
 async function sendQueued(env, s, row, date, mode, site, ctx) {
   const done = (status, reason, extra = []) => env.DB.batch([env.DB.prepare('UPDATE outreach_queue SET status = ?, reason = ? WHERE id = ?').bind(status, reason || null, row.id), ...extra]);
-  // The row's reads and the first hold check in one batch (EW-FAILCLOSED-c review 3: Workers Free allows 50 D1 queries per
-  // invocation and a batch counts as one; read one by one, a tick with 3 due rows went over and its 3rd mail waited).
+  // The row's reads and the first hold check in one batch (EW-FAILCLOSED-c review 3): fewer D1 round trips per mail (11
+  // queries per row instead of 15; a batch counts as one). D1's own limit is 1 000 queries per invocation, also on Workers
+  // Free (developers.cloudflare.com/d1/platform/limits/, page of 2026-12-23, per EW-FAILCLOSED-c review 4); the 50 on Free is external subrequests.
   let got;
   try {
     got = (await env.DB.batch([env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(row.lead_id), leadEventsStmt(env, row.lead_id),
       leadHistoryStmt(env, row.lead_id), env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(row.lead_id),
       env.DB.prepare(SETTINGS_SQL)])).map(batchRows);
-  } catch (e) { console.error('outreach: could not read the row', row.id, e); ctx.held = 'inställningarna gick inte att läsa (D1-fel), hålls'; return null; }
+  } catch (e) { console.error('outreach: could not read the row', row.id, e); ctx.held = 'D1-fel vid läsning, hålls'; return null; }
   const [[lead], events, history, [demoRow], [setRow]] = got;
   // Held since the run read the settings (Nödstopp, Pausa, automatic pause)? Then this row and the rest stay 'planned'.
   // Checked here and again right before the mail.
@@ -1698,11 +1712,11 @@ async function api(req, env, path) {
   }
   // Paus, återstart och nödstopp (S4). Återstart nollställer räkningen för automatisk paus.
   // Nothing saved after repeated races (SETTINGS_BUSY): say so, never a blind write.
-  const settingsBusy = e => e && e.code === 'SETTINGS_BUSY' ? json({ error: 'Inställningarna ändrades samtidigt av något annat. Inget sparades, försök igen.' }, 409) : null;
+  const settingsBusy = e => e && e.code === 'SETTINGS_BUSY' ? json({ error: 'Inställningarna ändrades samtidigt av något annat, så inget sparades. Försök igen.' }, 409) : null;
   if ((m = path.match(/^outreach\/(pause|resume|stop)$/)) && req.method === 'POST') {
     try {
       if (m[1] === 'resume') await saveOutreachSettings(env, { paused: false, emergencyStop: false, pauseReason: null });
-      else await saveOutreachSettings(env, m[1] === 'stop' ? { emergencyStop: true } : { paused: true, pauseReason: 'pausat i admin' });
+      else await saveOutreachSettings(env, m[1] === 'stop' ? STOP_PATCH : { paused: true, pauseReason: 'pausat i admin' });   // the stop always lands
     } catch (e) { const r = settingsBusy(e); if (r) return r; throw e; }
     if (m[1] === 'resume') await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('outreach_resumed_at', datetime('now'))").run();
     await logEvent(env, null, 'admin_' + m[1], null, null).run();

@@ -2344,7 +2344,8 @@ async function outreachControl(action, btn) {
   if (!confirm(text)) return;
   btn.disabled = true;
   try { await api('outreach/' + action, {}); toast({ pause: 'Pausat.', stop: 'Nödstopp på.', resume: 'Igång igen.' }[action]); }
-  catch (e) { toast(e.message, true); }
+  // Say plainly what did NOT happen (EW-FAILCLOSED-c review 4): a Pausa that answered 409 left sending running.
+  catch (e) { toast({ pause: 'Pausen sparades INTE, utskicken går som förut. ', stop: 'Nödstoppet sparades INTE. ', resume: 'Utskicken startade INTE. ' }[action] + e.message, true); }
   renderOutreach();
 }
 // Inställningar (S3 del 2): servern kontrollerar allt igen (cleanSettingsPatch i src/sendcal.js).
@@ -2355,7 +2356,7 @@ function outreachSettingsCard(o) {
   const check = (id, on, label) => h('label', { class: 'field ut-check' }, h('input', { id, type: 'checkbox', checked: !!on }), h('span', {}, label));
   const chips = (items, onRemove) => h('div', { class: 'ut-chips' }, ...items.map(([key, text]) => h('button', { class: 'btn ghost', type: 'button', title: 'Ta bort', onclick: () => onRemove(key) }, text + ' ×')));
   const save = async (patch, msg) => {
-    try { await api('outreach/settings', patch); toast(msg || 'Sparat.'); } catch (e) { toast(e.message, true); }
+    try { await api('outreach/settings', patch); toast(msg || 'Sparat.'); } catch (e) { toast('Ändringen sparades INTE. ' + e.message, true); }
     renderOutreach();
   };
   const own = Object.entries(s.dayLimits || {}).sort();
