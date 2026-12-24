@@ -375,9 +375,10 @@ function examplesPage(html, { kind, website } = {}) {
   if (trades) mark(/(<p class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*<br>(Förslag från EnkelWebben)/, (m, a, b) => a + b, 'footer');
   else mark(/(<span class="footer-copy">)© <span class="js-year">\d{4}<\/span> [^<]*\. Alla rättigheter förbehållna\.(<\/span>)/, (m, a, b) => `${a}Förslag från EnkelWebben${b}`, 'footer');
   if (!trades) {
-    // The banner is one line with '…' above a fixed menu: on phones the note would push 'Beställ sidan' out of view, so it
-    // gets two lines there and the menu moves down with it
-    mark(/<\/head>/, () => '<style>@media (max-width:560px){.demo-banner{white-space:normal;height:44px;line-height:16px;padding:6px}.demo-banner+nav{top:44px}}</style>\n</head>', 'banner room');
+    // The banner is one line with '…' above a fixed menu: with the note its text needs ~781 px (phone font) / ~1035 px
+    // (desktop font), so up to 1100 px it gets two lines, under 380 px three (EW-BANNER-CUT 2026-12-24: at 561-1030 px and
+    // 320-370 px 'Beställ sidan' was cut), and the menu and the anchor jump move down with it
+    mark(/<\/head>/, () => '<style>@media (max-width:1100px){.demo-banner{white-space:normal;height:44px;line-height:16px;padding:6px;display:flex;align-items:center;justify-content:center}.demo-banner+nav{top:44px}html{scroll-padding-top:140px}}@media (max-width:379px){.demo-banner{height:60px}.demo-banner+nav{top:60px}html{scroll-padding-top:156px}}</style>\n</head>', 'banner room');
     mark(/(<p class="info-block-value" id="demo-hours">[\s\S]*?)(\s*<\/p>)/, (m, a, b) => `${a}<br>\n          <small style="opacity:.7">Exempel på öppettider</small>${b}`, 'hours');
     if (!h.includes('Exempel på tjänster och priser.')) mark(/<h2 class="section-title">Det vi erbjuder<\/h2>/, () => SERVICES_NOTE, 'services note');
     if (!bookingUrl(website)) {
