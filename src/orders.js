@@ -15,8 +15,13 @@ export const MAX_FIELDS = 200;
 export const MAX_VALUE = 20000;         // hellre "för stort" (MAX_BYTES) än en text som tyst kortas av
 export const PER_IP_PER_DAY = 5;        // fler än så från samma uppkoppling på ett dygn = skräp; kunden får mejla i stället
 export const STATUSES = ['ny', 'läst', 'klar'];
-// Samma krav som formuläret ställer i webbläsaren (required + validateForm): namn, godkända villkor och ett sätt att nå kunden.
-export const REQUIRED = ['foretagsnamn', 'villkor_godkanda'];
+// Samma krav som formuläret ställer i webbläsaren (required + validateForm): namn, de tre rutorna och ett sätt att nå kunden.
+export const REQUIRED = ['foretagsnamn'];
+// De tre rutorna längst ned i formuläret (cb1-cb3, value="ja", required). EW-ORDER-REQUIRED 2026-12-24: förut kollades bara att
+// villkor_godkanda inte var tom, så ett direktinskick utan bindande beställning eller GDPR-ruta sparades. Nu stänger det:
+// bara ett uttryckligt "ja" (mellanslag och versaler tål vi, som ew-deliver.mjs) i varje kopia av fältet räknas.
+// Texten är det kunden ser i felrutan, aldrig det som skickades in.
+export const CONSENT = { villkor_godkanda: 'villkoren', bestallning_bekraftad: 'bekräftelsen av beställningen', gdpr_godkand: 'personuppgifter (GDPR)' };
 
 const FIELD_NAME = /^[a-z0-9_-]{1,60}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -37,6 +42,9 @@ export function parseOrder(text) {
   const get = k => { const f = fields.find(x => x[0] === k); return f ? f[1].trim() : ''; };
   const missing = REQUIRED.filter(k => !get(k));
   if (missing.length) return { error: 'Uppgifter saknas: ' + missing.join(', ') + '.', status: 400 };
+  const yes = k => { const all = fields.filter(x => x[0] === k); return all.length > 0 && all.every(x => x[1].trim().toLowerCase() === 'ja'); };
+  const unticked = Object.keys(CONSENT).filter(k => !yes(k)).map(k => CONSENT[k]);
+  if (unticked.length) return { error: 'Kryssa i de här rutorna längst ned i formuläret: ' + unticked.join(', ') + '.', status: 400 };
   const email = get('epost'), phone = get('telefon');
   if (!email && !phone) return { error: 'Fyll i telefon eller e-post.', status: 400 };
   if (email && !EMAIL.test(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };
