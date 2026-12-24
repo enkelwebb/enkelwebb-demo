@@ -181,21 +181,25 @@ export function gateListRows(cols, rows, ctx) {
   const [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17] = at;
   const ci = cols.indexOf('id');   // only to find a remembered entry; without it nothing is remembered
   if (ci >= 0) ownRoom(rows, ci);
+  const gen = ++OWN_GEN;
   const out = new Array(rows.length);
   for (let j = 0; j < rows.length; j++) {
     const a = rows[j];
     const r = { source: a[c0], emailed: a[c1], email_ok: a[c2], interested: a[c3], ordered: a[c4], do_not_call: a[c5], chain: a[c6],
       wrong_reason: a[c7], outcome: a[c8], web_status: a[c9], org_nr: a[c10], email: a[c11], website: a[c12], kind: a[c13], name: a[c14],
       norm_name: a[c15], mail_host: a[c16], mail_host_at: a[c17] };
+    // The entry of every listed id is marked as still there, also when the gate is not worked out for the row (ownSweep).
+    const id = ci < 0 ? undefined : a[ci];
+    const k = Number.isInteger(id) && id >= 0 && id < OWN.length;
+    let o = k ? OWN[id] : undefined;
+    if (o !== undefined) o.gen = gen;
     if (!gateShown(r)) { out[j] = r.source !== 'scb' || r.emailed ? null : false; continue; }
     if (bad) { out[j] = bad; continue; }
     // staticGate(r, ctx), with the own-text parts taken from OWN when the row's own fields are the same as last time.
-    const id = ci < 0 ? undefined : a[ci];
-    let o = Number.isInteger(id) && id >= 0 && id < OWN.length ? OWN[id] : undefined;
     if (o === undefined || o.source !== r.source || o.org_nr !== r.org_nr || o.email !== r.email || o.website !== r.website
       || o.chain !== r.chain || o.kind !== r.kind || o.name !== r.name) {
-      o = new OwnEntry(r);
-      if (Number.isInteger(id) && id >= 0 && id < OWN.length) OWN[id] = o;
+      o = new OwnEntry(r, gen);
+      if (k) OWN[id] = o;
     }
     let g = o.start || listPart(r, ctx, o);
     if (!g) {
@@ -204,6 +208,7 @@ export function gateListRows(cols, rows, ctx) {
     }
     out[j] = g || null;
   }
+  if (ci >= 0) ownSweep(gen);
   return out;
 }
 // The own-text answers of the list's rows (ownStart, ownEnd) and the matcher's readings (suppress.js OwnReadings), kept per
@@ -227,17 +232,31 @@ function ownRoom(rows, ci) {
   for (let i = 0; i < OWN.length; i++) if (OWN[i] !== undefined) next[i] = OWN[i];
   OWN = next;
 }
-// One entry: the values it was worked out from, ownStart's answer, ownEnd's (undefined = not worked out yet), and, as an
-// OwnReadings, the matcher's readings (one object per lead: the first list in an isolate pays for it).
+// Nothing of an erased company stays in the isolate (EW-GATE-ISOLATE-b, 2026-12-24): a Radera or an erasure request deletes
+// the lead from D1, but its kept org_nr, e-mail, website and name (and the readings of them) would stay here until the
+// isolate restarts. The admin's list is every lead (worker.js leadList), so after each list with an id column, every entry
+// whose id was not in it is dropped (mark: gen above; sweep: one pass over the room, ~8 000 slots). A lead past the list's
+// LIMIT is only worked out again next time, the same answer. A list without ids cannot tell who is gone and drops nothing.
+let OWN_GEN = 0;
+function ownSweep(gen) {
+  for (let i = 0; i < OWN.length; i++) { const o = OWN[i]; if (o !== undefined && o.gen !== gen) OWN[i] = undefined; }
+}
+// One entry: the values it was worked out from, ownStart's answer, ownEnd's (undefined = not worked out yet), the last list
+// it was in (gen), and, as an OwnReadings, the matcher's readings (one object per lead: the first list in an isolate pays for it).
 class OwnEntry extends OwnReadings {
-  constructor(r) {
+  constructor(r, gen) {
     super();
     this.source = r.source; this.org_nr = r.org_nr; this.email = r.email; this.website = r.website;
     this.chain = r.chain; this.kind = r.kind; this.name = r.name;
-    this.start = ownStart(r); this.end = undefined;
+    this.start = ownStart(r); this.end = undefined; this.gen = gen;
   }
 }
-export const ownCache = { size: () => OWN.reduce(n => n + 1, 0), clear: () => { OWN = []; } };   // for tests
+export const ownCache = {   // for tests
+  size: () => OWN.reduce((n, o) => o === undefined ? n : n + 1, 0),
+  entry: id => OWN[id],
+  entries: () => OWN.filter(o => o !== undefined),
+  clear: () => { OWN = []; },
+};
 
 // General company addresses only (SCB terms review rule 3): skip addresses that look like a person's,
 // e.g. anna.svensson@ or a_svensson@, unless one part is a generic word [Atlas's rule, 2026-12-18].
