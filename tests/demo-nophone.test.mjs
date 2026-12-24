@@ -45,7 +45,7 @@ test('no-phone demos: the contact section has the order button instead of the "E
 });
 
 // EW-KONTAKT-ANCHOR (2026-12-24): on an iPhone 14 (390 x 664 under Safari's bars) the "Kontakta oss" jump showed the heading
-// "Besök oss", Adress and Öppettider, and the gold button stood 116 px below the fold (330 px with Google's 7-day hours; on a
+// "Besök oss", Adress and Öppettider, and the gold button ended 163 px below the fold (330 px with Google's 7-day hours; on a
 // Pixel 7 too then). On phones the Kontakt block, the one with the button, now comes first in the one-column grid; wide
 // screens keep Adress, Öppettider, Kontakt and the end button. Browser check (WebKit iPhone 14/13 mini/SE, Chrome Pixel 7,
 // 768 and 1366 px): button at 502-549 px after the jump on an iPhone 14, was 780-827.

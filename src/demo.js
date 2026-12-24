@@ -347,7 +347,7 @@ function examplesPage(html, { kind, website } = {}) {
       mark(/Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/, () => 'Ert nummer och er e-post läggs in här när ni beställer sidan.\n        </p>\n' +
         `        <p class="demo-contact-order" style="margin-top:24px"><a class="btn-gold" href="${order}" style="padding:16px 24px">Beställ den här sidan</a></p>`, 'no-phone contact');
       // EW-KONTAKT-ANCHOR (2026-12-24): on phones the jump to #kontakt shows the section's heading, and the Kontakt block came
-      // after Adress and Öppettider, so the button sat 116-330 px below the fold on an iPhone 14 (664 px under Safari's bars;
+      // after Adress and Öppettider, so the button ended 163-330 px below the fold on an iPhone 14 (664 px under Safari's bars;
       // Pixel 7 too once Google's 7-day hours fill Öppettider). Phones (one column) now show the Kontakt block first, right
       // under the heading, whatever the hours say; wide screens keep the three columns in their order. Same words.
       mark(/<div class="reveal reveal-delay-3">(\s*<p class="info-block-label">Kontakt<\/p>)/, (m, a) => `<div class="reveal reveal-delay-3 demo-contact-block">${a}`, 'no-phone contact block');
