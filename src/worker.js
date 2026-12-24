@@ -2014,6 +2014,11 @@ export default {
       try { await refillTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('lead refill', e); }
       return;
     }
+    // Nej tack: efter en dag finns bara den varaktiga spärren kvar, inte lead-raden (EW-NEJ-MINIMAL, se pruneOptedOut).
+    // Före nattbatchen, så att mejlloggen, kön och demosidan för de raderade raderna städas samma natt.
+    // Fel här stoppar inte resten av nattens gallring; spärren läses igen nedan och felar då som förut (fail closed).
+    let supp = null;
+    try { supp = await getSuppress(env); await SUP.pruneOptedOut(env.DB, supp); } catch (e) { console.error('nej tack prune', e); }
     await env.DB.batch([
       env.DB.prepare('DELETE FROM salts WHERE day < ?').bind(daysAgo(1)),
       env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(daysAgo(400)),
@@ -2029,7 +2034,7 @@ export default {
     ]);
     // Demosidor för företag på den varaktiga spärren som SQL-jämförelsen ovan inte ser (underdomän, hemsida, org.nr i
     // annan form): samma kontroll som demoPage, så att namn och ort inte ligger kvar i upp till 30 dagar (EW-SEC-b).
-    const supp = await getSuppress(env);
+    if (!supp) supp = await getSuppress(env);
     if (supp.length) {
       const kept = (await env.DB.prepare('SELECT d.slug, l.org_nr, l.email, l.website FROM demos d JOIN leads l ON l.id = d.lead_id').all()).results;
       const held = SUP.suppressMatcher(supp);   // one lookup for all demos (EW-SEC-d-c: built per demo it cost demos x keys)

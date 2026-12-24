@@ -504,6 +504,9 @@ export const STOP_CALLS_SQL = [
 // liksom de som sagt att de är intresserade.
 // - Nej tack, ring inte, fel i listan eller har redan hemsida: bara namn, telefon och ort behålls, så att samma
 //   salong inte hamnar i listan och blir uppringd igen. Kontaktuppgifter, adress, länkar och anteckningar tas bort.
+//   Ett nej tack med org.nr eller företagsdomän når aldrig hit: nattjobbet raderar hela raden redan efter en dag, när
+//   den varaktiga spärren håller företaget (src/suppress.js pruneOptedOut, EW-NEJ-MINIMAL). Kvar här blir bara rader
+//   som spärren inte kan hålla (inget AB/HB/KB-nummer och gratis e-post), spärrade i SCB, studsar, fel i listan och har hemsida.
 // - Alla andra inaktiva salonger raderas helt, med sina samtal.
 const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
   AND (follow_up IS NULL OR follow_up < date('now'))
