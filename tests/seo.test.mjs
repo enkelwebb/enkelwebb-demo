@@ -32,10 +32,12 @@ test('share picture: a real 1200x630 JPEG on the indexable pages', () => {
     i += 2 + len;
   }
   assert.deepEqual(size, [1200, 630]);
-  for (const f of ['index.html', 'integritet.html', 'enkel-webb-formular-public.html']) {
+  // EW-SITEWALK-LOWS: the personal order link from a demo (noindex) gets shared too, so it has the same preview
+  for (const f of ['index.html', 'integritet.html', 'enkel-webb-formular-public.html', 'enkel-webb-formular.html']) {
     const html = read(f);
     assert.equal(meta(html, 'og:image'), 'https://enkelwebben.se/img/dela-enkelwebben.jpg', f);
     assert.equal(meta(html, 'twitter:card'), 'summary_large_image', f);
+    for (const k of ['og:title', 'og:description']) assert.ok(meta(html, k), f + ' ' + k);
   }
 });
 
