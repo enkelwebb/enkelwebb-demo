@@ -78,7 +78,7 @@ eq(r.status, 303, 'logout from the admin works');
 ok(/Max-Age=0/.test(r.headers.get('set-cookie') || ''), 'cookie cleared');
 
 // 4. Order form: the 5-a-day limit per connection counts IPv6 per /64 too.
-const form = { foretagsnamn: 'Salong Säker AB', villkor_godkanda: 'ja', epost: 'info@saker.se', paket: 'Grundpaket' };
+const form = { foretagsnamn: 'Salong Säker AB', villkor_godkanda: 'ja', bestallning_bekraftad: 'ja', gdpr_godkand: 'ja', epost: 'info@saker.se', paket: 'Grundpaket' };
 const order = (body, ip) => worker.fetch(new Request(SITE + '/api/order', { method: 'POST', body: new URLSearchParams(body),
   headers: { 'content-type': 'application/x-www-form-urlencoded', origin: SITE, 'cf-connecting-ip': ip } }), env, ctx);
 for (let i = 1; i <= 5; i++) eq((await order({ ...form, ovrigt: 'nr ' + i }, `2001:db8:5:6::${i}`)).status, 200, 'order ' + i);

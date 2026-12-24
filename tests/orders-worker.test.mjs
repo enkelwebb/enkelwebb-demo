@@ -47,6 +47,14 @@ eq((await post(form, { origin: 'https://evil.example' })).status, 403, 'other or
 eq((await worker.fetch(new Request(SITE + '/api/order', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json', origin: SITE } }), env, ctx)).status, 415);
 eq((await worker.fetch(new Request(SITE + '/api/order'), env, ctx)).status, 405, 'GET not allowed');
 eq((await post({ ...form, foretagsnamn: '' })).status, 400, 'missing company name');
+// EW-ORDER-REQUIRED: a direct POST without the binding-order or GDPR box (or with "nej") is refused and not stored.
+for (const k of ['bestallning_bekraftad', 'gdpr_godkand', 'villkor_godkanda']) {
+  const { [k]: _, ...without } = form;
+  r = await post({ ...without, ovrigt: 'utan ' + k }); eq(r.status, 400, 'missing ' + k + ' refused');
+  ok(/Kryssa i/.test((await r.json()).error), 'Swedish error for ' + k);
+  eq((await post({ ...form, [k]: 'nej', ovrigt: 'nej ' + k })).status, 400, k + '=nej refused');
+}
+eq(db.prepare('SELECT COUNT(*) n FROM orders').get().n, 1, 'no order stored without all three boxes');
 
 // 3. At most 5 a day from one connection; another connection still gets through.
 for (let i = 0; i < 4; i++) eq((await post({ ...form, ovrigt: 'nr ' + i })).status, 200);
