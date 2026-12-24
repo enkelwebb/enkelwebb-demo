@@ -1910,7 +1910,8 @@ let stopFlag = false, busy = false;
 function renderHamta() {
   renderGoogleCard();
   renderScbCard();
-  const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source !== 'google' || l.live)).length;
+  // Spärrade rader kontrollerar servern inte (verifyLeads, EW-OSM-REFILL); Google-poster går via google/verify som förut.
+  const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source === 'google' ? l.live : !blockRow(l))).length;
   const waiting = S.leads.filter(l => !l.web_checked_at && !l.chain && l.source === 'google' && !l.live).length;
   $('#ver-sub').textContent = (un ? `${fmt(un)} företag har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.') +
     (waiting ? ` ${fmt(waiting)} Google-salonger kontrolleras när de har hämtats från Google.` : '');
@@ -2229,7 +2230,10 @@ function renderScbCard() {
   renderScbGoogle();
 }
 // SCB-salonger där den gratis kontrollen inte hittade någon hemsida: fråga Google (bara plats-ID, sedan hemsidan).
-const scbNoSite = () => S.leads.filter(l => l.source === 'scb' && !l.chain && l.web_checked_at && !l.google_checked_at && ['none', 'possible'].includes(l.web_status));
+// Spärrade rader (nej tack, SCB-spärr, fel i listan, har hemsida) tar servern aldrig (src/leads.js blockRow, EW-OSM-REFILL):
+// räknas de här blir knappens antal aldrig noll. Samma villkor som KEEP_AS_BLOCK.
+function blockRow(l) { return (l.do_not_call != null && l.do_not_call !== 0) || l.wrong_reason != null || ['no_contact', 'not_interested', 'has_site'].includes(l.outcome); }
+const scbNoSite = () => S.leads.filter(l => l.source === 'scb' && !l.chain && l.web_checked_at && !l.google_checked_at && ['none', 'possible'].includes(l.web_status) && !blockRow(l));
 function renderScbGoogle() {
   const el = $('#scb-google'), todo = scbNoSite();
   if (!S.g.configured || !todo.length) { el.replaceChildren(); return; }

@@ -370,6 +370,9 @@ async function importLeads(env, body) {
     const j = L.judgeLead(l, block);
     if (j.chain) chains++;
     const { score, why } = L.scoreLead({ ...l, ...j, web_status: 'unchecked' });
+    // Samma OSM-nod igen: tomma fält fylls i och läget följer OSM, utom på en spärrad rad (nej tack, fel i listan, har
+    // hemsida). Den lämnas som den är: efter 6 månader har gallringen tagit bort adress, länkar och läge, och
+    // /integritet säger att de är borta (EW-OSM-REFILL, 2026-12-24).
     stmts.push(env.DB.prepare(`INSERT INTO leads (source, source_id, name, norm_name, phone, phone_display, email, website, facebook, instagram,
         street, postcode, city, area, lat, lon, kind, brand, chain, chain_reason, unsure, score, why)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -377,7 +380,8 @@ async function importLeads(env, body) {
         phone = COALESCE(leads.phone, excluded.phone), phone_display = COALESCE(leads.phone_display, excluded.phone_display),
         website = COALESCE(leads.website, excluded.website), facebook = COALESCE(leads.facebook, excluded.facebook),
         instagram = COALESCE(leads.instagram, excluded.instagram), street = COALESCE(leads.street, excluded.street),
-        postcode = COALESCE(leads.postcode, excluded.postcode), lat = excluded.lat, lon = excluded.lon`)
+        postcode = COALESCE(leads.postcode, excluded.postcode), lat = excluded.lat, lon = excluded.lon
+      WHERE NOT ${L.blockRow('leads.')}`)
       .bind(l.source, l.source_id, l.name, l.norm_name, l.phone, l.phone_display, l.email, l.website, l.facebook, l.instagram,
         l.street, l.postcode, l.city, l.area, l.lat, l.lon, l.kind, l.brand, j.chain, j.chain_reason, j.unsure, score, why));
   }
@@ -394,14 +398,18 @@ async function importLeads(env, body) {
 // Samma namn på tre eller fler orter: troligen en kedja. Markeras som osäker, inte borttagen.
 async function flagSharedNames(env) {
   await env.DB.prepare(`UPDATE leads SET unsure = 'Samma namn finns på flera orter – kan vara en kedja'
-    WHERE unsure IS NULL AND chain = 0 AND norm_name IN (
+    WHERE unsure IS NULL AND chain = 0 AND NOT ${L.blockRow()} AND norm_name IN (
       SELECT norm_name FROM leads GROUP BY norm_name HAVING COUNT(DISTINCT COALESCE(city, area)) >= 3)`).run();
 }
 
+// Waiting for the free website check: never a block row (EW-OSM-REFILL). It is never contacted, and the check would write
+// web_url, web_host and web_info back onto a row the 6-month job slimmed. remaining counts the same rows, so the admin's
+// "Kontrollera resten" loop does not go round on them.
+const UNCHECKED = `web_checked_at IS NULL AND chain = 0 AND source != 'google' AND NOT ${L.blockRow()}`;
 async function verifyLeads(env, ids, limit) {
   const rows = ids && ids.length
     ? (await env.DB.prepare(`SELECT * FROM leads WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results
-    : (await env.DB.prepare("SELECT * FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google' ORDER BY id LIMIT ?").bind(limit).all()).results;
+    : (await env.DB.prepare(`SELECT * FROM leads WHERE ${UNCHECKED} ORDER BY id LIMIT ?`).bind(limit).all()).results;
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
   let checked = 0, stopped = false;
@@ -445,7 +453,7 @@ async function verifyLeads(env, ids, limit) {
         has_bokadirekt = ?, bokadirekt_url = COALESCE(bokadirekt_url, ?), chain = ?, chain_reason = ?, score = ?, why = ?, updated_at = datetime('now') WHERE id = ?`)
       .bind(r.web_status, r.web_url || null, r.web_host || null, merged.web_info, hasBd, r.bokadirekt_url || null, chain, chainReason, score, why, row.id).run();
   }
-  const remaining = await env.DB.prepare("SELECT COUNT(*) AS n FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google'").first('n');
+  const remaining = await env.DB.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${UNCHECKED}`).first('n');
   return { checked, remaining, ...(stopped ? { stopped: new NetBudgetError().message } : {}) };
 }
 
@@ -682,7 +690,7 @@ async function googleImport(env, body) {
   const conds = [phones.length ? `phone IN (${marks(phones)})` : null, norms.length ? `norm_name IN (${marks(norms)})` : null].filter(Boolean);
   // Samma salong kan redan finnas från OpenStreetMap eller som manuellt tillagd.
   const dups = fresh.length && conds.length ? (await env.DB.prepare(`SELECT id, phone, norm_name, city, area, attempts, reviewed, notes, wrong_reason,
-      ordered, interested, email_ok, follow_up, do_not_call FROM leads WHERE source != 'google' AND (${conds.join(' OR ')})`).bind(...phones, ...norms).all()).results : [];
+      ordered, interested, email_ok, follow_up, do_not_call, outcome FROM leads WHERE source != 'google' AND (${conds.join(' OR ')})`).bind(...phones, ...norms).all()).results : [];
   const block = await getBlocklist(env), supp = await getSuppress(env), held = SUP.suppressMatcher(supp);   // one lookup for all places (EW-SEC-d-c)
   const stmts = [], gone = new Set();
   for (const p of fresh) {
@@ -690,7 +698,9 @@ async function googleImport(env, body) {
     if (supp.length && held({ website: p.website })) { out.suppressed = (out.suppressed || 0) + 1; continue; }
     const dup = L.findDuplicate({ phone: p.phone, names: [p.norm], city: p.city }, dups.filter(d => !gone.has(d.id)), area);
     if (dup) {
-      const untouched = !dup.attempts && !dup.reviewed && !dup.notes && !dup.wrong_reason && !dup.ordered && !dup.interested && !dup.email_ok && !dup.follow_up && !dup.do_not_call;
+      // An outcome counts too (EW-OSM-REFILL): a "nej tack" set without a logged call has no notes left after 6 months, and
+      // replacing that block row with a Google row (hashed name, no phone) let the salon back in from SCB.
+      const untouched = !dup.attempts && !dup.reviewed && !dup.notes && !dup.wrong_reason && !dup.ordered && !dup.interested && !dup.email_ok && !dup.follow_up && !dup.do_not_call && !dup.outcome;
       if (!untouched) { out.skipped++; continue; } // du har redan jobbat med den: behåll den gamla posten
       gone.add(dup.id);
       stmts.push(env.DB.prepare('DELETE FROM calls WHERE lead_id = ?').bind(dup.id), env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(dup.id));
@@ -780,7 +790,7 @@ async function googleFindSite(env, body) {
   const out = { checked: 0, noPlace: 0, noSite: 0, found: 0, leads: [], stopped: null };
   if (!ids.length) return out;
   const rows = (await env.DB.prepare(`SELECT * FROM leads WHERE id IN (${ids.map(() => '?').join(',')}) AND source = 'scb' AND chain = 0
-    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL`).bind(...ids).all()).results;
+    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL AND NOT ${L.blockRow()}`).bind(...ids).all()).results;   // block rows: EW-OSM-REFILL
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
   for (const row of rows) {
@@ -1436,12 +1446,14 @@ async function refillTick(env, now = new Date()) {
   if (!s.on || !R.inWindow(time, s)) return { action: 'idle' };
   let st = R.startNight(await refillState(env), date);
   // Nya företag först, sedan de som en äldre version av kontrollen kallade "ingen hemsida" (L.CHECK_V), bästa först.
-  const unverified = (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND (web_checked_at IS NULL
+  // Block rows (nej tack, fel i listan, har hemsida) are never taken: nothing is written back onto them (EW-OSM-REFILL).
+  const unverified = (await env.DB.prepare(`SELECT id FROM leads WHERE source = 'scb' AND chain = 0 AND NOT ${L.blockRow()} AND (web_checked_at IS NULL
     OR (web_status = 'none' AND coalesce(wrong_reason, '') = '' AND coalesce(do_not_call, 0) = 0 AND instr(coalesce(web_info, ''), ?) = 0))
     ORDER BY web_checked_at IS NOT NULL, coalesce(score, 0) DESC, id LIMIT 3`).bind('"v":' + L.CHECK_V).all()).results.map(r => r.id);
   // Google-kontrollerna är få (gratistaket): lägg dem inte på företag vars adress vi ändå aldrig mejlar.
+  // Inte heller på spärrade företag (SCB-spärr, nej tack): de mejlas aldrig, och svaret skulle skriva plats-ID och hemsida på raden.
   const googleTodo = env.GOOGLE_MAPS_KEY ? (await env.DB.prepare(`SELECT id, email FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
-    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id LIMIT 2000`).all()).results.filter(r => !Q.personalAddress(r.email)).slice(0, 3).map(r => r.id) : [];
+    AND web_status IN ('none', 'possible') AND google_checked_at IS NULL AND NOT ${L.blockRow()} ORDER BY coalesce(score, 0) DESC, id LIMIT 2000`).all()).results.filter(r => !Q.personalAddress(r.email)).slice(0, 3).map(r => r.id) : [];
   const waiting = await waitingCount(env);
   const next = nextSendDayUnpaused(date, os), goal = R.target(next ? SC.dayLimit(next, unpaused(os)) : 0, s);
   const act = R.nextAction(st, { time, date, now: now.getTime(), waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);

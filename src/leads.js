@@ -523,7 +523,11 @@ const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
 // (EW-FAILCLOSED-b, 2026-12-24: "= 1", så 2 eller 'ja' raderades helt och kunde läggas in och mejlas igen).
 // "Vill inte bli kontaktad" (no_contact) är ett nej tack (samma som STOP_CALLS i EW-CALLLIST-NEJ): utan det raderades en
 // sådan rad helt om do_not_call inte också var satt, och salongen kunde komma tillbaka från SCB (EW-BLOCKROW-SLIM).
-const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) <> 0 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('no_contact', 'not_interested', 'has_site'))`;
+// blockRow('leads.') is the same test on a named table (an UPSERT's DO UPDATE WHERE). Every automatic import or check that
+// writes onto an existing row leaves a block row as it is (EW-OSM-REFILL, 2026-12-24): the OSM re-import, the shared-name
+// flag, the free website check and the Google step would otherwise put back what the 6-month job cleared.
+export const blockRow = (t = '') => `(coalesce(${t}do_not_call, 0) <> 0 OR ${t}wrong_reason IS NOT NULL OR coalesce(${t}outcome, '') IN ('no_contact', 'not_interested', 'has_site'))`;
+const KEEP_AS_BLOCK = blockRow();
 // Kolumnerna som gallras på en spärrad rad (se ovan vad som står kvar och varför).
 export const BLOCK_ROW_DROP = ['email', 'website', 'facebook', 'instagram', 'street', 'postcode', 'lat', 'lon', 'web_url', 'web_host',
   'web_info', 'bokadirekt_url', 'has_bokadirekt', 'notes', 'place_id', 'mail_host', 'mail_host_at', 'why', 'unsure', 'chain_reason', 'brand'];
