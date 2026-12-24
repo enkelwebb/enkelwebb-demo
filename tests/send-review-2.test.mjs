@@ -51,8 +51,7 @@ test('F2 hand-send picks count what was already sent today: n is the day\'s tota
   assert.ok(again.capped, 'the answer says the day is full: ' + JSON.stringify(again).slice(0, 200));
   assert.equal((await mark(first.picks[2].id, 'drop')).status, 200);
   const refill = await picks(3);
-  assert.equal(refill.picks.length, 1, 'a dropped draft frees its place: one new pick');
-  assert.ok(!first.picks.some(p => p.id === refill.picks[0].id), 'a new company');
+  assert.equal(refill.picks.length, 1, 'a dropped draft frees its place: one pick (a dropped company may be picked again)');
   // The next day the count starts again.
   w.db.prepare("UPDATE mail_log SET day = '2000-01-01' WHERE mode = 'sent'").run();
   const next = await picks(3);

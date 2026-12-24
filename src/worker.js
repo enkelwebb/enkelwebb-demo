@@ -1034,14 +1034,45 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   const send = O.mailSender(env);
   if (!send) { console.error('outreach live: inget mejlkonto inställt, inget skickat'); return { mode: 'live', sent: 0, error: 'no sender' }; }
   // Samma paus och nödstopp som 5-minutersjobbet (EW-FAILCLOSED, 2026-12-23: det gamla nattjobbet läste dem aldrig).
-  const stHold = holdOf(await outreachSettingsState(env));
+  const state = await outreachSettingsState(env), stHold = holdOf(state);
   if (stHold) return { mode: 'live', sent: 0, stopped: stHold };
   const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
   const day = stockholmDay();
   const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
   let left = cap - today, sent = 0, failed = 0, inRow = 0, held = null, netOut = false;
   if (left <= 0) return { mode: 'live', sent, failed, day };
-  const block = await gateList(env);
+  const block = await gateList(env), contacted = await contactedSet(env), mailHosts = new Map(), fetchFn = netOf(env);
+  // Before every mail, the same checks as the 5-minute queue (sendQueued): sequence.js decide (AB/HB/KB, a general company
+  // address, not mailed under another lead, wrong trade, events such as a "nej tack", the settings' follow-up rule and the
+  // mail's own text), the mail-server check and the fresh SCB check (reklamspärr). EW-SEND-REVIEW-2, 2026-12-24: this engine
+  // picked with FIRST_MAIL_SQL and the block list only, so it would have mailed a sole trader, a person's address and a
+  // company with SCB's reklamspärr, and sent reminders while the settings say one mail per company. The company's sent mails
+  // are its outreach_queue rows and, for this engine, its mail_log rows. Returns the full lead row, or null (held, logged).
+  const cleared = async (id, step, demoUrl) => {
+    const [[lead], events, queued, logged] = (await env.DB.batch([env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id), leadEventsStmt(env, id),
+      leadHistoryStmt(env, id), env.DB.prepare("SELECT kind, day FROM mail_log WHERE lead_id = ? AND mode = 'sent' AND kind IN ('first', 'followup') ORDER BY id").bind(id)])).map(batchRows);
+    if (!lead) return null;
+    const history = [...queued, ...logged.map(r => ({ step: r.kind === 'first' ? 0 : 1, day: r.day }))];
+    const msg = step === 0 ? O.firstMailText(lead, demoUrl, site) : O.followUpText(lead, demoUrl);
+    const d = Q.decide(lead, step, { blocklist: block, contacted, events, history, today: day, settings: state.st, msg, now: new Date() });
+    if (!d.send) { await logEvent(env, id, 'skip', step, d.reason).run(); return null; }
+    const mh = await mailHostCheck(env, lead, fetchFn, mailHosts);
+    if (mh.hold) { await logEvent(env, id, 'skip', step, mh.hold).run(); return null; }
+    const scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn);
+    if (scb.ok === false) {
+      await env.DB.batch([logEvent(env, id, 'restriction', step, scb.reason),
+        env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND coalesce(ordered, 0) = 0").bind(id)]);
+      return null;
+    }
+    if (scb.ok !== true) { await logEvent(env, id, 'skip', step, scb.reason).run(); return null; }
+    return lead;
+  };
+  // A company's checks and mail need up to ROW_NET external fetches; without that room the night stops here (EW-D1-BUDGET).
+  // A refused DNS or SCB fetch decides nothing: the company is picked again next night.
+  const check = async (id, step, demoUrl) => {
+    if (netLeft(env) < ROW_NET) { netOut = true; return null; }
+    try { return await cleared(id, step, demoUrl); } catch (e) { if (!isNetLimit(e)) throw e; netOut = true; return null; }
+  };
   const one = async (lead, kind, slug, m, inReplyTo) => {
     const messageId = O.messageId(lead.id, kind, day);
     if ((held = await sendHold(env))) return;   // Nödstopp or Pausa since the run started: nothing more tonight (EW-FAILCLOSED-c)
@@ -1049,6 +1080,7 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
     if (netLeft(env) < 1) { netOut = true; return; }
     const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
       .bind(lead.id, kind, m.to, m.subject, m.body, slug, day, messageId).first();
+    if (kind === 'first') addContacted(contacted, lead);   // a second company with the same mailbox is held tonight too
     left--;
     try {
       await send({ ...m, messageId, inReplyTo });
@@ -1068,22 +1100,25 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
   for (const l of due) {
     if (held || netOut || left <= 0 || inRow >= 2) break;
+    const url = `${site}/demo/${l.slug}`, lead = await check(l.id, 1, url);
+    if (!lead) continue;
     const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
-    await one(l, 'followup', l.slug, O.followUpText(l, `${site}/demo/${l.slug}`), first || undefined);
+    await one(lead, 'followup', l.slug, O.followUpText(lead, url), first || undefined);
   }
   if (!held && !netOut && left > 0 && inRow < 2) {
     const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
-    const { picks } = O.pickFirstMails(rows, block, left);
+    const { picks } = O.pickFirstMails(rows, block, rows.length);   // every unblocked row: a company the checks hold takes no place
     const templates = {};
     for (const l of picks) {
       if (held || netOut || left <= 0 || inRow >= 2) break;
-      if (netLeft(env) < 1) { netOut = true; break; }   // before a demo page is made for a company that won't be mailed tonight
       if ((held = await sendHold(env))) break;   // before a demo page is made for a company that won't be mailed tonight
+      const lead = await check(l.id, 0, `${site}/demo/${demoSlug(l.name) || 'x'}`);   // before its demo page is made
+      if (!lead) continue;
       let demo;
       try {
-        demo = await ensureDemo(env, l, site, async kind => (templates[templatePath(kind)] ??= await demoTemplate(site, env, kind)));
+        demo = await ensureDemo(env, lead, site, async kind => (templates[templatePath(kind)] ??= await demoTemplate(site, env, kind)));
       } catch (e) { console.error('outreach live: demo', l.id, e && e.message); continue; }   // ingen demo = inget mejl
-      await one(l, 'first', demo.slug, O.firstMailText(l, demo.url, site));
+      await one(lead, 'first', demo.slug, O.firstMailText(lead, demo.url, site));
     }
   }
   if (inRow >= 2) console.error('outreach live: två misslyckade utskick i rad, stoppade natten');
@@ -1215,8 +1250,15 @@ const OUTREACH_ORPHANS_SQL = [
 async function contactedSet(env) {
   const rows = (await env.DB.prepare("SELECT l.org_nr, l.email FROM leads l WHERE l.id IN (SELECT lead_id FROM outreach_queue WHERE step = 0 AND status IN ('sent', 'pending', 'failed')) OR l.id IN (SELECT lead_id FROM mail_log WHERE kind = 'first' AND mode IN ('sent', 'pending', 'failed', 'hand'))").all()).results;
   const out = new Set();
-  for (const r of rows) { if (r.org_nr) out.add(String(r.org_nr).replace(/\D/g, '').slice(-10)); if (r.email) out.add(String(r.email).trim().toLowerCase()); }
+  for (const r of rows) addContacted(out, r);
   return out;
+}
+// One company into an "already mailed" set, in the keys contactedSet uses (org.nr's last 10 digits, the address in lower case).
+// The send paths add each company they plan, send or draft (EW-SEND-REVIEW-2, 2026-12-24: the set was read once per tick
+// or plan, so two companies with one mailbox, due in the same tick, both got the first mail).
+function addContacted(set, lead) {
+  if (lead.org_nr) set.add(String(lead.org_nr).replace(/\D/g, '').slice(-10));
+  if (lead.email) set.add(String(lead.email).trim().toLowerCase());
 }
 // Texten för ett steg. Påminnelse 2 har ingen godkänd text än (S6 + kortet ew-texts-in-your-name): då skickas inget.
 function stepText(lead, step, demoUrl, site) {
@@ -1266,6 +1308,7 @@ async function planOutreachDay(env, s, date, mode, site) {
     const d = Q.decide(lead, step, { blocklist: block, contacted, events, history, today: date, settings: s, msg, now: new Date() });
     if (!d.send) { skipped.push(lead.id); stmts.push(logEvent(env, lead.id, 'skip', step, d.reason)); return; }
     items.push({ id: lead.id, industry: lead.kind || null, step });
+    if (step === 0) addContacted(contacted, lead);   // a second company with the same mailbox waits (EW-SEND-REVIEW-2)
   };
   const leadStmt = id => env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id);
   const demoStmt = id => env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id);
@@ -1339,6 +1382,7 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   if (scb.ok !== true) return done('skipped', scb.reason, [logEvent(env, lead.id, 'skip', row.step, scb.reason)]);
   const kind = STEP_KIND[row.step];
   if (mode === 'trial') {
+    if (row.step === 0) addContacted(ctx.contacted, lead);   // as if sent, so Trial shows what live would do (EW-SEND-REVIEW-2)
     return done('trial', null, [env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, ?, 'trial', ?, ?, ?, ?, ?)")
       .bind(lead.id, kind, msg.to, msg.subject, msg.body, ownDemo || demoSlug(lead.name) || null, date)]);
   }
@@ -1355,6 +1399,10 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
     .bind(lead.id, kind, m.to, m.subject, m.body, demo.slug, date, messageId).first();
   await env.DB.prepare("UPDATE outreach_queue SET status = 'pending', mail_log_id = ? WHERE id = ?").bind(log.id, row.id).run();
+  // From the pending row on the company counts as mailed for the rest of this tick, as contactedSet reads it on the next
+  // one (pending, sent and failed alike). EW-SEND-REVIEW-2: the set was read once per tick, so a second company with the
+  // same mailbox, due in the same tick, got the first mail too.
+  if (row.step === 0) addContacted(ctx.contacted, lead);
   try { await ctx.send({ ...m, messageId, inReplyTo: first || undefined }); }
   catch (e) {
     // Refused before it left (out of external fetches, EW-D1-BUDGET): not sent and not failed. The row goes back to
@@ -1546,6 +1594,14 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   // stop", but the endpoint checked only the nödstopp, so an automatic pause (a spam complaint, bounces) still gave picks.
   if (s.paused) return { picks: [], stopped: s.pauseReason && s.pauseReason !== 'pausat i admin' ? 'pausat: ' + s.pauseReason : 'pausat i admin' };
   const day = stockholmDay(), block = await gateList(env), templates = {};
+  // n is the day's total, not a per-call count (EW-SEND-REVIEW-2, 2026-12-24): skill ew-handsend uses "the same total cap in
+  // steps 1, 1b and 4b", but the open drafts were capped per request, so once they were marked sent the next call the same
+  // day (a refill, a restart) gave n new companies. Mails already sent or under way today (Stockholm day, any path) count.
+  const sentToday = Number(await env.DB.prepare("SELECT count(*) AS n FROM mail_log WHERE mode IN ('sent', 'pending') AND day = ?").bind(day).first('n')) || 0;
+  const cap = n;
+  n = Math.max(0, cap - sentToday);
+  const today = sentToday ? { sent_today: sentToday, cap } : {};
+  if (n === 0) return { picks: [], skipped: [], day, ...today, capped: true };
   const tpl = async k => (templates[templatePath(k)] ??= await demoTemplate(site, env, k));
   const item = async (lead, logId, since) => {
     const demo = await ensureDemo(env, lead, site, tpl);   // finns en färsk demo återanvänds den, annars ny (30 dagar)
@@ -1568,7 +1624,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     const oCheck = env.GOOGLE_MAPS_KEY && o.web_status === 'none' && !o.google_checked_at;
     picks.push({ ...(await item(o, o.log_id, o.day)), ...(oCheck ? { web_check: 'atlas' } : {}) });
   }
-  if (picks.length >= n) return { picks, skipped, day };
+  if (picks.length >= n) return { picks, skipped, day, ...today, ...(sentToday ? { capped: true } : {}) };
   const contacted = await contactedSet(env);
   const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(2000).all()).results
     .filter(r => !Q.personalAddress(r.email)).slice(0, HANDSEND_MAX * 6);   // annars kan personliga adresser fylla hela listan
@@ -1614,7 +1670,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     }
     contacted.add(String(lead.org_nr || '').replace(/\D/g, '').slice(-10)); contacted.add(String(lead.email).trim().toLowerCase());
   }
-  return { picks, skipped, day, ...(netOut && picks.length < n ? { more: new NetBudgetError().message } : {}) };
+  return { picks, skipped, day, ...today, ...(sentToday && picks.length >= n ? { capped: true } : {}), ...(netOut && picks.length < n ? { more: new NetBudgetError().message } : {}) };
 }
 // Oliver har skickat (Atlas såg mejlet i Skickat) eller utkastet togs bort. Bara rader i läge 'hand'.
 async function handsendMark(env, leadId, what) {

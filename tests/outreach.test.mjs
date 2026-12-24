@@ -113,10 +113,11 @@ ok(O.firstMailText({ email: 'x@y.se' }, null).body.includes('SCB:s företagsregi
 
 // 2. Worker: schema via one request, then leads.
 await worker.scheduled({}, { ...env, OUTREACH_MODE: undefined });   // creates the schema
-const ins = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, emailed, email_ok, interested, ordered, do_not_call, chain, wrong_reason, outcome)
-  VALUES (?, ?, ?, ?, ?, 'Gävle', 'salon', ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)`);
+// org_nr: an AB number per lead (EW-SEND-REVIEW-2: the live night engine now runs the send gate, which mails AB/HB/KB only).
+const ins = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, emailed, email_ok, interested, ordered, do_not_call, chain, wrong_reason, outcome, org_nr)
+  VALUES (?, ?, ?, ?, ?, 'Gävle', 'salon', ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)`);
 const add = (i, o = {}) => ins.run(o.source || 'scb', 's' + i, o.name || `Salong ${i} AB`, o.norm || `salong ${i}`, 'email' in o ? o.email : `info@salong${i}.se`,
-  o.web || 'none', o.score ?? 50, o.emailed || null, o.dnc || 0, o.chain || 0, o.wrong || null, o.outcome || null);
+  o.web || 'none', o.score ?? 50, o.emailed || null, o.dnc || 0, o.chain || 0, o.wrong || null, o.outcome || null, '55900' + String(i).padStart(5, '0'));
 for (let i = 1; i <= 20; i++) add(i, { score: 100 - i });
 add(21, { score: 999, emailed: '2026-12-01' });                 // already e-mailed
 add(22, { score: 999, dnc: 1 });                                  // said no thanks
@@ -211,7 +212,7 @@ eq(logged.length, 0, 'no errors logged: ' + JSON.stringify(logged).slice(0, 200)
 
 // 8. Live mode (step 3 real path). Without the mail account: nothing is sent, nothing changes, one error line.
 const MALL1 = readFileSync(new URL('../mall1.html', import.meta.url), 'utf8');
-const live = { ...env, OUTREACH_MODE: 'live', OUTREACH_CAP: '5', ASSETS: { fetch: async req => new URL(req.url).pathname === '/mall1' ? new Response(MALL1) : new Response('nf', { status: 404 }) } };
+const live = { ...env, OUTREACH_MODE: 'live', OUTREACH_CAP: '5', SCB_API_KEY: 'k', SCB_API_BASE: 'https://scb.test/v1', ASSETS: { fetch: async req => new URL(req.url).pathname === '/mall1' ? new Response(MALL1) : new Response('nf', { status: 404 }) } };
 const leadsBefore = JSON.stringify(db.prepare('SELECT * FROM leads ORDER BY id').all());
 const logBefore = JSON.stringify(db.prepare('SELECT * FROM mail_log ORDER BY id').all());
 await worker.scheduled({}, live);
@@ -226,19 +227,26 @@ eq(O.mailSender({ ...acct, MAIL_REPLY_TO: 'nope' }), null, 'bad reply-to = no se
 db.prepare(`INSERT INTO mail_log (lead_id, kind, mode, day, msg_id) VALUES (?, 'first', 'sent', ?, '<ew-first-x@enkelwebben.se>')`).run(fDue, dayAgo(8));
 const calls = []; let fail = false;
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return fail ? new Response('{"message":"down"}', { status: 500 }) : new Response(JSON.stringify({ id: 'id' + calls.length })); };
+// The send gate's network (EW-SEND-REVIEW-2): SCB answers "no restriction", DNS a mail server; only mail-API calls are counted.
+globalThis.fetch = async (url, init) => {
+  const u = new URL(String(url));
+  if (u.host === 'scb.test') return Response.json(u.pathname.includes('/juridiskaenheter/') ? { reklamSparrTyp: 1, epostSparrTyp: 1 } : [{ reklamSparrTyp: 1, epostSparrTyp: 1 }]);
+  if (u.host === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: [{ type: 15, data: '10 mx.' + u.searchParams.get('name') + '.' }] });
+  calls.push({ url, init, body: JSON.parse(init.body) }); return fail ? new Response('{"message":"down"}', { status: 500 }) : new Response(JSON.stringify({ id: 'id' + calls.length }));
+};
 await worker.scheduled({}, acct);
-eq(calls.length, 5, 'cap 5: 2 follow-ups + 3 first mails');
+// EW-SEND-REVIEW-2: the reminders go through the same decide as the 5-minute queue, and the stored settings say one mail per
+// company (followUps 0, Oliver 2026-12-18). Before, OUTREACH_FOLLOW_UPS=on alone sent the 2 reminders (an unapproved text).
+eq(calls.length, 5, 'cap 5: 5 first mails, no reminders (followUps 0)');
+ok(!calls.some(c => ['info@salong40.se', 'info@salong41.se'].includes(c.body.to[0])), 'no reminder while the settings say one mail per company');
 ok(calls.every(c => c.url === 'https://api.resend.com/emails' && c.init.headers.authorization === 'Bearer re_test'), 'API address and key');
-eq(calls.map(c => c.body.to[0]).slice(2), ['info@salong1.se', 'info@salong2.se', 'info@salong3.se'], 'first mails to the best 3');
+eq(calls.map(c => c.body.to[0]), ['info@salong1.se', 'info@salong2.se', 'info@salong3.se', 'info@salong4.se', 'info@salong5.se'], 'first mails to the best 5');
 ok(calls.every(c => c.body.reply_to === 'hej@enkelwebben.se' && c.body.headers['List-Unsubscribe'] === '<mailto:hej@enkelwebben.se?subject=nej%20tack>'), 'reply-to + unsubscribe header');
-const fu = calls.find(c => c.body.to[0] === 'info@salong40.se');
-eq(fu.body.headers['In-Reply-To'], '<ew-first-x@enkelwebben.se>', 'follow-up threads onto the first mail');
-eq(calls.find(c => c.body.to[0] === 'info@salong41.se').body.headers['In-Reply-To'], undefined, 'no first msg id = no thread header');
+ok(calls.every(c => c.body.headers['In-Reply-To'] === undefined), 'first mails carry no thread header');
 const d1 = db.prepare("SELECT slug FROM demos WHERE lead_id = 1").get();
-ok(d1 && calls[2].body.text.includes(`https://enkelwebben.se/demo/${d1.slug}`), 'first mail links the demo that now exists');
+ok(d1 && calls[0].body.text.includes(`https://enkelwebben.se/demo/${d1.slug}`), 'first mail links the demo that now exists');
 const today = db.prepare("SELECT day FROM mail_log WHERE mode = 'sent' ORDER BY id DESC LIMIT 1").get().day;
-eq(db.prepare('SELECT id FROM leads WHERE emailed = ? ORDER BY id').all(today).map(r => r.id), [1, 2, 3], 'only the 3 sent salons marked e-mailed today');
+eq(db.prepare('SELECT id FROM leads WHERE emailed = ? ORDER BY id').all(today).map(r => r.id), [1, 2, 3, 4, 5], 'only the 5 sent salons marked e-mailed today');
 eq(db.prepare("SELECT count(*) c FROM mail_log WHERE mode = 'sent' AND day = ?").get(today).c, 5, '5 sent rows');
 ok(db.prepare("SELECT msg_id FROM mail_log WHERE mode = 'sent' AND lead_id = 1").get().msg_id.endsWith('@enkelwebben.se>'), 'our Message-ID stored');
 
@@ -251,16 +259,16 @@ fail = true;
 await worker.scheduled({}, { ...acct, OUTREACH_CAP: '10' });
 eq(calls.length, 7, 'stopped after 2 failures');
 const failedIds = db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'failed' ORDER BY id").all().map(r => r.lead_id);
-eq(failedIds, [4, 5]);
-eq(db.prepare('SELECT count(*) c FROM leads WHERE id IN (4, 5) AND emailed IS NOT NULL').get().c, 0, 'failed = not marked e-mailed');
+eq(failedIds, [6, 7]);
+eq(db.prepare('SELECT count(*) c FROM leads WHERE id IN (6, 7) AND emailed IS NOT NULL').get().c, 0, 'failed = not marked e-mailed');
 ok(db.prepare("SELECT error FROM mail_log WHERE mode = 'failed' LIMIT 1").get().error.includes('500'), 'error kept');
 ok(logged.some(a => String(a[0]).includes('två misslyckade')), 'stop is logged');
 fail = false; logged.length = 0;
 await worker.scheduled({}, { ...acct, OUTREACH_CAP: '9' });
-eq(calls.slice(7).map(c => c.body.to[0]), ['info@salong6.se', 'info@salong7.se'], 'next run skips the failed ones; 5 sent + 2 failed + 2 = cap 9');
+eq(calls.slice(7).map(c => c.body.to[0]), ['info@salong8.se', 'info@salong9.se'], 'next run skips the failed ones; 5 sent + 2 failed + 2 = cap 9');
 // Trial never sees the sent/failed salons again either.
 await worker.scheduled({}, { ...env, OUTREACH_CAP: '3' });
-eq(db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'trial' ORDER BY id").all().map(r => r.lead_id), [8, 9, 10], 'trial skips sent and failed');
+eq(db.prepare("SELECT lead_id FROM mail_log WHERE mode = 'trial' ORDER BY id").all().map(r => r.lead_id), [10, 11, 12], 'trial skips sent and failed');
 // The admin's 'Visa demo' button (same ensureDemo): an existing demo keeps its address, a new one is created once.
 const post = id => worker.fetch(new Request(SITE + `/api/admin/leads/${id}/demo`, { method: 'POST', headers: { cookie, origin: SITE, 'x-ew': '1', 'content-type': 'application/json' }, body: '{}' }), live, {});
 r = await post(1); eq(r.status, 200); eq((await r.json()).url, `${SITE}/demo/${d1.slug}`, 'admin button reuses the demo the mail linked');
