@@ -496,8 +496,9 @@ export const STOP_CALLS_SQL = [
 const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
   AND (follow_up IS NULL OR follow_up < date('now'))
   AND max(coalesce(created_at, ''), coalesce(updated_at, ''), coalesce(last_call, ''), coalesce(emailed, '')) < datetime('now', '-6 months')`;
-// coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras.
-const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) = 1 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('not_interested', 'has_site'))`;
+// coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras. Nej tack = varje värde utom 0
+// (EW-FAILCLOSED-b, 2026-12-24: "= 1", så 2 eller 'ja' raderades helt och kunde läggas in och mejlas igen).
+const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) <> 0 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('not_interested', 'has_site'))`;
 export const RETENTION_SQL = [
   `UPDATE leads SET email = NULL, website = NULL, facebook = NULL, instagram = NULL, street = NULL, postcode = NULL,
     lat = NULL, lon = NULL, web_url = NULL, web_info = NULL, bokadirekt_url = NULL, notes = NULL

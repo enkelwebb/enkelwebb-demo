@@ -240,6 +240,19 @@ eq(one('SELECT do_not_call, notes FROM leads WHERE source_id = ?', L.scbToLead(p
 eq(one('SELECT wrong_reason FROM leads WHERE source_id = ?', L.scbToLead(page1Row(20), 'x').org_nr).wrong_reason, 'closed');
 eq(one('SELECT do_not_call FROM leads WHERE source_id = ?', L.scbToLead(page1Row(40), 'x').org_nr).do_not_call, 0);
 stub.mut = {};
+// En flagga som är NULL läses annars överallt som "inte satt" (mejlbar): spärren och nedläggningen måste nå de raderna också
+// (EW-FAILCLOSED-b, 2026-12-24: "do_not_call = 0 AND ordered = 0" och "wrong_reason IS NULL" hoppade över dem).
+const orgOf = i => L.scbToLead(page1Row(i), 'x').org_nr;
+db.prepare('UPDATE leads SET do_not_call = NULL WHERE source_id = ?').run(orgOf(220));
+db.prepare('UPDATE leads SET ordered = NULL WHERE source_id = ?').run(orgOf(240));
+db.prepare("UPDATE leads SET wrong_reason = '', ordered = NULL WHERE source_id = ?").run(orgOf(260));
+stub.mut = { 220: { reklamSparrTyp: 2 }, 240: { epostSparrTyp: 2 }, 260: { slutDat: '2026-12-01' } };
+r = await call('scb/page', { sni: '96.210', kommun: '2181', area: 'Sandviken' });
+eq(r.data.stopped, 3, 'NULL-flaggor spärras också');
+eq(one('SELECT do_not_call FROM leads WHERE source_id = ?', orgOf(220)).do_not_call, 1, 'do_not_call NULL blir spärrad');
+eq(one('SELECT do_not_call FROM leads WHERE source_id = ?', orgOf(240)).do_not_call, 1, 'ordered NULL (inte beställd) blir spärrad');
+eq(one('SELECT wrong_reason FROM leads WHERE source_id = ?', orgOf(260)).wrong_reason, 'closed', "wrong_reason '' blir nedlagd");
+stub.mut = {};
 
 // ── Google bara för dem utan hemsida, bara plats-ID ─────────
 const idOf = i => one('SELECT id FROM leads WHERE source_id = ?', L.scbToLead(page1Row(i), 'x').org_nr).id;

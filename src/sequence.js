@@ -81,7 +81,7 @@ export function staticGate(lead, ctx = {}) {
   const b = blockedEmail(lead, ctx.blocklist || NO_LIST, email);
   if (b) return b;
   if ((ctx.step || 0) === 0 && ctx.contacted && (ctx.contacted.has(org) || ctx.contacted.has(email))) return 'företaget har redan fått mejl';
-  if (Number(lead.chain)) return 'kedja';
+  if (flag(lead.chain)) return 'kedja';   // flag, not Number (EW-FAILCLOSED-b): Number('ja') is NaN, read as "not a chain"
   // Computed from the name at send time, so rows imported before this rule are held too (W46b, 2026-12-22).
   if (wrongTrade(lead)) return 'namnet tyder på annan bransch';
   // The address's domain has no mail server (cached lookup, src/mailhost.js, EW-MXGATE 2026-12-23). ctx.now set = only a

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import * as Q from '../src/sequence.js';
 import * as O from '../src/outreach.js';
 import * as SC from '../src/sendcal.js';
+import * as L from '../src/leads.js';
 import { makeWorld, SITE, TOKEN } from './testgap-world.mjs';
 
 const lead = (o = {}) => ({ id: 1, source: 'scb', org_nr: '5591234567', name: 'Salong Ett AB', norm_name: 'salong ett', email: 'info@salongett.se',
@@ -153,4 +154,155 @@ test('show the demo again: a "nej tack" flag with an odd value refuses (was: Num
   db.prepare("UPDATE leads SET do_not_call = 'ja' WHERE id = ?").run(id);
   const r = await again();
   assert.equal(r.status, 409, JSON.stringify(r)); assert.match(r.error, /spärrad/);
+});
+
+// ── EW-FAILCLOSED-b (2026-12-24): the cold review of 68027c7 (tests/review-failclosed.test.mjs, merged in here) and the
+// same pattern elsewhere. Each test was red on 68027c7.
+const plannedOn = async d => {
+  db.prepare('DELETE FROM outreach_queue').run(); db.prepare("DELETE FROM meta WHERE k LIKE 'outreach_plan_%'").run();
+  await worker.scheduled(at(d + 'T05:00:00Z'), env);
+  return !!db.prepare('SELECT 1 FROM outreach_queue WHERE day = ?').get(d);
+};
+const putSettings = json => db.prepare('INSERT OR REPLACE INTO outreach_settings (id, json) VALUES (1, ?)').run(json);
+
+test('a settings save on an unreadable settings row keeps the hold until Starta igen (was: the row read as {} and was saved, so a price change lifted the hold and lost the nödstopp)', async () => {
+  w.addLead('5591050001', 'Salong Review AB', 'info@salong-review.se');
+  for (const json of ['{"emergencyStop":true', 'null', '[]', '"x"', '5']) {
+    putSettings(json);
+    assert.ok(!(await plannedOn('2027-01-05')), 'control: held with ' + json);
+    // admin changes the price only (the page says: check the settings and press Starta igen)
+    const r = await w.admin('outreach/settings', { price: 3000 });
+    assert.equal(r.status, 200, json);
+    const s = (await r.json()).settings;
+    assert.equal(s.paused, true, 'paused after a price save on ' + json); assert.equal(s.emergencyStop, true, 'nödstopp after a price save on ' + json);
+    assert.equal(s.price, 3000, 'the change itself is kept');
+    assert.ok(!(await plannedOn('2027-01-05')), 'mail was planned again after a price save on ' + json + ', without Starta igen');
+  }
+  // Pausa and Nödstopp on a damaged row keep the whole hold too (they start from the hold, not from {}).
+  for (const btn of ['pause', 'stop']) {
+    putSettings('{"emergencyStop":true');
+    const r = await w.admin('outreach/' + btn, {});
+    assert.equal(r.status, 200, btn);
+    const s = (await r.json()).settings;
+    assert.equal(s.paused, true, btn); assert.equal(s.emergencyStop, true, btn);
+    assert.ok(!(await plannedOn('2027-01-05')), 'held after ' + btn + ' on a damaged row');
+  }
+  // Edit first, then Starta igen: the edit stays and sending is back.
+  putSettings('{"emergencyStop":true');
+  assert.equal((await w.admin('outreach/settings', { price: 4000 })).status, 200);
+  const r = await w.admin('outreach/resume', {});
+  assert.equal(r.status, 200);
+  const s = (await r.json()).settings;
+  assert.deepEqual([s.paused, s.emergencyStop, s.pauseReason, s.price], [false, false, null, 4000]);
+  assert.ok(await plannedOn('2027-01-05'), 'planned again after Starta igen');
+  db.prepare('DELETE FROM outreach_settings').run(); db.prepare('DELETE FROM outreach_queue').run(); db.prepare("DELETE FROM meta WHERE k LIKE 'outreach_plan_%'").run();
+});
+
+for (const v of [1, 2, -1, 'ja']) {
+  test(`deleting a lead whose nej-tack flag is ${JSON.stringify(v)} keeps it on the suppress list (was: worker.js 'Number(do_not_call) === 1')`, async () => {
+    const org = '55910500' + ({ 1: '11', 2: '12', '-1': '14', ja: '13' })[v];
+    const id = w.addLead(org, 'Salong Radera ' + v + ' AB', `info@salong-radera${v}.se`);
+    db.prepare('UPDATE leads SET do_not_call = ? WHERE id = ?').run(v, id);
+    const r = await w.admin(`leads/${id}/delete`, { erasure: false });
+    assert.equal(r.status, 200);
+    const kept = db.prepare("SELECT count(*) n FROM suppress WHERE kind = 'org' AND key = ?").get(org).n;
+    assert.equal(kept, 1, 'a nej tack with an odd flag value left no suppress row: the nightly SCB import can re-add and mail it');
+  });
+}
+test('deleting a lead with no nej tack and erasure: false keeps nothing (control for the test above)', async () => {
+  const id = w.addLead('5591050015', 'Salong Dubblett AB', 'info@salong-dubblett.se');
+  assert.equal((await w.admin(`leads/${id}/delete`, { erasure: false })).status, 200);
+  assert.equal(db.prepare("SELECT count(*) n FROM suppress WHERE kind = 'org' AND key = '5591050015'").get().n, 0);
+});
+
+test('the 6-month clean-up keeps a "nej tack" with any value but 0 as a block row (was: coalesce(do_not_call, 0) = 1, so 2 or "ja" was deleted whole and could be re-imported)', () => {
+  const ins = db.prepare(`INSERT INTO leads (source, source_id, name, norm_name, email, city, kind, web_status, score, org_nr, do_not_call, created_at, updated_at)
+    VALUES ('scb', ?, ?, ?, ?, 'Gävle', 'salon', 'none', 50, ?, ?, '2020-01-01 00:00:00', '2020-01-01 00:00:00')`);
+  const ids = {};
+  for (const [v, org] of [[1, '5591050021'], [2, '5591050022'], [-1, '5591050023'], ['ja', '5591050024'], [0, '5591050025'], [null, '5591050026']]) {
+    ids[JSON.stringify(v)] = Number(ins.run(org, 'Gammal ' + org, 'gammal ' + org, `info@gammal${org}.se`, org, v).lastInsertRowid);
+  }
+  for (const sql of L.RETENTION_SQL) db.exec(sql);
+  const row = id => db.prepare('SELECT email FROM leads WHERE id = ?').get(id);
+  for (const v of ['1', '2', '-1', '"ja"']) {
+    assert.ok(row(ids[v]), 'kept as a block row: do_not_call = ' + v);
+    assert.equal(row(ids[v]).email, null, 'contact details removed: do_not_call = ' + v);
+  }
+  for (const v of ['0', 'null']) assert.equal(row(ids[v]), undefined, 'not a nej tack, deleted whole: do_not_call = ' + v);
+});
+
+test('staticGate/decide: a chain flag with an odd value holds the company (was: Number("ja") is NaN, read as "not a chain")', () => {
+  for (const chain of ['ja', 'true', 2, -1, true]) {
+    const d = Q.decide(lead({ chain }), 0, ctx0());
+    assert.equal(d.send, false, 'chain ' + JSON.stringify(chain)); assert.match(d.reason, /kedja/);
+  }
+  for (const chain of [0, '0', null, undefined, '', false]) assert.deepEqual(Q.decide(lead({ chain }), 0, ctx0()), { send: true }, 'not a chain: ' + JSON.stringify(chain));
+});
+
+test('the admin "nej tack" with any truthy value also writes the durable suppress row (was: only true or 1 did; "ja" set the flag but kept no key)', async () => {
+  for (const [v, org] of [['ja', '5591050031'], [2, '5591050032'], ['1', '5591050033']]) {
+    const id = w.addLead(org, 'Salong Nej ' + org + ' AB', `info@salong-nej${org}.se`);
+    const r = await w.admin(`leads/${id}`, { do_not_call: v });
+    assert.equal(r.status, 200, JSON.stringify(v));
+    assert.equal(db.prepare('SELECT do_not_call FROM leads WHERE id = ?').get(id).do_not_call, 1, 'control: the flag is set');
+    assert.equal(db.prepare("SELECT count(*) n FROM suppress WHERE kind = 'org' AND key = ?").get(org).n, 1, 'suppress row for do_not_call = ' + JSON.stringify(v));
+  }
+  const id = w.addLead('5591050034', 'Salong Ja Tack AB', 'info@salong-jatack.se');
+  assert.equal((await w.admin(`leads/${id}`, { do_not_call: false })).status, 200);
+  assert.equal(db.prepare("SELECT count(*) n FROM suppress WHERE key = '5591050034'").get().n, 0, 'control: do_not_call false keeps nothing');
+});
+
+test('the admin "kedja" with any truthy value also teaches the block list (was: only true or 1 did; "ja" set the flag but other branches stayed mailable)', async () => {
+  const id = w.addLead('5591050041', 'Kedjan Klipp AB', 'info@kedjanklipp.se');
+  const r = await w.admin(`leads/${id}`, { chain: 'ja' });
+  assert.equal(r.status, 200);
+  assert.equal(db.prepare('SELECT chain FROM leads WHERE id = ?').get(id).chain, 1, 'control: the flag is set');
+  assert.ok(db.prepare("SELECT 1 FROM blocklist WHERE kind = 'name' AND pattern = ?").get('kedjan klipp ab'), 'the chain name is on the block list');
+});
+
+// An ordered flag that is NULL reads as "not a customer" everywhere else (coalesce(ordered, 0) = 0 in FIRST_MAIL_SQL), so
+// it gets mailed; the writes that hold a company must reach that row too (was: "AND ordered = 0" skipped it).
+const scbRestricts = org => {
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url && url.url || url);
+    if (u.includes('scb.test') && u.includes(org)) return Response.json(u.includes('/juridiskaenheter/') ? { reklamSparrTyp: 2, epostSparrTyp: 2 } : [{ reklamSparrTyp: 2, epostSparrTyp: 2 }]);
+    return f0(url, init);
+  };
+  return () => { globalThis.fetch = f0; };
+};
+
+test('a reklamspärr found at send time marks the company kontakta inte also when its ordered flag is NULL (was: "AND ordered = 0")', async () => {
+  const org = '5591050051', id = w.addLead(org, 'Salong Spärr Nu AB', 'info@salong-sparrnu.se');
+  db.prepare('UPDATE leads SET ordered = NULL WHERE id = ?').run(id);
+  db.prepare('DELETE FROM outreach_queue').run();
+  db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('outreach_plan_2027-01-05', 'test')").run();
+  db.prepare("INSERT INTO outreach_queue (lead_id, step, day, planned_at, status) VALUES (?, 0, '2027-01-05', '2027-01-05T05:00:00.000Z', 'planned')").run(id);
+  const restore = scbRestricts(org);
+  try { await worker.scheduled(at('2027-01-05T05:05:00Z'), env); } finally { restore(); }
+  const q = db.prepare('SELECT status FROM outreach_queue WHERE lead_id = ?').get(id);
+  assert.equal(q.status, 'skipped', 'control: the send was stopped by the SCB check');
+  assert.equal(db.prepare('SELECT do_not_call FROM leads WHERE id = ?').get(id).do_not_call, 1, 'marked kontakta inte');
+  db.prepare('DELETE FROM outreach_queue').run(); db.prepare("DELETE FROM meta WHERE k LIKE 'outreach_plan_%'").run();
+});
+
+test('a reklamspärr found by the hand-send pick marks the company kontakta inte also when its ordered flag is NULL (was: "AND ordered = 0")', async () => {
+  const org = '5591050052', id = w.addLead(org, 'Salong Spärr Hand AB', 'info@salong-sparrhand.se', 'salon', 100);
+  db.prepare('UPDATE leads SET ordered = NULL WHERE id = ?').run(id);
+  const restore = scbRestricts(org);
+  let h;
+  try { h = await (await stats('/api/stats/handsend?n=1')).json(); } finally { restore(); }
+  assert.ok(!h.picks.some(p => p.id === id), 'control: not picked');
+  assert.ok(db.prepare("SELECT 1 FROM outreach_events WHERE lead_id = ? AND kind = 'restriction'").get(id), 'control: the SCB check ran on it');
+  assert.equal(db.prepare('SELECT do_not_call FROM leads WHERE id = ?').get(id).do_not_call, 1, 'marked kontakta inte');
+  db.prepare('DELETE FROM mail_log WHERE mode = ?').run('hand');
+});
+
+test('marking a chain in the admin also marks a same-name branch whose ordered flag is NULL (was: "AND ordered = 0")', async () => {
+  const a = w.addLead('5591050061', 'Kedjan Två AB', 'info@kedjantva.se');
+  const b = w.addLead('5591050062', 'Kedjan Två AB', 'info@kedjantva-gavle.se');
+  db.prepare('UPDATE leads SET ordered = NULL WHERE id = ?').run(b);
+  assert.equal((await w.admin(`leads/${a}`, { chain: true })).status, 200);
+  assert.equal(db.prepare('SELECT chain FROM leads WHERE id = ?').get(b).chain, 1, 'the other branch is a chain too');
+  assert.equal(Q.decide(db.prepare('SELECT * FROM leads WHERE id = ?').get(b), 0, ctx0()).send, false, 'and is held');
 });
