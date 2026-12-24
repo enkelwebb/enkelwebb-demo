@@ -7,6 +7,7 @@
 import { displayName } from './names.js';
 import { homeLink } from './demo.js';
 import { gateMatcher } from './suppress.js';
+import { netOf } from './netbudget.js';
 
 export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
@@ -170,6 +171,7 @@ export function messageId(leadId, kind, day) {
   return `<ew-${kind}-${Number(leadId)}-${String(day).replace(/[^0-9]/g, '')}@enkelwebben.se>`;
 }
 export function mailSender(env) {
+  const fetch = netOf(env);   // the invocation's counted fetch (EW-D1-BUDGET); plain fetch without one
   const key = env.MAIL_API_KEY, from = String(env.MAIL_FROM || ''), replyTo = String(env.MAIL_REPLY_TO || '').trim();
   if (!key || !from.includes('@') || !EMAIL_RE.test(replyTo)) return null;
   const url = env.MAIL_API_URL || 'https://api.resend.com/emails';

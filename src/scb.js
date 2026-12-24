@@ -7,6 +7,7 @@
 
 import * as L from './leads.js';
 import { suppressMatcher } from './suppress.js';
+import { isNetLimit } from './netbudget.js';
 
 // retry = a passing failure (no answer, a 5xx, an answer cut off or unreadable): the nightly refill tries again in
 // 15 minutes instead of stopping for the night. Key, request and 429 errors stop at once, as before.
@@ -41,7 +42,7 @@ async function scbGet(env, fetchFn, path) {
     res = await fetchFn((env.SCB_API_BASE || 'https://apiafr.scb.se/v1') + path, {
       headers: { 'X-API-Key': env.SCB_API_KEY, accept: 'application/json' }, signal: AbortSignal.timeout(30000),
     });
-  } catch { throw new ScbError(502, 'Kunde inte nå SCB. Försök igen.', true); }
+  } catch (e) { if (isNetLimit(e)) throw e; throw new ScbError(502, 'Kunde inte nå SCB. Försök igen.', true); }   // EW-D1-BUDGET
   if (res.status === 401) throw new ScbError(502, 'SCB godkände inte nyckeln. Kontrollera SCB_API_KEY i Cloudflare.');
   if (res.status === 403) throw new ScbError(502, 'SCB säger att nyckeln inte får använda API:t (villkoren godkända?).');
   if (res.status === 429) throw new ScbError(429, 'SCB säger att det blev för många anrop. Vänta en minut och fortsätt.');

@@ -2116,13 +2116,17 @@ async function gSearch(stack, maxReq, onProg) {
 }
 async function verifyGoogleLoop(barSel, textSel, area) {
   const todo = S.leads.filter(l => l.source === 'google' && l.live && !l.web_checked_at && !l.chain && (!area || l.area === area));
+  const total = todo.length;
   let done = 0;
   for (let i = 0; i < todo.length && !stopFlag; i += 3) {
     const chunk = todo.slice(i, i + 3);
     const d = await api('google/verify', { items: chunk.map(liveItem) });
     d.leads.forEach(putLead);
-    done += chunk.length;
-    setProg(barSel, textSel, done / todo.length, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(todo.length)}`);
+    // Out of external fetches for that call (EW-D1-BUDGET): the unchecked ones go again at the end (each call finishes one).
+    const again = chunk.filter(l => (d.unfinished || []).includes(l.source_id));
+    if (again.length < chunk.length) todo.push(...again);
+    done += chunk.length - again.length;
+    setProg(barSel, textSel, done / total, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
   }
   return done;
 }
@@ -2209,7 +2213,7 @@ function renderScbGoogle() {
 const scbGoogleLeft = () => Math.min(gLeft('details'), gLeft('idsearch'));
 async function scbFindSites(btn) {
   if (busy) return;
-  const todo = scbNoSite().slice(0, scbGoogleLeft());
+  const todo = scbNoSite().slice(0, scbGoogleLeft()), total = todo.length;
   if (!todo.length) return;
   busy = true; stopFlag = false; btn.disabled = true;
   $('#scb-status').classList.remove('hidden');
@@ -2217,10 +2221,14 @@ async function scbFindSites(btn) {
   let stopped = null;
   try {
     for (let i = 0; i < todo.length && !stopFlag && !stopped; i += 3) {
-      const d = await api('google/findsite', { ids: todo.slice(i, i + 3).map(l => l.id) });
+      const chunk = todo.slice(i, i + 3);
+      const d = await api('google/findsite', { ids: chunk.map(l => l.id) });
       setUsage(d.usage); d.leads.forEach(putLead); stopped = d.stopped;
+      // Out of external fetches for that call (EW-D1-BUDGET): the unchecked ones go again at the end, while calls make progress.
+      const again = chunk.filter(l => (d.unfinished || []).includes(l.id));
+      if (again.length < chunk.length) todo.push(...again);
       for (const k in sum) sum[k] += d[k] || 0;
-      setProg('#scb-bar', '#scb-prog', Math.min(1, sum.checked / todo.length), `Google: ${fmt(sum.checked)} av ${fmt(todo.length)} kontrollerade`);
+      setProg('#scb-bar', '#scb-prog', Math.min(1, sum.checked / total), `Google: ${fmt(sum.checked)} av ${fmt(total)} kontrollerade`);
     }
     $('#scb-log').append(h('div', { class: 'ok' }, `Google: ${fmt(sum.found)} hade en hemsida (kontrollerad), ${fmt(sum.noSite)} saknar hemsida hos Google, ${fmt(sum.noPlace)} finns inte på Google Maps.`));
     if (stopped) $('#scb-log').append(h('div', { class: 'err' }, stopped));

@@ -6,6 +6,7 @@ import { wrongTrade } from './leads.js';
 import { blockedEmail, FIRST_WEB } from './outreach.js';
 import { holdReason as mailHostHold } from './mailhost.js';
 import * as SC from './sendcal.js';
+import { isNetLimit } from './netbudget.js';
 
 // Follow-ups (part 6): step 1 = 5 eligible send days after the first mail, step 2 = 10 after step 1, then closed.
 // Off by default: Oliver 2026-12-18 (card ew-texts-in-your-name): "Mail them once" -> settings.followUps = 0.
@@ -222,7 +223,7 @@ export async function scbFreshCheck(env, orgNr, fetchFn = fetch) {
   const get = async path => {
     let res;
     try { res = await fetchFn(base + path, { headers: { 'X-API-Key': env.SCB_API_KEY, accept: 'application/json' }, signal: AbortSignal.timeout(20000) }); }
-    catch { return { status: 0 }; }
+    catch (e) { if (isNetLimit(e)) throw e; return { status: 0 }; }   // out of fetches: the row waits, it is not "SCB did not answer" (EW-D1-BUDGET)
     if (!res.ok) return { status: res.status };
     try { return { status: 200, data: await res.json() }; } catch { return { status: 0 }; }
   };

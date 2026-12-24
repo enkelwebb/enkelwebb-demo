@@ -129,6 +129,9 @@ test('Kontrollera igen and Kontrollera: the site check reruns, at most 3 compani
   assert.equal(r.lead.web_status, 'parked');
   assert.notEqual(lead(id).web_checked_at, '2026-01-01 00:00:00');
   const ids = [1, 2, 3, 4, 5].map(i => addLead('559102010' + i, `Salong Kö ${i} AB`, `info@salong-ko${i}.se`));
+  // Their own sites answer at once (EW-D1-BUDGET): with every address unreachable, the 40 external fetches a call may use
+  // run out on the third company, and this test is about the cap of 3 (tests/net-budget.test.mjs covers the budget).
+  for (let i = 1; i <= 5; i++) net.sites[`salong-ko${i}.se`] = page(5);
   const v = await (await admin('verify', { ids })).json();
   assert.equal(v.checked, 3, 'never more than 3 per call');
 });

@@ -221,6 +221,8 @@ async function fetchOnce(url, fetchFn, timeoutMs, ua) {
     else { try { await res.body?.cancel(); } catch { /* ignorera */ } }
     return { ok: res.ok, status: res.status, finalUrl: res.url || url, html };
   } catch (e) {
+    // Out of fetches for this invocation (EW-D1-BUDGET): not an answer from the site, so no verdict; the caller stops.
+    if (e && (e.name === 'NetBudgetError' || /too many subrequests/i.test(String(e.message || e)))) throw e;   // src/netbudget.js isNetLimit
     return { ok: false, status: 0, finalUrl: url, html: '', error: String((e && e.name) || e).slice(0, 60) };
   }
 }

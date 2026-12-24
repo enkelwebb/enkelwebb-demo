@@ -15,6 +15,7 @@ import * as R from './refill.js';
 import * as ORD from './orders.js';
 import * as MH from './mailhost.js';
 import * as SUP from './suppress.js';
+import { netBudget, netOf, netLeft, isNetLimit, NetBudgetError } from './netbudget.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -403,9 +404,16 @@ async function verifyLeads(env, ids, limit) {
     : (await env.DB.prepare("SELECT * FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google' ORDER BY id LIMIT ?").bind(limit).all()).results;
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
+  let checked = 0, stopped = false;
   for (const row of rows) {   // ett företag i taget: varje kontroll använder upp till 5 av de 6 anslutningar som får vara öppna samtidigt
     let r;
-    try { r = await L.checkLead(row, fetch); } catch (e) { r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } }; }
+    // Out of external fetches (EW-D1-BUDGET): this company and the rest keep web_checked_at empty and are checked next time.
+    if (netLeft(env) < 1) { stopped = true; break; }
+    try { r = await L.checkLead(row, netOf(env)); } catch (e) {
+      if (isNetLimit(e)) { stopped = true; break; }
+      r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+    }
+    checked++;
     let chain = row.chain, chainReason = row.chain_reason;
     if (r.web_host && blockHosts.has(r.web_host)) { chain = 1; chainReason = 'Hemsidan tillhör en kedja (' + r.web_host + ')'; }
     if (!chain && r.web_host && !L.isSharedHost(r.web_host)) {
@@ -425,7 +433,7 @@ async function verifyLeads(env, ids, limit) {
       .bind(r.web_status, r.web_url || null, r.web_host || null, merged.web_info, hasBd, r.bokadirekt_url || null, chain, chainReason, score, why, row.id).run();
   }
   const remaining = await env.DB.prepare("SELECT COUNT(*) AS n FROM leads WHERE web_checked_at IS NULL AND chain = 0 AND source != 'google'").first('n');
-  return { checked: rows.length, remaining };
+  return { checked, remaining, ...(stopped ? { stopped: new NetBudgetError().message } : {}) };
 }
 
 const EDITABLE = {
@@ -611,16 +619,20 @@ async function giveBack(env, sku) {
 
 async function google(env, sku, path, { body, mask }) {
   if (!env.GOOGLE_MAPS_KEY) throw new HttpError(503, 'Google är inte kopplat än. Lägg in GOOGLE_MAPS_KEY i Cloudflare (se README.md, avsnittet "Google").');
+  if (netLeft(env) < 1) throw new NetBudgetError();   // before the quota is taken (EW-D1-BUDGET)
   await takeGoogle(env, sku);
   let res;
   try {
-    res = await fetch((env.GOOGLE_API_BASE || 'https://places.googleapis.com') + path, {
+    res = await netOf(env)((env.GOOGLE_API_BASE || 'https://places.googleapis.com') + path, {
       method: body ? 'POST' : 'GET',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': mask },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
     });
-  } catch { throw new HttpError(502, 'Kunde inte nå Google. Försök igen.'); }
+  } catch (e) {
+    if (isNetLimit(e)) { await giveBack(env, sku); throw e; }   // refused before it left: Google never saw it
+    throw new HttpError(502, 'Kunde inte nå Google. Försök igen.');
+  }
   const d = await res.json().catch(() => ({}));
   if (res.ok) return d;
   await giveBack(env, sku); // misslyckade anrop debiteras inte av Google
@@ -691,14 +703,23 @@ async function googleVerify(env, body) {
   const rows = (await env.DB.prepare(`SELECT * FROM leads WHERE source = 'google' AND source_id IN (${items.map(() => '?').join(',')})`).bind(...items.map(i => String(i.id))).all()).results;
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
-  await Promise.all(rows.map(async row => {
+  // One company at a time (EW-D1-BUDGET; was Promise.all): each check already uses up to 5 of the 6 connections Workers
+  // lets an invocation hold, and three checks at once could share out the 40 external fetches so that none finished.
+  // One at a time, the first always finishes; the rest come back as unfinished and the admin sends them again.
+  const unfinished = [];
+  for (const row of rows) await (async () => {
+    if (unfinished.length || netLeft(env) < 1) { unfinished.push(row.source_id); return; }
     const it = items.find(i => i.id === row.source_id);
     const live = {
       ...row, name: String(it.name || '').slice(0, 120), phone: row.phone || L.normPhone(it.phone),
       website: row.website || L.fixUrl(it.website), city: row.city || String(it.city || '').slice(0, 60) || row.area,
     };
     let r;
-    try { r = await L.checkLead(live, fetch); } catch (e) { r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } }; }
+    try { r = await L.checkLead(live, netOf(env)); } catch (e) {
+      // Out of external fetches (EW-D1-BUDGET): left unchecked, no verdict; the admin sends it again.
+      if (isNetLimit(e)) { unfinished.push(row.source_id); return; }
+      r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+    }
     const googleHost = L.hostOf(live.website || '');
     const own = u => (u && L.hostOf(u) !== googleHost ? u : null); // Googles egen länk sparas inte, det vi själva hittat sparas
     const host = r.web_host || null, hostKey = host && !L.isSharedHost(host) ? await gkey(host) : null; // delade värdar (wix m.fl.) räknas inte
@@ -719,9 +740,10 @@ async function googleVerify(env, body) {
     await env.DB.prepare(`UPDATE leads SET web_status = ?, web_url = ?, web_host = ?, web_info = ?, web_checked_at = datetime('now'), has_phone = ?,
         has_bokadirekt = ?, bokadirekt_url = COALESCE(bokadirekt_url, ?), chain = ?, chain_reason = ?, score = ?, why = ?, updated_at = datetime('now') WHERE id = ?`)
       .bind(r.web_status, own(r.web_url), hostKey, info, live.phone ? 1 : 0, hasBd, own(r.bokadirekt_url), chain, chainReason, score, why, row.id).run();
-  }));
+  })();
   const ids = rows.map(r => r.id);
-  return { leads: ids.length ? (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results : [] };
+  return { leads: ids.length ? (await env.DB.prepare(`SELECT ${LEAD_COLS} FROM leads WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results : [],
+    ...(unfinished.length ? { unfinished } : {}) };
 }
 
 // Steg 5 i SCB-flödet: Google bara för SCB-salonger där den gratis kontrollen inte hittade någon hemsida.
@@ -736,6 +758,8 @@ async function googleFindSite(env, body) {
   const block = await getBlocklist(env);
   const blockHosts = new Set(block.filter(b => b.kind === 'domain').map(b => b.pattern));
   for (const row of rows) {
+    // Two Google calls and a website check need room (EW-D1-BUDGET); otherwise this company waits for the next click or night.
+    if (netLeft(env) < 6) { out.unfinished = rows.slice(rows.indexOf(row)).map(r => r.id); break; }
     try {
       let pid = row.place_id;
       if (!pid) {
@@ -756,7 +780,10 @@ async function googleFindSite(env, body) {
         out.noSite++; out.checked++; continue;
       }
       let r;
-      try { r = await L.checkLead({ ...row, website }, fetch); } catch (e) { r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } }; }
+      try { r = await L.checkLead({ ...row, website }, netOf(env)); } catch (e) {
+        if (isNetLimit(e)) throw e;
+        r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+      }
       const googleHost = L.hostOf(website);
       const own = u => (u && L.hostOf(u) !== googleHost ? u : null); // Googles egen länk sparas inte
       // Värden från Google sparas som hash (samma som Google-poster), så kedjekollen fungerar utan att adressen sparas.
@@ -779,6 +806,8 @@ async function googleFindSite(env, body) {
       out.found++; out.checked++;
     } catch (e) {
       if (e instanceof HttpError && e.status === 429) { out.stopped = e.message; break; } // gränsen nådd: resten väntar till i morgon
+      // Out of external fetches: this company keeps google_checked_at empty (its place ID may be saved) and is checked next time.
+      if (isNetLimit(e)) { out.unfinished = rows.slice(rows.indexOf(row)).map(r => r.id); break; }
       throw e;
     }
   }
@@ -966,18 +995,22 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
   const day = stockholmDay();
   const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
-  let left = cap - today, sent = 0, failed = 0, inRow = 0, held = null;
+  let left = cap - today, sent = 0, failed = 0, inRow = 0, held = null, netOut = false;
   if (left <= 0) return { mode: 'live', sent, failed, day };
   const block = await gateList(env);
   const one = async (lead, kind, slug, m, inReplyTo) => {
     const messageId = O.messageId(lead.id, kind, day);
     if ((held = await sendHold(env))) return;   // Nödstopp or Pausa since the run started: nothing more tonight (EW-FAILCLOSED-c)
+    // No external fetch left for the mail (EW-D1-BUDGET): nothing is written, the company is picked again next night.
+    if (netLeft(env) < 1) { netOut = true; return; }
     const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
       .bind(lead.id, kind, m.to, m.subject, m.body, slug, day, messageId).first();
     left--;
     try {
       await send({ ...m, messageId, inReplyTo });
     } catch (e) {
+      // Refused before it left (out of fetches): not sent and not failed. The pending row goes, so the company is picked again.
+      if (isNetLimit(e)) { await env.DB.prepare("DELETE FROM mail_log WHERE id = ? AND mode = 'pending'").bind(row.id).run(); left++; netOut = true; return; }
       await env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(String(e && e.message || e).slice(0, 300), row.id).run();
       failed++; inRow++;
       return;
@@ -990,16 +1023,17 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   // Påminnelser först, i samma tråd som första mejlet.
   const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
   for (const l of due) {
-    if (held || left <= 0 || inRow >= 2) break;
+    if (held || netOut || left <= 0 || inRow >= 2) break;
     const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
     await one(l, 'followup', l.slug, O.followUpText(l, `${site}/demo/${l.slug}`), first || undefined);
   }
-  if (!held && left > 0 && inRow < 2) {
+  if (!held && !netOut && left > 0 && inRow < 2) {
     const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
     const { picks } = O.pickFirstMails(rows, block, left);
     const templates = {};
     for (const l of picks) {
-      if (held || left <= 0 || inRow >= 2) break;
+      if (held || netOut || left <= 0 || inRow >= 2) break;
+      if (netLeft(env) < 1) { netOut = true; break; }   // before a demo page is made for a company that won't be mailed tonight
       if ((held = await sendHold(env))) break;   // before a demo page is made for a company that won't be mailed tonight
       let demo;
       try {
@@ -1010,6 +1044,7 @@ async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se'
   }
   if (inRow >= 2) console.error('outreach live: två misslyckade utskick i rad, stoppade natten');
   if (held) { console.error('outreach live: ' + held + ' under natten, resten skickas inte'); return { mode: 'live', sent, failed, day, stopped: held }; }
+  if (netOut) { console.error('outreach live: ' + new NetBudgetError().message); return { mode: 'live', sent, failed, day, carried: 'nätbudget' }; }
   return { mode: 'live', sent, failed, day };
 }
 
@@ -1167,6 +1202,7 @@ async function mailHostCheck(env, lead, fetchFn, memo, now = new Date()) {
 }
 const logEvent = (env, lead_id, kind, step, detail) => env.DB.prepare('INSERT INTO outreach_events (lead_id, kind, step, detail) VALUES (?, ?, ?, ?)').bind(lead_id, kind, step, detail == null ? null : String(detail).slice(0, 300));
 
+const PLAN_CHUNK = 25;   // companies per read batch when planning (3 statements each)
 async function planOutreachDay(env, s, date, mode, site) {
   if (SC.dayLimit(date, s) > 0) s = await weeklyVolumeStep(env, s, date);
   const limit = SC.dayLimit(date, s);
@@ -1175,30 +1211,51 @@ async function planOutreachDay(env, s, date, mode, site) {
   if (limit <= 0) { await env.DB.batch(stmts); return { date, limit, planned: 0 }; }
   const block = await gateList(env), contacted = await contactedSet(env);
   const items = [], skipped = [];
-  const consider = async (lead, step) => {
-    const demo = step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}`
-      : await env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(lead.id).first('slug').then(x => x && `${site}/demo/${x}`);
+  // Reads come in a few whole-table queries and batches of PLAN_CHUNK companies (EW-D1-BUDGET, 2026-12-24): with 2-4
+  // queries per company, a 50-mail day after 1 000 sent mails took 1 416 D1 queries (5 416 with follow-ups on), over
+  // D1's 1 000 per invocation on Workers Free (developers.cloudflare.com/d1/platform/limits/, dateModified 2026-12-23).
+  // The plan's meta row is in the last batch, so a planning tick over the limit failed every 5 minutes: no mail all day.
+  // Nothing is written until that last batch, so reading ahead gives the same answers as reading one company at a time.
+  const consider = (lead, step, events, history, ownSlug) => {
+    const demo = step === 0 ? `${site}/demo/${demoSlug(lead.name) || 'x'}` : ownSlug ? `${site}/demo/${ownSlug}` : null;
     const msg = stepText(lead, step, demo, site);
-    const d = Q.decide(lead, step, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: date, settings: s, msg, now: new Date() });
+    const d = Q.decide(lead, step, { blocklist: block, contacted, events, history, today: date, settings: s, msg, now: new Date() });
     if (!d.send) { skipped.push(lead.id); stmts.push(logEvent(env, lead.id, 'skip', step, d.reason)); return; }
     items.push({ id: lead.id, industry: lead.kind || null, step });
   };
-  // Påminnelser som är dags (bara efter skarpt skickade mejl).
-  const sentLeads = (await env.DB.prepare("SELECT DISTINCT lead_id FROM outreach_queue WHERE status = 'sent'").all()).results.map(r => r.lead_id);
-  for (const id of sentLeads) {
-    const next = Q.nextStep(await leadHistory(env, id), s);
+  const leadStmt = id => env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id);
+  const demoStmt = id => env.DB.prepare(`SELECT slug FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id);
+  // Påminnelser som är dags (bara efter skarpt skickade mejl). Every sent company's history in one query (leadHistory's rows).
+  const histories = new Map();
+  for (const h of (await env.DB.prepare("SELECT lead_id, step, day FROM outreach_queue WHERE status = 'sent' ORDER BY lead_id, step, id").all()).results) {
+    (histories.get(h.lead_id) || histories.set(h.lead_id, []).get(h.lead_id)).push({ step: h.step, day: h.day });
+  }
+  const dueFollowUps = [];
+  for (const [id, history] of histories) {
+    const next = Q.nextStep(history, s);
     if (!next || next.step === 0 || next.due > date) continue;
-    const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
-    if (lead) await consider(lead, next.step);
+    dueFollowUps.push({ id, step: next.step, history });
+  }
+  for (let i = 0; i < dueFollowUps.length; i += PLAN_CHUNK) {
+    const part = dueFollowUps.slice(i, i + PLAN_CHUNK);
+    const got = (await env.DB.batch(part.flatMap(f => [leadStmt(f.id), leadEventsStmt(env, f.id), demoStmt(f.id)]))).map(batchRows);
+    part.forEach((f, j) => {
+      const [lead] = got[3 * j], [demoRow] = got[3 * j + 2];
+      if (lead) consider(lead, f.step, got[3 * j + 1], f.history, demoRow ? demoRow.slug : null);
+    });
   }
   // Nya företag: samma urval som förut (FIRST_MAIL_SQL), utom de som redan står i kön.
   const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(limit * 4).all()).results
     .filter(l => !contacted.has(String(l.org_nr || '').replace(/\D/g, '').slice(-10)));
-  for (const r of rows) {
-    if (items.length >= limit * 2) break;
-    if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
-    const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
-    await consider(lead, 0);
+  const queued = new Set((await env.DB.prepare("SELECT DISTINCT lead_id FROM outreach_queue WHERE step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").all()).results.map(r => r.lead_id));
+  const fresh = rows.filter(r => !queued.has(r.id));
+  for (let i = 0; i < fresh.length && items.length < limit * 2; i += PLAN_CHUNK) {
+    const part = fresh.slice(i, i + PLAN_CHUNK);
+    const got = (await env.DB.batch(part.flatMap(r => [leadStmt(r.id), leadEventsStmt(env, r.id), leadHistoryStmt(env, r.id)]))).map(batchRows);
+    for (let j = 0; j < part.length && items.length < limit * 2; j++) {
+      const [lead] = got[3 * j];
+      if (lead) consider(lead, 0, got[3 * j + 1], got[3 * j + 2]);
+    }
   }
   const plan = SC.planDay(date, items, s);
   const stepOf = new Map(items.map(i => [i.id, i.step]));
@@ -1256,6 +1313,14 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   await env.DB.prepare("UPDATE outreach_queue SET status = 'pending', mail_log_id = ? WHERE id = ?").bind(log.id, row.id).run();
   try { await ctx.send({ ...m, messageId, inReplyTo: first || undefined }); }
   catch (e) {
+    // Refused before it left (out of external fetches, EW-D1-BUDGET): not sent and not failed. The row goes back to
+    // 'planned' (its minute has passed, so the next tick takes it) and the unsent pending log row goes.
+    if (isNetLimit(e)) {
+      await env.DB.batch([env.DB.prepare("UPDATE outreach_queue SET status = 'planned', mail_log_id = NULL WHERE id = ? AND status = 'pending'").bind(row.id),
+        env.DB.prepare("DELETE FROM mail_log WHERE id = ? AND mode = 'pending'").bind(log.id)]);
+      ctx.netOut = true;
+      return null;
+    }
     const why = String(e && e.message || e).slice(0, 300);
     ctx.failed++;
     return done('failed', why, [env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(why, log.id), logEvent(env, lead.id, S.isAuthError(why) ? 'auth_error' : 'send_error', row.step, why)]);
@@ -1267,6 +1332,7 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   return done('sent', null, extra);
 }
 
+const ROW_NET = 7;   // external fetches one send row can take: mailhost.js lookup 3, sequence.js scbFreshCheck 3, the mail 1
 async function outreachTick(env, now = new Date(), deps = {}) {
   const mode = env.OUTREACH_MODE;
   if (mode !== 'trial' && mode !== 'live') return { mode: mode || 'off' };
@@ -1283,11 +1349,18 @@ async function outreachTick(env, now = new Date(), deps = {}) {
   if (paused) return { ...out, stopped: paused };
   const due = (await env.DB.prepare("SELECT * FROM outreach_queue WHERE status = 'planned' AND day = ? AND planned_at <= ? ORDER BY planned_at, id LIMIT 5").bind(date, now.toISOString()).all()).results;
   if (!due.length) return out;
-  const ctx = { block: await gateList(env), contacted: await contactedSet(env), fetch: deps.fetch || fetch, templates: {}, sent: 0, failed: 0,
-    send: mode === 'live' ? O.mailSender(env) : null };
+  const ctx = { block: await gateList(env), contacted: await contactedSet(env), fetch: deps.fetch || netOf(env), templates: {}, sent: 0, failed: 0,
+    send: mode === 'live' ? O.mailSender(env) : null, netOut: false };
   for (const row of due) {
     if (ctx.failed >= 2) { console.error('outreach: två misslyckade utskick i rad, väntar till nästa körning'); break; }
-    await sendQueued(env, s, row, date, mode, site, ctx);
+    // A row needs at most ROW_NET external fetches (DNS MX, A, AAAA; SCB 16-form, 10-form, workplaces; the mail). Without
+    // that room it stays 'planned' for the next tick (EW-D1-BUDGET). Five rows (LIMIT 5) need 35 of the 40.
+    if (netLeft(env) < ROW_NET) ctx.netOut = true;
+    else {
+      try { await sendQueued(env, s, row, date, mode, site, ctx); }
+      catch (e) { if (!isNetLimit(e)) throw e; ctx.netOut = true; }   // refused DNS or SCB fetch: nothing decided, the row stays 'planned'
+    }
+    if (ctx.netOut) { console.error('outreach: ' + new NetBudgetError().message); return { ...out, sent: ctx.sent, failed: ctx.failed, carried: 'nätbudget' }; }
     if (ctx.held) { console.error('outreach: ' + ctx.held + ' under körningen, resten väntar i kön'); return { ...out, sent: ctx.sent, failed: ctx.failed, stopped: ctx.held }; }
     out.checked++;
     if (ctx.failed && await safetyCheck(env, s)) break;
@@ -1329,21 +1402,35 @@ async function refillTick(env, now = new Date()) {
   const next = nextSendDayUnpaused(date, os), goal = R.target(next ? SC.dayLimit(next, unpaused(os)) : 0, s);
   const act = R.nextAction(st, { time, date, now: now.getTime(), waiting, target: goal, unverified: unverified.length, googleTodo: googleTodo.length, googleOn: !!env.GOOGLE_MAPS_KEY, scbOn: !!env.SCB_API_KEY }, s);
   const out = { action: act.action, why: act.why || null, waiting, target: goal };
-  if (act.action === 'verify') { await verifyLeads(env, unverified, 3); st.verified += unverified.length; }
-  else if (act.action === 'google') {
+  // Each step uses what is left of the invocation's external fetches after the send tick (EW-D1-BUDGET); a step that runs
+  // out stops without a verdict and the next tick goes on where it stopped.
+  if (act.action === 'verify') {
+    const r = await verifyLeads(env, unverified, 3);
+    st.verified += r.checked;
+    if (r.stopped) out.carried = 'nätbudget';
+  } else if (act.action === 'google') {
     try {
       const r = await googleFindSite(env, { ids: googleTodo });
       st.google += r.checked || 0;
       if (r.stopped) st.googleStop = r.stopped;   // gränsen nådd: resten väntar till nästa natt
-    } catch (e) { st.googleStop = String(e.message || e).slice(0, 200); }
+      if (r.unfinished) out.carried = 'nätbudget';
+    } catch (e) {
+      if (isNetLimit(e)) out.carried = 'nätbudget';   // not Google's limit: Google goes on next tick
+      else st.googleStop = String(e.message || e).slice(0, 200);
+    }
+  } else if (act.action === 'scb' && netLeft(env) < 3) {
+    out.carried = 'nätbudget';   // a page takes 3 fetches (two code tables and the page): the same page next tick
   } else if (act.action === 'scb') {
     const c = R.combo(st.doneAt ? 0 : st.pos, s);
     try {
-      const page = await scbPage(env, { sni: c.sni, kommuner: c.kommuner, cursor: st.doneAt ? null : st.cursor }, { nameKey: gkey });
+      const page = await scbPage(env, { sni: c.sni, kommuner: c.kommuner, cursor: st.doneAt ? null : st.cursor }, { nameKey: gkey, fetch: netOf(env) });
       if (page.added) await flagSharedNames(env);
       st = R.afterPage(st, page, { date }, s);
       out.page = { sni: c.sni, group: c.group, received: page.received, added: page.added };
-    } catch (e) { st = R.afterScbError(st, e, now.getTime(), s); }   // tillfälligt fel: samma sida om 15 min; annars nästa natt
+    } catch (e) {
+      if (isNetLimit(e)) out.carried = 'nätbudget';   // refused before it left: the same page next tick, no SCB error counted
+      else st = R.afterScbError(st, e, now.getTime(), s);   // tillfälligt fel: samma sida om 15 min; annars nästa natt
+    }
   }
   if (act.action !== 'idle' || st.why !== act.why) {
     st.why = act.why || null; st.at = now.toISOString();
@@ -1441,10 +1528,13 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   const contacted = await contactedSet(env);
   const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(2000).all()).results
     .filter(r => !Q.personalAddress(r.email)).slice(0, HANDSEND_MAX * 6);   // annars kan personliga adresser fylla hela listan
-  let scbChecks = 0, dnsLookups = 0;
+  let scbChecks = 0, dnsLookups = 0, netOut = false;
   const mailHosts = new Map(), now = new Date();
   for (const r of rows) {
     if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers Free: 50 externa anrop per begäran)
+    // A company needs up to 6 external fetches (DNS 3, SCB 3); without that room the list ends here and says so (EW-D1-BUDGET):
+    // the next call goes on. Never "SCB svarade inte" for a fetch that was never made.
+    if (netLeft(env) < 6) { netOut = true; break; }
     if (dnsLookups >= n * 3) break;                             // likaså högst 3 nya e-postserveruppslag per plats
     if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
     const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
@@ -1459,11 +1549,13 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     const d = Q.decide(lead, 0, { blocklist: block, contacted, events: await leadEvents(env, lead.id), history: await leadHistory(env, lead.id), today: day, settings: s, msg, now });
     if (!d.send) { skipped.push({ id: lead.id, why: d.reason }); continue; }
     // Före SCB-kontrollen: en adress utan e-postserver studsar säkert (Atlas EW-MXGATE). DNS nere = släpps igenom, märkt.
-    const mh = await mailHostCheck(env, lead, fetchFn, mailHosts, now);
-    if (mh.looked) dnsLookups++;
+    let mh, scb;
+    try {
+      mh = await mailHostCheck(env, lead, fetchFn, mailHosts, now);
+      if (mh.looked) dnsLookups++;
+      if (!mh.hold) { scbChecks++; scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn); }
+    } catch (e) { if (!isNetLimit(e)) throw e; netOut = true; break; }
     if (mh.hold) { skipped.push({ id: lead.id, why: mh.hold }); continue; }
-    scbChecks++;
-    const scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn);
     if (scb.ok === false) {
       await env.DB.batch([logEvent(env, lead.id, 'restriction', 0, scb.reason),
         env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND coalesce(ordered, 0) = 0").bind(lead.id)]);
@@ -1478,7 +1570,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
     }
     contacted.add(String(lead.org_nr || '').replace(/\D/g, '').slice(-10)); contacted.add(String(lead.email).trim().toLowerCase());
   }
-  return { picks, skipped, day };
+  return { picks, skipped, day, ...(netOut && picks.length < n ? { more: new NetBudgetError().message } : {}) };
 }
 // Oliver har skickat (Atlas såg mejlet i Skickat) eller utkastet togs bort. Bara rader i läge 'hand'.
 async function handsendMark(env, leadId, what) {
@@ -1755,7 +1847,7 @@ async function api(req, env, path) {
   if ((m = path.match(/^leads\/(\d+)\/demo$/)) && req.method === 'POST') return json(await createDemo(req, env, Number(m[1])));
   if (path === 'scb/status' && req.method === 'GET') return json({ configured: !!env.SCB_API_KEY });
   if (path === 'scb/page' && req.method === 'POST') {
-    const r = await scbPage(env, body, { nameKey: gkey });
+    const r = await scbPage(env, body, { nameKey: gkey, fetch: netOf(env) });
     if (r.added) await flagSharedNames(env);
     return json(r);
   }
@@ -1772,6 +1864,7 @@ export default {
       try { return await demoPage(req, env, p); } catch (e) { console.error(e); return new Response('Något gick fel på servern.', { status: 500 }); }
     }
     if (!isAdminPath && !isApi) return env.ASSETS.fetch(req);
+    env = { ...env, NET: netBudget() };   // this request's external fetches, counted (EW-D1-BUDGET: Workers Free allows 50)
 
     if (p === '/api/hit') {
       if (req.method === 'POST' && env.DB && hitAllowed(clientIp(req))) {
@@ -1836,7 +1929,7 @@ export default {
         if (p === '/api/stats/handsend') {
           if (req.method !== 'GET') return json({ error: 'Finns inte.' }, 405, { allow: 'GET' });
           const n = Math.min(HANDSEND_MAX, Math.max(1, Number(url.searchParams.get('n')) || 5));
-          return json(await handsendPicks(env, n, env.SITE_URL || url.origin, fetch, url.searchParams.get('unchecked') === '1'));
+          return json(await handsendPicks(env, n, env.SITE_URL || url.origin, netOf(env), url.searchParams.get('unchecked') === '1'));
         }
         if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 405, { allow: 'POST' });
         if (p === '/api/stats/handsend/demo') {
@@ -1859,6 +1952,7 @@ export default {
     } catch (e) {
       console.error(e);
       if (e instanceof HttpError || e instanceof ScbError) return json({ error: e.message }, e.status);
+      if (isNetLimit(e)) return json({ error: 'För många anrop utåt i en körning. Det som hann bli klart är sparat; försök igen.' }, 503);
       return isApi ? json({ error: 'Något gick fel på servern.' }, 500) : new Response('Något gick fel på servern.', { status: 500 });
     }
   },
@@ -1867,6 +1961,9 @@ export default {
   // och inaktiva salonger i säljlistan gallras efter 6 månader (se RETENTION_SQL i leads.js).
   async scheduled(event, env) {
     if (!env.DB) return;
+    // One budget of external fetches for the whole invocation (EW-D1-BUDGET): the send tick takes what it needs first,
+    // the night refill gets the rest. Workers Free allows 50 subrequests per invocation; NET_BUDGET keeps 10 spare.
+    env = { ...env, NET: netBudget() };
     await ensureSchema(env);
     if (event && event.cron === '*/5 * * * *') {
       if (env.OUTREACH_ENGINE !== 'nightly') { try { await outreachTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('outreach tick', e); } }

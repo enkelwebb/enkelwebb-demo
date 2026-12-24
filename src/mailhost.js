@@ -49,7 +49,7 @@ export function fresh(lead, now) {
 async function ask(base, name, type, fetchFn) {
   let res;
   try { res = await fetchFn(`${base}?name=${encodeURIComponent(name)}&type=${type}`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000) }); }
-  catch (e) { return { error: 'nät: ' + String(e && e.message || e).slice(0, 100) }; }
+  catch (e) { if (e && (e.name === 'NetBudgetError' || /too many subrequests/i.test(String(e.message || e)))) throw e; return { error: 'nät: ' + String(e && e.message || e).slice(0, 100) }; }   // out of fetches: no answer, not "DNS down" (EW-D1-BUDGET)
   if (!res || !res.ok) return { error: 'svar ' + (res && res.status) };
   let j;
   try { j = await res.json(); } catch { return { error: 'inte JSON' }; }
