@@ -14,7 +14,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "enkelwebb-admin" }
   ],
-  // Automatiska mejl: "trial" loggar bara nattens urval (skickar inget); "live" skickar när mejlkontot finns (MAIL_API_KEY m.fl.).
+  // Automatiska mejl (5-minutersjobbet, sändkalendern): "trial" loggar bara vad som skulle ha skickats (skickar inget); "live" skickar när mejlkontot finns (MAIL_API_KEY m.fl.).
   "vars": { "OUTREACH_MODE": "trial" },
   // Natt-städning av besöksstatistiken (03:17 UTC). Var 5:e minut: utskick enligt sändkalendern (src/sendcal.js, src/sequence.js).
   "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] },

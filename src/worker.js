@@ -1245,7 +1245,11 @@ async function planOutreachDay(env, s, date, mode, site) {
 }
 
 async function sendQueued(env, s, row, date, mode, site, ctx) {
-  const done = (status, reason, extra = []) => env.DB.batch([env.DB.prepare('UPDATE outreach_queue SET status = ?, reason = ? WHERE id = ?').bind(status, reason || null, row.id), ...extra]);
+  // Every status change names the status it starts from (EW-NIGHTLY-RETIRE review, 2026-12-24): two */5 ticks can run at
+  // once (a slow SCB or mail call makes a tick outlive its 5 minutes) and read the same 'planned' rows. The row is claimed
+  // ('planned' -> 'pending') right before the mail; a tick that loses the claim sends nothing, and a skip never overwrites
+  // a row the other tick has already sent.
+  const done = (status, reason, extra = [], from = 'planned') => env.DB.batch([env.DB.prepare('UPDATE outreach_queue SET status = ?, reason = ? WHERE id = ? AND status = ?').bind(status, reason || null, row.id, from), ...extra]);
   // The row's reads and the first hold check in one batch (EW-FAILCLOSED-c review 3): fewer D1 round trips per mail (11
   // queries per row instead of 15; a batch counts as one). D1's own limit is 1 000 queries per invocation, also on Workers
   // Free (developers.cloudflare.com/d1/platform/limits/, page of 2026-12-23, per EW-FAILCLOSED-c review 4); the 50 on Free is external subrequests.
@@ -1276,8 +1280,10 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   const kind = STEP_KIND[row.step];
   if (mode === 'trial') {
     if (row.step === 0) addContacted(ctx.contacted, lead);   // as if sent, so Trial shows what live would do (EW-SEND-REVIEW-2)
-    return done('trial', null, [env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, ?, 'trial', ?, ?, ?, ?, ?)")
-      .bind(lead.id, kind, msg.to, msg.subject, msg.body, ownDemo || demoSlug(lead.name) || null, date)]);
+    // The trial row only while the queue row is still unclaimed: one trial text per planned mail, also with two ticks at once.
+    return env.DB.batch([env.DB.prepare(`INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) SELECT ?, ?, 'trial', ?, ?, ?, ?, ?
+      WHERE EXISTS (SELECT 1 FROM outreach_queue WHERE id = ? AND status = 'planned')`).bind(lead.id, kind, msg.to, msg.subject, msg.body, ownDemo || demoSlug(lead.name) || null, date, row.id),
+      env.DB.prepare("UPDATE outreach_queue SET status = 'trial', reason = NULL WHERE id = ? AND status = 'planned'").bind(row.id)]);
   }
   if (!ctx.send) return done('skipped', 'inget mejlkonto');
   let demo = { url: demoUrl, slug: ownDemo };
@@ -1289,9 +1295,12 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
   const messageId = O.messageId(lead.id, kind, date);
   if ((ctx.held = await sendHold(env))) return null;   // last check before the mail: nothing written for it yet
   const first = row.step ? await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(lead.id).first('msg_id') : null;
+  // The claim: only one tick moves the row from 'planned' to 'pending'; the other one leaves it (and sends nothing).
+  const claim = await env.DB.prepare("UPDATE outreach_queue SET status = 'pending' WHERE id = ? AND status = 'planned'").bind(row.id).run();
+  if (!(Number(claim && claim.meta && claim.meta.changes) > 0)) return null;
   const log = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
     .bind(lead.id, kind, m.to, m.subject, m.body, demo.slug, date, messageId).first();
-  await env.DB.prepare("UPDATE outreach_queue SET status = 'pending', mail_log_id = ? WHERE id = ?").bind(log.id, row.id).run();
+  await env.DB.prepare("UPDATE outreach_queue SET mail_log_id = ? WHERE id = ?").bind(log.id, row.id).run();
   // From the pending row on the company counts as mailed for the rest of this tick, as contactedSet reads it on the next
   // one (pending, sent and failed alike). EW-SEND-REVIEW-2: the set was read once per tick, so a second company with the
   // same mailbox, due in the same tick, got the first mail too.
@@ -1308,13 +1317,13 @@ async function sendQueued(env, s, row, date, mode, site, ctx) {
     }
     const why = String(e && e.message || e).slice(0, 300);
     ctx.failed++;
-    return done('failed', why, [env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(why, log.id), logEvent(env, lead.id, S.isAuthError(why) ? 'auth_error' : 'send_error', row.step, why)]);
+    return done('failed', why, [env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(why, log.id), logEvent(env, lead.id, S.isAuthError(why) ? 'auth_error' : 'send_error', row.step, why)], 'pending');
   }
   const extra = [env.DB.prepare("UPDATE mail_log SET mode = 'sent' WHERE id = ?").bind(log.id), logEvent(env, lead.id, 'sent', row.step, null),
     env.DB.prepare("UPDATE outreach_queue SET sent_at = datetime('now') WHERE id = ?").bind(row.id)];
   if (row.step === 0) extra.push(env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(date, lead.id));
   ctx.sent++;
-  return done('sent', null, extra);
+  return done('sent', null, extra, 'pending');
 }
 
 const ROW_NET = 7;   // external fetches one send row can take: mailhost.js lookup 3, sequence.js scbFreshCheck 3, the mail 1
