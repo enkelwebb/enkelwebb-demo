@@ -23,7 +23,7 @@ test('the retention job keeps exactly what the page says for a stale phone nej, 
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE leads (id INTEGER PRIMARY KEY, source TEXT, name TEXT, phone TEXT, city TEXT, email TEXT, website TEXT,
     facebook TEXT, instagram TEXT, street TEXT, postcode TEXT, lat REAL, lon REAL, web_url TEXT, web_info TEXT, bokadirekt_url TEXT,
-    notes TEXT, ordered INTEGER DEFAULT 0, interested INTEGER DEFAULT 0, do_not_call INTEGER DEFAULT 0, wrong_reason TEXT, outcome TEXT,
+    notes TEXT, web_host TEXT, has_bokadirekt INTEGER, place_id TEXT, mail_host TEXT, mail_host_at TEXT, why TEXT, unsure TEXT, chain_reason TEXT, brand TEXT, ordered INTEGER DEFAULT 0, interested INTEGER DEFAULT 0, do_not_call INTEGER DEFAULT 0, wrong_reason TEXT, outcome TEXT,
     follow_up TEXT, last_call TEXT, emailed TEXT, created_at TEXT, updated_at TEXT)`);
   db.exec(`CREATE TABLE calls (id INTEGER PRIMARY KEY, lead_id INTEGER)`);
   const old = "datetime('now', '-7 months')";

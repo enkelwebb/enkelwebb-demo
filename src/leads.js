@@ -508,19 +508,29 @@ export const STOP_CALLS_SQL = [
 //   spärren håller företaget (src/suppress.js pruneOptedOut, EW-NEJ-MINIMAL). Kvar här blir rader som spärren inte kan
 //   hålla: nej tack från OSM, Google och manuellt tillagda (de håller samma salong ute ur SCB-hämtningen via telefon och
 //   namn + ort, EW-NEJ-MINIMAL-c), spärrade i SCB, studsar, fel i listan och har hemsida.
+//   Vad spärren läser (EW-BLOCKROW-SLIM, 2026-12-24) och därför står kvar: source + source_id (samma OSM-nod eller
+//   Google-plats läggs inte in igen), org_nr (SCB matchar på det), phone, norm_name, city, area (scb.js findDuplicate och
+//   Google-importen: telefon eller namn + ort), name och phone_display (samma namn och nummer, för adminen), statusfälten
+//   (do_not_call, outcome, wrong_reason, chain, datum: villkoren här, ångra i adminen och räknarna) och web_checked_at /
+//   google_checked_at (utan dem kontrolleras raden igen och hemsidan hämtas tillbaka). Allt annat som beskriver salongen
+//   tas bort: kontaktuppgifter, adress, länkar, anteckningar, plats-ID, hemsidevärd, e-postserver och de uträknade
+//   texterna (why, unsure, chain_reason, brand, has_bokadirekt). score står kvar: ett tal, adminen sorterar på det.
 // - Alla andra inaktiva salonger raderas helt, med sina samtal.
 const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
   AND (follow_up IS NULL OR follow_up < date('now'))
   AND max(coalesce(created_at, ''), coalesce(updated_at, ''), coalesce(last_call, ''), coalesce(emailed, '')) < datetime('now', '-6 months')`;
 // coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras. Nej tack = varje värde utom 0
 // (EW-FAILCLOSED-b, 2026-12-24: "= 1", så 2 eller 'ja' raderades helt och kunde läggas in och mejlas igen).
-const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) <> 0 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('not_interested', 'has_site'))`;
+// "Vill inte bli kontaktad" (no_contact) är ett nej tack (samma som STOP_CALLS i EW-CALLLIST-NEJ): utan det raderades en
+// sådan rad helt om do_not_call inte också var satt, och salongen kunde komma tillbaka från SCB (EW-BLOCKROW-SLIM).
+const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) <> 0 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('no_contact', 'not_interested', 'has_site'))`;
+// Kolumnerna som gallras på en spärrad rad (se ovan vad som står kvar och varför).
+export const BLOCK_ROW_DROP = ['email', 'website', 'facebook', 'instagram', 'street', 'postcode', 'lat', 'lon', 'web_url', 'web_host',
+  'web_info', 'bokadirekt_url', 'has_bokadirekt', 'notes', 'place_id', 'mail_host', 'mail_host_at', 'why', 'unsure', 'chain_reason', 'brand'];
 export const RETENTION_SQL = [
-  `UPDATE leads SET email = NULL, website = NULL, facebook = NULL, instagram = NULL, street = NULL, postcode = NULL,
-    lat = NULL, lon = NULL, web_url = NULL, web_info = NULL, bokadirekt_url = NULL, notes = NULL
+  `UPDATE leads SET ${BLOCK_ROW_DROP.map(c => c + ' = NULL').join(', ')}
     WHERE ${STALE} AND ${KEEP_AS_BLOCK}
-    AND (email IS NOT NULL OR website IS NOT NULL OR facebook IS NOT NULL OR instagram IS NOT NULL OR street IS NOT NULL
-      OR postcode IS NOT NULL OR lat IS NOT NULL OR web_url IS NOT NULL OR web_info IS NOT NULL OR bokadirekt_url IS NOT NULL OR notes IS NOT NULL)`,
+    AND (${BLOCK_ROW_DROP.map(c => c + ' IS NOT NULL').join(' OR ')})`,
   `DELETE FROM leads WHERE ${STALE} AND NOT ${KEEP_AS_BLOCK}`,
   `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
 ];
