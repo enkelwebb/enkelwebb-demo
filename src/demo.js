@@ -342,8 +342,8 @@ function examplesPage(html, { kind, website } = {}) {
       // the order button in the contact actions comes below (EW-OFFERT-LINK), for leads with a phone too
     } else {
       // One order button on each screen (EW-DEMO-PORT 2026-12-24: phones had this one, the end button ~160 px below and a
-      // "beställer sidan" link in the sentence). Phones (one column): the button here, where the "Kontakta oss" buttons land,
-      // and no end button. Wide screens: the end button right under this section, none here. The sentence is plain text.
+      // "beställer sidan" link in the sentence). The button here, where the "Kontakta oss" buttons land, and no end button
+      // (wide screens too since EW-KONTAKT-DESKTOP-HOURS, below). The sentence is plain text.
       mark(/Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/, () => 'Ert nummer och er e-post läggs in här när ni beställer sidan.\n        </p>\n' +
         `        <p class="demo-contact-order" style="margin-top:24px"><a class="btn-gold" href="${order}" style="padding:16px 24px">Beställ den här sidan</a></p>`, 'no-phone contact');
       // EW-KONTAKT-ANCHOR (2026-12-24): on phones the jump to #kontakt shows the section's heading, and the Kontakt block came
@@ -351,7 +351,11 @@ function examplesPage(html, { kind, website } = {}) {
       // Pixel 7 too once Google's 7-day hours fill Öppettider). Phones (one column) now show the Kontakt block first, right
       // under the heading, whatever the hours say; wide screens keep the three columns in their order. Same words.
       mark(/<div class="reveal reveal-delay-3">(\s*<p class="info-block-label">Kontakt<\/p>)/, (m, a) => `<div class="reveal reveal-delay-3 demo-contact-block">${a}`, 'no-phone contact block');
-      mark(/<\/head>/, () => '<style>@media (min-width:769px){.demo-contact-order{display:none}}@media (max-width:768px){#demo-order{display:none}.info-grid>.demo-contact-block{order:-1;transition-delay:0s}}</style>\n</head>', 'no-phone contact room');
+      // EW-KONTAKT-DESKTOP-HOURS (2026-12-24): wide screens had the end button instead, and after the jump it stood below the
+      // fold on a 1366x768 laptop once Google's 7-day hours filled Öppettider (871-922 px) and on 1280x720 with the example
+      // hours too (709-760 px). The button in the Kontakt column is in view there, so it is the one order button on every
+      // screen and the end button is hidden; the three columns stay. A little less letter spacing keeps it on one line there.
+      mark(/<\/head>/, () => '<style>#demo-order{display:none}@media (min-width:769px){.demo-contact-order .btn-gold{letter-spacing:.1em}}@media (max-width:768px){.info-grid>.demo-contact-block{order:-1;transition-delay:0s}}</style>\n</head>', 'no-phone contact room');
     }
   }
   // EW-OFFERT-LINK (2026-12-23): the trades contact section's "Begär offert via mejl" button and "Er e-post" row linked to

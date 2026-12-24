@@ -29,12 +29,14 @@ test('no-phone demos: the contact section has the order button instead of the "E
     // trades: the row the "Ring oss" jump lands on links the order form itself (the button is further down on phones)
     // salons: one order button on each screen (EW-DEMO-PORT 2026-12-24: phones showed "Beställ den här sidan" in Kontakt and
     // again ~160 px below at the end, plus a "beställer sidan" link in the sentence). Phones: the gold button in Kontakt, where
-    // the "Kontakta oss" buttons land; wide screens: the end button right under the section. The sentence is plain text.
+    // the "Kontakta oss" buttons land; wide screens: the end button right under the section (since EW-KONTAKT-DESKTOP-HOURS
+    // the Kontakt button there too, no end button). The sentence is plain text.
     if (ORDER_CLASS[kind]) {
       assert.ok(c.includes('Ert nummer och er e-post läggs in här när ni beställer sidan.'), kind + ': plain sentence, no second link');
       assert.equal(c.split('href="/enkel-webb-formular').length, 2, kind + ': one order link in the contact section (the button)');
-      assert.ok(c.includes('<p class="demo-contact-order"') && h.includes('@media (min-width:769px){.demo-contact-order{display:none}}'), kind + ': Kontakt button on phones only');
-      assert.ok(h.includes('@media (max-width:768px){#demo-order{display:none}'), kind + ': end button on wide screens only');
+      // EW-KONTAKT-DESKTOP-HOURS (2026-12-24): wide screens too now show the Kontakt button and no end button (see below)
+      assert.ok(c.includes('<p class="demo-contact-order"') && !/\.demo-contact-order\{display:none/.test(h), kind + ': Kontakt button on every screen');
+      assert.ok(h.includes('<style>#demo-order{display:none}'), kind + ': no end button on any screen');
       assert.ok(!h.includes('demo-contact-link'), kind + ': no styling left for the old link');
     } else assert.ok(c.includes(`<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`), kind);
     // every button that would call or book on a real page leads to that section (or a booking page the lead has)
@@ -59,12 +61,34 @@ test('no-phone salon demos: on phones the Kontakt block with the order button co
     const own = blocks.filter(b => b.startsWith('3 demo-contact-block">'));
     assert.equal(own.length, 1, name + ': the Kontakt block is marked\n' + c);
     assert.match(own[0], /<p class="info-block-label">Kontakt<\/p>[^]*class="demo-contact-order"[^]*Beställ den här sidan/, name + ': the marked block holds the order button');
-    assert.ok(h.includes('@media (max-width:768px){#demo-order{display:none}.info-grid>.demo-contact-block{order:-1;transition-delay:0s}}'), name + ': first on phones, no reveal delay there');
+    assert.ok(h.includes('@media (max-width:768px){.info-grid>.demo-contact-block{order:-1;transition-delay:0s}}'), name + ': first on phones, no reveal delay there');
     assert.ok(!/@media \(min-width[^{]*\{[^}]*demo-contact-block/.test(h), name + ': wide screens keep the column order');
     assert.ok(h.includes('id="kontakt"') && !h.includes('href="#demo-contact'), name + ': the jump still goes to #kontakt');
   }
   // with a phone, a trades demo and a delivered page nothing moves
   for (const row of [withPhone('salon'), withPhone('beauty'), lead('trades'), { ...lead('salon'), delivery: true }]) assert.ok(!renderDemoFor(tpl(row.kind), row).includes('demo-contact-block'), row.kind);
+});
+
+// EW-KONTAKT-DESKTOP-HOURS (2026-12-24): wide screens showed the end button under the section instead of the Kontakt one, and
+// after the "Kontakta oss" jump it stood below the fold on a 1366x768 laptop once Google's 7-day hours filled Öppettider
+// (871-922 px) and on 1280x720 even with the short example hours (709-760 px). The Kontakt column's button is in view on
+// both (and on phones, EW-KONTAKT-ANCHOR), so it is the one order button on every screen; the three columns stay.
+test('no-phone salon demos: the Kontakt button is the one order button on wide screens too', () => {
+  for (const [kind, name, website] of [['salon', NAMES.salon], ['barber', NAMES.barber], ['beauty', NAMES.beauty], ['beauty', 'Provnaglar Nagelstudio'],
+    ['salon', NAMES.salon, 'https://www.bokadirekt.se/places/prov-1']]) {
+    const h = renderDemoFor(tpl(kind), { ...lead(kind), name, website }), c = contact(h);
+    const css = [...h.matchAll(/<style>([^<]*)<\/style>/g)].map(m => m[1]).join('');
+    assert.ok(!/demo-contact-order\{display:none/.test(css), name + ': nothing hides the Kontakt button');
+    assert.ok(/(^|\})#demo-order\{display:none\}/.test(css), name + ': the end button is hidden outside any media query');
+    assert.ok(!/@media \(min-width[^{]*\{[^}]*demo-contact-block/.test(css), name + ': wide screens keep the column order');
+    assert.match(css, /@media \(min-width:769px\)\{\.demo-contact-order \.btn-gold\{[^}]*letter-spacing:[^}]*\}\}/, name + ': the button fits a column there');
+    assert.equal(c.split('Beställ den här sidan').length, 2, name + ': one order button in Kontakt');
+  }
+  // with a phone, a trades demo and a delivered page keep the end button
+  for (const row of [withPhone('salon'), withPhone('beauty'), lead('trades'), lead('painting'), { ...lead('salon'), delivery: true }]) {
+    const h = renderDemoFor(tpl(row.kind), row);
+    assert.ok(!h.includes('#demo-order{display:none}'), row.kind + ': end button stays');
+  }
 });
 
 test('no-phone salon with its own booking page: booking buttons stay, the contact section still gets the order button', () => {
