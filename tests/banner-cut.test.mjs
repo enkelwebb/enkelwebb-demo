@@ -20,10 +20,16 @@ test('salon demos: the banner wraps (and the menu and anchor jump follow) wherev
     const two = rule(h, 1100);
     assert.match(two, /\.demo-banner\{white-space:normal;height:44px;line-height:16px;padding:6px;display:flex;align-items:center;justify-content:center\}/, kind + ': two lines up to 1100 px, one line centred where it fits (1024-1100 px)');
     assert.match(two, /\.demo-banner\+nav\{top:44px\}/, kind + ': menu under the two-line banner');
-    assert.match(two, /html\{scroll-padding-top:140px\}/, kind + ': anchors clear banner + menu (44 + 88 px on 769-1100)');
+    // banner + menu exactly (44 + 88 px on 769-1100, 44 + 80 on phones): with 140 the Kontakt jump left the gold order button
+    // 1 px under the fold at 800x600 (539-601 px; 531-593 with 132)
+    assert.match(two, /html\{scroll-padding-top:132px\}/, kind + ': anchors clear banner + menu (44 + 88 px on 769-1100)');
     const three = rule(h, 379);
     assert.match(three, /\.demo-banner\{height:60px\}/, kind + ': three lines on the narrowest phones');
     assert.match(three, /\.demo-banner\+nav\{top:60px\}/, kind + ': menu under the three-line banner');
+    // 60 + 80 px menu = 140: no extra room here, or on a 568 px tall iPhone SE (1st gen) the Kontakt jump left the gold
+    // 'Beställ den här sidan' button 13 px under the fold (519-581 px with 156; 503-565 with 140, as before the banner change)
+    assert.ok(!/scroll-padding-top:156px/.test(three), kind + ': no 156 px anchor offset on the narrowest phones');
+    assert.match(three, /html\{scroll-padding-top:140px\}/, kind + ': anchors clear banner + menu exactly (60 + 80 px)');
     assert.ok(!/max-width:560px\)\{\.demo-banner/.test(h), kind + ': old 560 px rule replaced');
     // the note is whole: nothing cut it shorter to fit
     assert.match(h, /Förslag från <a [^>]*>EnkelWebben<\/a> · Inte företagets officiella sida · Texter och priser är exempel · <a /, kind + ': disclaimer whole');
