@@ -919,7 +919,7 @@ function suppressList() {
   el.addEventListener('toggle', () => { if (el.open) load(); });
   return el;
 }
-// Automatiska mejl i Trial (plan C3 steg 3): vad nattjobbet skulle ha skickat i natt. Inget skickas härifrån.
+// Automatiska mejl i Trial (plan C3 steg 3): vad 5-minutersjobbet skulle ha skickat i dag (kön i provläge). Inget skickas härifrån.
 function trialCard() {
   const box = h('div', { class: 'sub', style: 'margin:8px 0' }, 'Hämtar …');
   const el = h('details', { class: 'card', style: 'margin-bottom:16px' },
@@ -929,8 +929,8 @@ function trialCard() {
     el.dataset.loaded = '1';
     try {
       const d = await api('outreach/trial');
-      if (d.mode !== 'trial') { box.textContent = 'Av. Nattjobbet väljer inga mejl förrän OUTREACH_MODE = trial är satt i Cloudflare.'; return; }
-      if (!d.rows.length) { box.textContent = 'Inga mejl i natt: inga nya företag att mejla och inga påminnelser.'; return; }
+      if (d.mode !== 'trial') { box.textContent = 'Av. Utskicket väljer inga mejl förrän OUTREACH_MODE = trial är satt i Cloudflare.'; return; }
+      if (!d.rows.length) { box.textContent = 'Inga provmejl än: inget planerat mejl har passerat sin tid i dag.'; return; }
       box.replaceChildren(h('p', {}, `${fmt(d.rows.length)} mejl skulle ha gått ut ${d.rows[0].day}. Inget har skickats.`),
         ...d.rows.map(r => h('details', { style: 'margin:6px 0' },
           h('summary', {}, `${r.kind === 'followup' ? 'Påminnelse' : 'Första mejl'} · ${r.to_addr} · ${r.subject}`),

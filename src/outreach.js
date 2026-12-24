@@ -1,7 +1,8 @@
-// Fully automatic outreach, step 3 (plan C3, Oliver 2026-12-17): the nightly sender, starting in Trial.
-// Trial = the worker picks tonight's first e-mails exactly as it would send them and logs them in `mail_log`
-// (mode 'trial'); nothing is sent, no lead is marked e-mailed, no demo is created. Oliver's "Trust is earned" rule:
-// 2 weeks of Trial with no wrong pick before the real sender (step 5: mail account + his OK on the text) is switched on.
+// Fully automatic outreach (plan C3, Oliver 2026-12-17): the pick rule, the send gate, the texts and the mail sender that
+// the 5-minute send queue uses (worker.js planOutreachDay / sendQueued; the old 03:17 nightly engine was removed in
+// EW-NIGHTLY-RETIRE, 2026-12-24). Trial = the queue checks every planned mail exactly as it would send it and logs it in
+// `mail_log` (mode 'trial'); nothing is sent, no lead is marked e-mailed, no demo is created. Oliver's "Trust is earned"
+// rule: 2 weeks of Trial with no wrong pick before the real sender (step 5: mail account + his OK on the text) is switched on.
 // The pick rule and the text are the same as the admin's 'Nya att mejla' list (admin.html firstMail / firstMailFor).
 
 import { displayName } from './names.js';
@@ -9,7 +10,6 @@ import { homeLink } from './demo.js';
 import { gateMatcher } from './suppress.js';
 import { netOf } from './netbudget.js';
 
-export const DAILY_CAP = 15;          // same default as the admin's cap for a new sender
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
 // Stricter than the admin's EMAIL_RE on purpose: no quotes, commas or brackets in an address a machine sends to.
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
@@ -129,32 +129,11 @@ export function firstMailText(lead, demoUrl, site = 'https://enkelwebben.se') {
   return { to: String(lead.email).trim(), subject, body };
 }
 
-// Tonight's picks: up to `cap` leads in SQL order, skipping blocked ones (with the reason, for the trial log).
-export function pickFirstMails(rows, blocklist, cap = DAILY_CAP) {
-  const picks = [], skipped = [];
-  for (const l of rows) {
-    const why = blocked(l, blocklist);
-    if (why) { skipped.push({ id: l.id, why }); continue; }
-    if (picks.length < cap) picks.push(l);
-  }
-  return { picks, skipped };
-}
-
 // ── Follow-up (one reminder, same thread) ──────────────────
 // Draft text (outbox/enkelwebben-outreach-template.md "Follow-up e-mail", 2026-12-17, NOT approved yet: Trial only
-// until Oliver's yes). Once, 7-21 days after the first e-mail, only to salons that never answered (no reply of any
-// kind, no "nej tack", no order), only while their demo is still up, never twice.
-// Old nightly engine (OUTREACH_ENGINE=nightly): reminders only with OUTREACH_FOLLOW_UPS = 'on' (unset = one mail per
-// company, Oliver 2026-12-18). The 5-minute queue uses settings.followUps instead.
-export const FOLLOWUP_SQL = `SELECT l.id, l.name, l.email, l.norm_name, l.org_nr, l.website, d.slug FROM leads l
-  JOIN demos d ON d.lead_id = l.id AND d.created >= datetime('now', '-30 days')
-  WHERE l.source = 'scb' AND l.email IS NOT NULL AND l.email <> ''
-    AND l.emailed IS NOT NULL AND l.emailed <> '' AND l.emailed <= date(?, '-7 days') AND l.emailed >= date(?, '-21 days')
-    AND coalesce(l.email_ok, 0) = 0 AND coalesce(l.interested, 0) = 0 AND coalesce(l.ordered, 0) = 0
-    AND coalesce(l.do_not_call, 0) = 0 AND coalesce(l.answered, 0) = 0 AND coalesce(l.wrong_reason, '') = '' AND coalesce(l.outcome, '') = ''
-    AND NOT EXISTS (SELECT 1 FROM mail_log m WHERE m.lead_id = l.id AND m.kind = 'followup' AND m.mode IN ('pending', 'sent', 'failed'))
-  ORDER BY l.emailed ASC, l.id ASC LIMIT ?`;
-
+// until Oliver's yes). Only to companies that never answered (no reply of any kind, no "nej tack", no order), only
+// while their own demo is still up, never twice. The 5-minute queue sends it only when settings.followUps says so
+// (default 0 = one mail per company, Oliver 2026-12-18); when it is due comes from sequence.js nextStep.
 export function followUpText(lead, demoUrl) {
   const name = displayName(lead.name) || 'er salong';
   const subject = `Sv: Gjorde ett förslag på hemsida åt ${name}`;
@@ -170,7 +149,7 @@ export function followUpText(lead, demoUrl) {
 
 // ── The real sender (plan C3 step 3, live mode) ──────────────────
 // Only used when OUTREACH_MODE = 'live' AND the mail account from step 5 is set up (MAIL_API_KEY, MAIL_FROM,
-// MAIL_REPLY_TO as Worker secrets/vars). Without all three there is no sender and the night job sends nothing.
+// MAIL_REPLY_TO as Worker secrets/vars). Without all three there is no sender and the send queue sends nothing.
 // The HTTP call follows Resend's JSON shape (POST /emails: from, to[], subject, text, reply_to, headers) [assumption:
 // the provider is Oliver's choice in step 5; another one only means changing this function]. MAIL_API_URL overrides
 // the address. We set our own Message-ID so the follow-up can thread onto the first e-mail (In-Reply-To/References).

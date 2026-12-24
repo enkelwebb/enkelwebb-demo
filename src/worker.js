@@ -1002,7 +1002,7 @@ async function createDemo(req, env, id) {
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
 }
-// Gemensam för adminens knapp och nattens skarpa utskick. template() läses bara när en ny demo behövs.
+// Gemensam för adminens knapp och 5-minutersjobbets skarpa utskick (sendQueued). template() läses bara när en ny demo behövs.
 async function ensureDemo(env, lead, site, template) {
   const id = lead.id;
   // Aldrig en demosida för ett företag på den varaktiga spärren (EW-SUPPRESS), vem som än ber om den.
@@ -1017,139 +1017,6 @@ async function ensureDemo(env, lead, site, template) {
   await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
   const row = await env.DB.prepare('SELECT created FROM demos WHERE slug = ?').bind(slug).first();
   return { url: `${site}/demo/${slug}`, slug, created: row.created };
-}
-
-// Nattens utskick i Trial (OUTREACH_MODE = 'trial'): samma urval och text som adminens 'Nya att mejla', loggas i
-// mail_log som 'trial'. Inget skickas, ingen salong markeras som mejlad och ingen demosida skapas (då skulle
-// 30-dagarsklockan börja innan mejlet går); länken i loggen är den adress demon skulle få. Förra nattens trial-rader
-// ersätts, så loggen visar alltid "vad som skulle gå ut i natt".
-async function outreachTrial(env, site = env.SITE_URL || 'https://enkelwebben.se') {
-  if (env.OUTREACH_MODE !== 'trial') return { mode: env.OUTREACH_MODE || 'off', picks: 0 };
-  const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
-  const day = stockholmDay();
-  const block = await gateList(env);
-  const stmts = [env.DB.prepare("DELETE FROM mail_log WHERE mode = 'trial'")];
-  // Påminnelser först (en gång, 7-21 dagar efter första mejlet, bara utan svar); de räknas in i dagens tak.
-  const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
-  for (const l of due) {
-    const m = O.followUpText(l, `${site}/demo/${l.slug}`);
-    stmts.push(env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'followup', 'trial', ?, ?, ?, ?, ?)")
-      .bind(l.id, m.to, m.subject, m.body, l.slug, day));
-  }
-  const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
-  const { picks, skipped } = O.pickFirstMails(rows, block, cap - due.length);
-  for (const l of picks) {
-    const slug = demoSlug(l.name);
-    const demoUrl = slug ? `${site}/demo/${slug}` : null;
-    const m = O.firstMailText(l, demoUrl, site);
-    stmts.push(env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day) VALUES (?, 'first', 'trial', ?, ?, ?, ?, ?)")
-      .bind(l.id, m.to, m.subject, m.body, slug || null, day));
-  }
-  await env.DB.batch(stmts);
-  return { mode: 'trial', picks: picks.length, followups: due.length, skipped: skipped.length, day };
-}
-
-// Nattens skarpa utskick (OUTREACH_MODE = 'live', plan C3 steg 3). Körs bara med ett mejlkonto (steg 5: MAIL_API_KEY,
-// MAIL_FROM, MAIL_REPLY_TO); utan det skickas inget. Samma urval, spärrlista och text som Trial. För varje mejl:
-// rad 'pending' i mail_log -> API-anropet -> 'sent' (och salongen markeras mejlad) eller 'failed' (salongen tas inte
-// igen automatiskt; en 'pending' som blev kvar betyder okänt läge och tas inte heller igen). Taket gäller per dygn,
-// även om jobbet körs två gånger. Två misslyckanden i rad stoppar natten (kontot eller tjänsten är troligen nere).
-async function outreachLive(env, site = env.SITE_URL || 'https://enkelwebben.se') {
-  if (env.OUTREACH_MODE !== 'live') return { mode: env.OUTREACH_MODE || 'off', sent: 0 };
-  const send = O.mailSender(env);
-  if (!send) { console.error('outreach live: inget mejlkonto inställt, inget skickat'); return { mode: 'live', sent: 0, error: 'no sender' }; }
-  // Samma paus och nödstopp som 5-minutersjobbet (EW-FAILCLOSED, 2026-12-23: det gamla nattjobbet läste dem aldrig).
-  const state = await outreachSettingsState(env), stHold = holdOf(state);
-  if (stHold) return { mode: 'live', sent: 0, stopped: stHold };
-  const cap = Math.max(0, Math.min(50, Number(env.OUTREACH_CAP) || O.DAILY_CAP));
-  const day = stockholmDay();
-  const today = Number(await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE mode IN ('pending', 'sent', 'failed') AND day = ?").bind(day).first('n')) || 0;
-  let left = cap - today, sent = 0, failed = 0, inRow = 0, held = null, netOut = false;
-  if (left <= 0) return { mode: 'live', sent, failed, day };
-  const block = await gateList(env), contacted = await contactedSet(env), mailHosts = new Map(), fetchFn = netOf(env);
-  // Before every mail, the same checks as the 5-minute queue (sendQueued): sequence.js decide (AB/HB/KB, a general company
-  // address, not mailed under another lead, wrong trade, events such as a "nej tack", the settings' follow-up rule and the
-  // mail's own text), the mail-server check and the fresh SCB check (reklamspärr). EW-SEND-REVIEW-2, 2026-12-24: this engine
-  // picked with FIRST_MAIL_SQL and the block list only, so it would have mailed a sole trader, a person's address and a
-  // company with SCB's reklamspärr, and sent reminders while the settings say one mail per company. The company's sent mails
-  // are its outreach_queue rows and, for this engine, its mail_log rows. Returns the full lead row, or null (held, logged).
-  const cleared = async (id, step, demoUrl) => {
-    const [[lead], events, queued, logged] = (await env.DB.batch([env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id), leadEventsStmt(env, id),
-      leadHistoryStmt(env, id), env.DB.prepare("SELECT kind, day FROM mail_log WHERE lead_id = ? AND mode = 'sent' AND kind IN ('first', 'followup') ORDER BY id").bind(id)])).map(batchRows);
-    if (!lead) return null;
-    const history = [...queued, ...logged.map(r => ({ step: r.kind === 'first' ? 0 : 1, day: r.day }))];
-    const msg = step === 0 ? O.firstMailText(lead, demoUrl, site) : O.followUpText(lead, demoUrl);
-    const d = Q.decide(lead, step, { blocklist: block, contacted, events, history, today: day, settings: state.st, msg, now: new Date() });
-    if (!d.send) { await logEvent(env, id, 'skip', step, d.reason).run(); return null; }
-    const mh = await mailHostCheck(env, lead, fetchFn, mailHosts);
-    if (mh.hold) { await logEvent(env, id, 'skip', step, mh.hold).run(); return null; }
-    const scb = await Q.scbFreshCheck(env, lead.org_nr, fetchFn);
-    if (scb.ok === false) {
-      await env.DB.batch([logEvent(env, id, 'restriction', step, scb.reason),
-        env.DB.prepare("UPDATE leads SET do_not_call = 1, updated_at = datetime('now') WHERE id = ? AND coalesce(ordered, 0) = 0").bind(id)]);
-      return null;
-    }
-    if (scb.ok !== true) { await logEvent(env, id, 'skip', step, scb.reason).run(); return null; }
-    return lead;
-  };
-  // A company's checks and mail need up to ROW_NET external fetches; without that room the night stops here (EW-D1-BUDGET).
-  // A refused DNS or SCB fetch decides nothing: the company is picked again next night.
-  const check = async (id, step, demoUrl) => {
-    if (netLeft(env) < ROW_NET) { netOut = true; return null; }
-    try { return await cleared(id, step, demoUrl); } catch (e) { if (!isNetLimit(e)) throw e; netOut = true; return null; }
-  };
-  const one = async (lead, kind, slug, m, inReplyTo) => {
-    const messageId = O.messageId(lead.id, kind, day);
-    if ((held = await sendHold(env))) return;   // Nödstopp or Pausa since the run started: nothing more tonight (EW-FAILCLOSED-c)
-    // No external fetch left for the mail (EW-D1-BUDGET): nothing is written, the company is picked again next night.
-    if (netLeft(env) < 1) { netOut = true; return; }
-    const row = await env.DB.prepare("INSERT INTO mail_log (lead_id, kind, mode, to_addr, subject, body, demo_slug, day, msg_id) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?) RETURNING id")
-      .bind(lead.id, kind, m.to, m.subject, m.body, slug, day, messageId).first();
-    if (kind === 'first') addContacted(contacted, lead);   // a second company with the same mailbox is held tonight too
-    left--;
-    try {
-      await send({ ...m, messageId, inReplyTo });
-    } catch (e) {
-      // Refused before it left (out of fetches): not sent and not failed. The pending row goes, so the company is picked again.
-      if (isNetLimit(e)) { await env.DB.prepare("DELETE FROM mail_log WHERE id = ? AND mode = 'pending'").bind(row.id).run(); left++; netOut = true; return; }
-      await env.DB.prepare("UPDATE mail_log SET mode = 'failed', error = ? WHERE id = ?").bind(String(e && e.message || e).slice(0, 300), row.id).run();
-      failed++; inRow++;
-      return;
-    }
-    const done = [env.DB.prepare("UPDATE mail_log SET mode = 'sent' WHERE id = ?").bind(row.id)];
-    if (kind === 'first') done.push(env.DB.prepare("UPDATE leads SET emailed = ?, updated_at = datetime('now') WHERE id = ?").bind(day, lead.id));
-    await env.DB.batch(done);
-    sent++; inRow = 0;
-  };
-  // Påminnelser först, i samma tråd som första mejlet.
-  const due = env.OUTREACH_FOLLOW_UPS !== 'on' ? [] : (await env.DB.prepare(O.FOLLOWUP_SQL).bind(day, day, cap).all()).results.filter(l => !O.blocked(l, block));
-  for (const l of due) {
-    if (held || netOut || left <= 0 || inRow >= 2) break;
-    const url = `${site}/demo/${l.slug}`, lead = await check(l.id, 1, url);
-    if (!lead) continue;
-    const first = await env.DB.prepare("SELECT msg_id FROM mail_log WHERE lead_id = ? AND kind = 'first' AND mode = 'sent' ORDER BY id DESC LIMIT 1").bind(l.id).first('msg_id');
-    await one(lead, 'followup', l.slug, O.followUpText(lead, url), first || undefined);
-  }
-  if (!held && !netOut && left > 0 && inRow < 2) {
-    const rows = (await env.DB.prepare(O.FIRST_MAIL_SQL).bind(cap * 4).all()).results;
-    const { picks } = O.pickFirstMails(rows, block, rows.length);   // every unblocked row: a company the checks hold takes no place
-    const templates = {};
-    for (const l of picks) {
-      if (held || netOut || left <= 0 || inRow >= 2) break;
-      if ((held = await sendHold(env))) break;   // before a demo page is made for a company that won't be mailed tonight
-      const lead = await check(l.id, 0, `${site}/demo/${demoSlug(l.name) || 'x'}`);   // before its demo page is made
-      if (!lead) continue;
-      let demo;
-      try {
-        demo = await ensureDemo(env, lead, site, async kind => (templates[templatePath(kind)] ??= await demoTemplate(site, env, kind)));
-      } catch (e) { console.error('outreach live: demo', l.id, e && e.message); continue; }   // ingen demo = inget mejl
-      await one(lead, 'first', demo.slug, O.firstMailText(lead, demo.url, site));
-    }
-  }
-  if (inRow >= 2) console.error('outreach live: två misslyckade utskick i rad, stoppade natten');
-  if (held) { console.error('outreach live: ' + held + ' under natten, resten skickas inte'); return { mode: 'live', sent, failed, day, stopped: held }; }
-  if (netOut) { console.error('outreach live: ' + new NetBudgetError().message); return { mode: 'live', sent, failed, day, carried: 'nätbudget' }; }
-  return { mode: 'live', sent, failed, day };
 }
 
 // ── Utskick enligt sändkalendern (S2, Olivers schemaläggning 2026-12-18) ──────────────────
@@ -2097,7 +1964,8 @@ export default {
     env = { ...env, NET: netBudget() };
     await ensureSchema(env);
     if (event && event.cron === '*/5 * * * *') {
-      if (env.OUTREACH_ENGINE !== 'nightly') { try { await outreachTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('outreach tick', e); } }
+      // The only send path (EW-NIGHTLY-RETIRE, 2026-12-24: the old 03:17 send engine and its engine switch are gone).
+      try { await outreachTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('outreach tick', e); }
       try { await refillTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('lead refill', e); }
       return;
     }
@@ -2128,11 +1996,8 @@ export default {
       const gone = kept.filter(r => held(r)).map(r => env.DB.prepare('DELETE FROM demos WHERE slug = ?').bind(r.slug));
       for (let i = 0; i < gone.length; i += 500) await env.DB.batch(gone.slice(i, i + 500));
     }
-    // Det gamla nattutskicket (en påminnelse, 03:17) körs bara med OUTREACH_ENGINE=nightly; annars sköter 5-minutersjobbet allt.
-    if (env.OUTREACH_ENGINE === 'nightly') {
-      if (env.OUTREACH_MODE === 'live') { try { await outreachLive(env); } catch (e) { console.error('outreach live', e); } }
-      else { try { await outreachTrial(env); } catch (e) { console.error('outreach trial', e); } } // Trial: loggar bara, skickar inget
-    }
+    // Nattjobbet skickar inga mejl: allt utskick går genom 5-minutersjobbet (outreachTick). Det gamla nattutskicket
+    // (och dess motorväxel) är borttaget (EW-NIGHTLY-RETIRE, 2026-12-24): två sändvägar hade två uppsättningar spärrar.
     // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
     if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
       await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
