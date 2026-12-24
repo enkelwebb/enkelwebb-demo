@@ -34,7 +34,7 @@ test('no-phone demos: the contact section has the order button instead of the "E
       assert.ok(c.includes('Ert nummer och er e-post läggs in här när ni beställer sidan.'), kind + ': plain sentence, no second link');
       assert.equal(c.split('href="/enkel-webb-formular').length, 2, kind + ': one order link in the contact section (the button)');
       assert.ok(c.includes('<p class="demo-contact-order"') && h.includes('@media (min-width:769px){.demo-contact-order{display:none}}'), kind + ': Kontakt button on phones only');
-      assert.ok(h.includes('@media (max-width:768px){#demo-order{display:none}}'), kind + ': end button on wide screens only');
+      assert.ok(h.includes('@media (max-width:768px){#demo-order{display:none}'), kind + ': end button on wide screens only');
       assert.ok(!h.includes('demo-contact-link'), kind + ': no styling left for the old link');
     } else assert.ok(c.includes(`<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`), kind);
     // every button that would call or book on a real page leads to that section (or a booking page the lead has)
@@ -42,6 +42,29 @@ test('no-phone demos: the contact section has the order button instead of the "E
     for (const [, href] of h.matchAll(/<a [^>]*href="#([^"]*)"/g)) assert.ok(ids.has(href), kind + ': #' + href + ' has no target');
     assert.equal(h.split('id="demo-order"').length, 2, kind + ': one end order button, ids unique');
   }
+});
+
+// EW-KONTAKT-ANCHOR (2026-12-24): on an iPhone 14 (390 x 664 under Safari's bars) the "Kontakta oss" jump showed the heading
+// "Besök oss", Adress and Öppettider, and the gold button stood 116 px below the fold (330 px with Google's 7-day hours; on a
+// Pixel 7 too then). On phones the Kontakt block, the one with the button, now comes first in the one-column grid; wide
+// screens keep Adress, Öppettider, Kontakt and the end button. Browser check (WebKit iPhone 14/13 mini/SE, Chrome Pixel 7,
+// 768 and 1366 px): button at 502-549 px after the jump on an iPhone 14, was 780-827.
+test('no-phone salon demos: on phones the Kontakt block with the order button comes first under the heading', () => {
+  const salons = [['salon', NAMES.salon], ['barber', NAMES.barber], ['beauty', NAMES.beauty], ['beauty', 'Provnaglar Nagelstudio'],
+    ['salon', NAMES.salon, 'https://www.bokadirekt.se/places/prov-1']];
+  for (const [kind, name, website] of salons) {
+    const h = renderDemoFor(tpl(kind), { ...lead(kind), name, website }), c = contact(h);
+    const blocks = c.split('<div class="reveal reveal-delay-').slice(1);
+    assert.equal(blocks.length, 3, name + ': three info blocks');
+    const own = blocks.filter(b => b.startsWith('3 demo-contact-block">'));
+    assert.equal(own.length, 1, name + ': the Kontakt block is marked\n' + c);
+    assert.match(own[0], /<p class="info-block-label">Kontakt<\/p>[^]*class="demo-contact-order"[^]*Beställ den här sidan/, name + ': the marked block holds the order button');
+    assert.ok(h.includes('@media (max-width:768px){#demo-order{display:none}.info-grid>.demo-contact-block{order:-1;transition-delay:0s}}'), name + ': first on phones, no reveal delay there');
+    assert.ok(!/@media \(min-width[^{]*\{[^}]*demo-contact-block/.test(h), name + ': wide screens keep the column order');
+    assert.ok(h.includes('id="kontakt"') && !h.includes('href="#demo-contact'), name + ': the jump still goes to #kontakt');
+  }
+  // with a phone, a trades demo and a delivered page nothing moves
+  for (const row of [withPhone('salon'), withPhone('beauty'), lead('trades'), { ...lead('salon'), delivery: true }]) assert.ok(!renderDemoFor(tpl(row.kind), row).includes('demo-contact-block'), row.kind);
 });
 
 test('no-phone salon with its own booking page: booking buttons stay, the contact section still gets the order button', () => {
