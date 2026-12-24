@@ -1204,10 +1204,13 @@ function bookingParam() {
   try {
     const u = new URL(getParam('bokning'));
     const host = u.hostname.toLowerCase();
-    if (u.protocol !== 'https:' || u.username || u.password || !FORM_BOOKING_HOSTS.some(h => host === h || host.endsWith('.' + h))) return '';
-    if (/^(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i.test(host)) return '';
+    const base = FORM_BOOKING_HOSTS.find(h => host === h || host.endsWith('.' + h));
+    if (u.protocol !== 'https:' || u.username || u.password || !base) return '';
+    // en admin-del var som helst före bokningssajten, och login.php, login;x och %6Cogin (EW-DEMO-COLDREV 2026-12-24, som demon)
+    if (/(^|\.)(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i.test(host.slice(0, -base.length))) return '';
     if (u.pathname.length <= 1 || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(u.pathname)) return '';
-    if (/\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)(\/|$)/i.test(u.pathname)) return '';
+    let path = u.pathname; try { path = decodeURIComponent(path); } catch (_) {}
+    if (/\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)([\/;]|\.[a-z0-9]{1,6}([\/;]|$)|$)/i.test(path)) return '';
     return u.href;
   } catch { return ''; }
 }

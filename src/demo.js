@@ -26,16 +26,19 @@ export function demoSlug(company) {
 // the "Bara bokningssida" leads (Booksy, Timma, Fresha ...) get buttons to their own page. The exact host or a subdomain
 // of it, never a login/admin page or subdomain, never a bare home or language page. Same rule in enkel-webb-formular.html.
 const BOOKING_HOST_LIST = Object.keys(BOOKING_HOSTS);
-const BOOKING_ADMIN_SUB = /^(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i;
-const BOOKING_ADMIN_PATH = /\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)(\/|$)/i;
+// EW-DEMO-COLDREV (2026-12-24): an admin label anywhere left of the booking host (www.admin.<host>), and a login word ending
+// in an extension or ;parameter (/login.php, /login;jsessionid=1) or written with %-escapes (/%6Cogin) count too.
+const BOOKING_ADMIN_SUB = /(^|\.)(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i;
+const BOOKING_ADMIN_PATH = /\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)([\/;]|\.[a-z0-9]{1,6}([\/;]|$)|$)/i;
+const decodedPath = p => { try { return decodeURIComponent(p); } catch { return p; } };
 export function bookingHost(website) {
   try {
     const u = new URL(String(website || ''));
     const host = u.hostname.toLowerCase();
     const base = BOOKING_HOST_LIST.find(h => host === h || host.endsWith('.' + h));
     // no user name or password in the link (EW-FORM-HTTPS, 2026-12-23): it would stand on every booking button
-    if (u.protocol !== 'https:' || u.username || u.password || !base || BOOKING_ADMIN_SUB.test(host)) return null;
-    if (u.pathname.length <= 1 || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(u.pathname) || BOOKING_ADMIN_PATH.test(u.pathname)) return null;
+    if (u.protocol !== 'https:' || u.username || u.password || !base || BOOKING_ADMIN_SUB.test(host.slice(0, -base.length))) return null;
+    if (u.pathname.length <= 1 || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(u.pathname) || BOOKING_ADMIN_PATH.test(decodedPath(u.pathname))) return null;
     return { url: u.href, host: base, platform: BOOKING_HOSTS[base] };
   } catch { return null; }
 }
@@ -205,7 +208,7 @@ export function renderDemo(template, row) {
   checkTemplate(template, row, false, false);
   return h;
 }
-function salonPage(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, website, slug, kind }) {
+function salonPage(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, website, slug, kind, delivery }) {
   const company = displayName(rawName), street = displayStreet(rawStreet);   // SCB writes in capitals (2026-12-21)
   if (!company || !String(company).trim()) throw new Error('Demo needs a company name');
   let h = String(template);
@@ -235,8 +238,9 @@ function salonPage(template, { name: rawName, city, street: rawStreet, postcode,
   sub(/<a href="tel:\+46544567890">[^<]*<\/a>/, tel ? `<a href="tel:${tel}">${put(esc(phone_display || tel))}</a>` : 'Ert telefonnummer', 'phone');
   const book = bookingHost(website);
   if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${put(esc(book.url))}"`, 'booking links');
-  // A page on another booking site must not say "Boka via Bokadirekt" (EW-BOOKING-SITES 2026-12-24): the button says "Boka tid"
-  if (book && book.host !== 'bokadirekt.se') sub(/Boka via Bokadirekt/g, 'Boka tid', 'booking button name');
+  // A page on another booking site must not say "Boka via Bokadirekt" (EW-BOOKING-SITES 2026-12-24): the button says "Boka tid".
+  // Not on a delivered page (EW-DEMO-COLDREV 2026-12-24): ew-deliver.mjs names that button "Boka online", like the order form's preview.
+  if (book && book.host !== 'bokadirekt.se' && !delivery) sub(/Boka via Bokadirekt/g, 'Boka tid', 'booking button name');
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');
   sub(/<p class="section-body">Drop-in välkomnas\.[^<]*<\/p>/, '', 'drop-in claim');
@@ -440,6 +444,9 @@ function examplesLeftovers(h, { kind, website } = {}) {
   if (!TEMPLATE_FOR_KIND[kind]) {
     const left = !bookingUrl(website) && h.match(/bokning online|href="https:\/\/www\.bokadirekt\.se|Bokadirekt(?!, leder de dit)/i);
     if (left) throw new Error(`Template changed: "${left[0]}" still stands in a demo without a booking page`);
+    // A demo whose buttons go to Timma, Booksy ... names no Bokadirekt (EW-DEMO-COLDREV 2026-12-24, legal row 22)
+    const other = bookingHost(website), named = other && other.host !== 'bokadirekt.se' && h.match(/.{0,40}bokadirekt.{0,20}/i);
+    if (named) throw new Error(`Template changed: "${named[0]}" names Bokadirekt in a demo whose booking page is ${other.platform}`);
     return;
   }
   const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
