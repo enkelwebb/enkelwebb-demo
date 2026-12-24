@@ -12,6 +12,8 @@ export const DAILY_CAP = 15;          // same default as the admin's cap for a n
 export const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
 // Stricter than the admin's EMAIL_RE on purpose: no quotes, commas or brackets in an address a machine sends to.
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
+// blockedEmail's first test, for sequence.js staticGate's own-text part (EW-GATE-ISOLATE). email = trimmed, lower case.
+export const validEmail = email => EMAIL_RE.test(email);
 
 // mode 'hand' = picked for a hand-sent mail (H1, below): Atlas has drafted it in Oliver's mailbox; no machine may mail it too.
 // Same rule as admin.html `firstMail`, in SQL: SCB, has e-mail, never e-mailed, not asked/ordered/refused/chain/wrong,
@@ -55,9 +57,14 @@ export function blocked(lead, blocklist) {
   if (!Array.isArray(blocklist)) return 'spärrlistan saknas: kan inte kontrollera';
   return blockedEmail(lead, blocklist, String(lead.email || '').trim().toLowerCase());
 }
-// The same, for a caller that already has the address trimmed and in lower case (sequence.js staticGate).
+// The same, for a caller that already has the address trimmed and in lower case.
 export function blockedEmail(lead, blocklist, email) {
   if (!EMAIL_RE.test(email)) return 'ogiltig e-post';
+  return blockedValid(lead, blocklist, email);
+}
+// The rest, for sequence.js staticGate, which has run validEmail(email) itself (EW-GATE-ISOLATE). own (optional): the lead's
+// suppress.js OwnReadings, kept by sequence.js gateListRows while the lead's org_nr, email and website stay the same.
+export function blockedValid(lead, blocklist, email, own) {
   const dom = email.slice(email.indexOf('@') + 1);   // EMAIL_RE lets exactly one '@' through
   const g = gateOf(blocklist);
   // A domain row holds its domain and every subdomain (dom === pattern, or dom ends with '.' + pattern): look up every
@@ -74,7 +81,7 @@ export function blockedEmail(lead, blocklist, email) {
   // Same check as the demo page, ensureDemo and the imports (suppressedBy): org.nr in any form, the e-mail domain in the
   // key form (punycode, no www.) and the lead's own website (EW-SEC-d-b: a company held only by its website key got a
   // follow-up, which never passes ensureDemo). Platforms and link pages are never keys there (EW-SEC-d D2).
-  const why = g.supp({ org_nr: lead.org_nr, email, website: lead.website });
+  const why = g.supp({ org_nr: lead.org_nr, email, website: lead.website }, own);
   return why ? SUPP_WHY[why] : null;
 }
 
