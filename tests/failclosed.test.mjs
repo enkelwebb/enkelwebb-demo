@@ -292,7 +292,8 @@ test('a reklamspärr found by the hand-send pick marks the company kontakta inte
   db.prepare('UPDATE leads SET ordered = NULL WHERE id = ?').run(id);
   const restore = scbRestricts(org);
   let h;
-  try { h = await (await stats('/api/stats/handsend?n=1')).json(); } finally { restore(); }
+  // n=10: n is the day's total since EW-SEND-REVIEW-2, and the nightly test above already sent a mail today.
+  try { h = await (await stats('/api/stats/handsend?n=10')).json(); } finally { restore(); }
   assert.ok(!h.picks.some(p => p.id === id), 'control: not picked');
   assert.ok(db.prepare("SELECT 1 FROM outreach_events WHERE lead_id = ? AND kind = 'restriction'").get(id), 'control: the SCB check ran on it');
   assert.equal(db.prepare('SELECT do_not_call FROM leads WHERE id = ?').get(id).do_not_call, 1, 'marked kontakta inte');

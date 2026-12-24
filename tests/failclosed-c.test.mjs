@@ -241,8 +241,9 @@ test('hand-send gives no picks while sending is paused (Pausa or an automatic pa
   }
   assert.ok(!db.prepare("SELECT 1 FROM mail_log WHERE mode = 'hand'").get(), 'nothing reserved while paused');
   assert.equal((await admin('outreach/resume', {})).status, 200);
-  const h = await (await stats('/api/stats/handsend?n=1')).json();
-  assert.ok(!h.stopped && h.picks.length === 1, 'control: picks again after Starta igen ' + JSON.stringify(h.stopped));
+  // n=10: n is the day's total since EW-SEND-REVIEW-2, and tests above already sent mail today in this world.
+  const h = await (await stats('/api/stats/handsend?n=10')).json();
+  assert.ok(!h.stopped && h.picks.some(p => p.to === 'info@salong-handpaus.se'), 'control: picks again after Starta igen ' + JSON.stringify(h.stopped));
   db.prepare("UPDATE mail_log SET mode = 'hand_dropped' WHERE mode = 'hand'").run();
   reset();
 });

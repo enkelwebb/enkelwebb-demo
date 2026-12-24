@@ -107,9 +107,13 @@ eq(db.prepare("SELECT detail FROM outreach_events WHERE lead_id = ? AND kind = '
 eq((await call(`/api/stats/handsend/${ids[0]}/sent`, 'POST')).status, 404, 'cannot be marked twice');
 eq((await call(`/api/stats/handsend/${ids[1]}/drop`, 'POST')).status, 200, 'draft dropped');
 d = await (await call('/api/stats/handsend?n=5')).json();
-eq(d.picks.length, 5);
+// n is the day's total (EW-SEND-REVIEW-2): one mail was sent today, so 4 more; the answer says so.
+eq(d.picks.length, 4, '1 sent today + 4 picks = 5');
+eq([d.sent_today, d.cap, d.capped], [1, 5, true], 'the answer names what was sent today');
 ok(!d.picks.some(p => p.id === ids[0]), 'a sent company never comes back');
 ok(d.picks.some(p => p.id === ids[1]), 'a dropped one can be picked again');
+d = await (await call('/api/stats/handsend?n=6')).json();
+eq(d.picks.length, 5, 'a cap of 6: one more place');
 ok(d.picks.some(p => p.id === idOf(9)), 'the next one fills the free place');
 
 // 5. A company that says "nej tack" while its draft waits is dropped; the emergency stop gives nothing.
