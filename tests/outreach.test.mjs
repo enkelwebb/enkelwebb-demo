@@ -42,7 +42,7 @@ let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok
 // 1. The text is word for word the admin's firstMailFor (approved template).
 const adm = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const grab = re => { const m = adm.match(re); assert.ok(m, 'admin code moved: ' + re); return m[0]; };
-const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/const HOME_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
+const adminFirstMailFor = new Function(`const SITE = 'https://enkelwebben.se';\n${grab(/const mailtoAddr = [^\n]+/)}\n${grab(/const NICHE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_LINE = \{[\s\S]*?\};/)}\n${grab(/const EXAMPLE_PAGE = \{[^}]*\};/)}\n${grab(/const HOME_PAGE = \{[^}]*\};/)}\n${grab(/function firstMailFor\(l, demoUrl = l\._demo\) \{[\s\S]*?\n\}/)}\nreturn firstMailFor;`)();
 for (const [lead, demo] of [[{ name: 'Hårstudio Åsa AB', city: 'Gävle', email: 'info@asa.se', kind: 'salon' }, 'https://enkelwebben.se/demo/harstudio-asa-ab'],
   [{ name: 'Skönhet AB', area: 'Falun', email: 'a@b.se', kind: 'beauty' }, null], [{ email: 'x@y.se' }, null],
   [{ name: 'Gävle El AB', city: 'Gävle', email: 'info@gavleel.se', kind: 'trades' }, 'https://enkelwebben.se/demo/gavle-el-ab'],

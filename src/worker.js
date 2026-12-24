@@ -1457,13 +1457,16 @@ async function outreachTick(env, now = new Date(), deps = {}) {
   const state = await outreachSettingsState(env), s = state.st;
   const { date } = SC.stockholmParts(now);
   await env.DB.prepare("UPDATE outreach_queue SET status = 'missed' WHERE status = 'planned' AND day < ?").bind(date).run();
-  let plan = null;
-  if (!(await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind('outreach_plan_' + date).first())) plan = await planOutreachDay(env, s, date, mode, site);
-  const out = { mode, date, plan, sent: 0, failed: 0, checked: 0 };
+  const out = { mode, date, plan: null, sent: 0, failed: 0, checked: 0 };
+  // Held (Pausa, Nödstopp, an unreadable row or a failed read) or paused by the safety check: no plan and no mail. The day
+  // is planned on the first tick that isn't held (EW-SEND-LOWS L1, 2026-12-24: it was planned first, so a hold at the day's
+  // first tick saved the plan with limit 0 and after Starta igen nothing went out that day). Each mail still checks the
+  // hold again (sendQueued), so a hold that lands after planning holds every row.
   const held = holdOf(state);   // the same hold as s.paused || s.emergencyStop, named (a D1 error is not a nödstopp)
   if (held) return { ...out, stopped: held };
   const paused = await safetyCheck(env, s);
   if (paused) return { ...out, stopped: paused };
+  if (!(await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind('outreach_plan_' + date).first())) out.plan = await planOutreachDay(env, s, date, mode, site);
   const due = (await env.DB.prepare("SELECT * FROM outreach_queue WHERE status = 'planned' AND day = ? AND planned_at <= ? ORDER BY planned_at, id LIMIT 5").bind(date, now.toISOString()).all()).results;
   if (!due.length) return out;
   const ctx = { block: await gateList(env), contacted: await contactedSet(env), fetch: deps.fetch || netOf(env), templates: {}, sent: 0, failed: 0,

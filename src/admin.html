@@ -723,6 +723,9 @@ const OUTCOME = {
 };
 const MAIL_OUTCOMES = ['email_info', 'interested'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+// The address part of a mailto: link, each half encoded and the last '@' kept (RFC 6068). EMAIL_RE lets ? & % = through,
+// so a raw lead address could add bcc= or cc= to Oliver's own mail client (EW-SEND-LOWS L3, 2026-12-24).
+const mailtoAddr = a => { const s = String(a || ''), i = s.lastIndexOf('@'); return i < 0 ? encodeURIComponent(s) : encodeURIComponent(s.slice(0, i)) + '@' + encodeURIComponent(s.slice(i + 1)); };
 // Resultatet styr de gamla fälten (intresserad, får mejla osv.) så att statistik och kö stämmer.
 // Svarade salonger ringer du inte igen, utom när de själva bett om det (callback).
 function outcomePatch(o, v = {}) {
@@ -801,7 +804,7 @@ function firstMailFor(l, demoUrl = l._demo) {
     'Vänliga hälsningar', 'Oliver Norr Wass', `EnkelWebben – ${HOME_PAGE[l.kind] ? SITE + HOME_PAGE[l.kind] : 'enkelwebben.se'}`, '',
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
     'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
-  return { href: `mailto:${l.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${l.email}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
+  return { href: `mailto:${mailtoAddr(l.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${l.email}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
 }
 const noOutcome = l => !!l.answered && !l.outcome && !l.interested && !l.email_ok && !l.ordered && !l.do_not_call && !l.follow_up && !l.wrong_reason;
 // Färdigt mejl med länkarna. Oliver kan ändra texten innan han skickar.
@@ -819,7 +822,7 @@ function mailFor(l) {
     `Så går det till: ${SITE}/`, `Vill du beställa? Fyll i formuläret här: ${form}`, '',
     'Hör av dig om du har frågor.', '', 'Vänliga hälsningar', 'Oliver Wass', 'EnkelWebben', '+46 72 213 26 87', 'enkelwebben.se'].join('\r\n');
   const to = EMAIL_RE.test(l.email || '') ? l.email : '';
-  return { href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${to}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
+  return { href: `mailto:${mailtoAddr(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${to}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
 }
 function mailActions(l, after, make = mailFor) {
   const m = make(l);
@@ -2346,7 +2349,7 @@ async function renderOrders() {
         h('h2', {}, o.company || '(utan namn)'), h('span', { class: 'badge ' + cls }, label)),
       h('p', { class: 'sub' }, [fmtDate(o.created), o.package, o.phone, o.email].filter(Boolean).join(' · ')),
       h('div', { class: 'row', style: 'gap:8px;margin:10px 0;flex-wrap:wrap' },
-        o.email ? h('a', { class: 'btn', href: 'mailto:' + o.email }, 'Mejla kunden') : null,
+        o.email ? h('a', { class: 'btn', href: 'mailto:' + mailtoAddr(o.email) }, 'Mejla kunden') : null,
         o.phone ? h('a', { class: 'btn', href: 'tel:' + o.phone.replace(/[^+\d]/g, '') }, 'Ring') : null,
         o.status !== 'läst' && o.status !== 'klar' ? h('button', { class: 'btn', onclick: () => setStatus(o, 'läst') }, 'Markera som läst') : null,
         o.status !== 'klar' ? h('button', { class: 'btn primary', onclick: () => setStatus(o, 'klar') }, 'Klar') : h('button', { class: 'btn', onclick: () => setStatus(o, 'ny') }, 'Ångra klar')),
