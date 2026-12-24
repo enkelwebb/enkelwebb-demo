@@ -1444,7 +1444,7 @@ async function handsendPicks(env, n, site, fetchFn = fetch, unchecked = false) {
   let scbChecks = 0, dnsLookups = 0;
   const mailHosts = new Map(), now = new Date();
   for (const r of rows) {
-    if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers: 50 anrop per begäran)
+    if (picks.length >= n || scbChecks >= n * 3) break;       // högst 3 SCB-kontroller per plats (Workers Free: 50 externa anrop per begäran)
     if (dnsLookups >= n * 3) break;                             // likaså högst 3 nya e-postserveruppslag per plats
     if (await env.DB.prepare("SELECT 1 FROM outreach_queue WHERE lead_id = ? AND step = 0 AND status IN ('sent', 'pending', 'failed', 'planned')").bind(r.id).first()) continue;
     const lead = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(r.id).first();
@@ -1605,7 +1605,7 @@ async function api(req, env, path) {
   if (path === 'import' && req.method === 'POST') return json(await importLeads(env, body));
   if (path === 'verify' && req.method === 'POST') {
     const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger).slice(0, 3) : null;
-    return json(await verifyLeads(env, ids, Math.min(Math.max(Number(body.limit) || 3, 1), 3)));   // högst 3: 50 anrop per begäran
+    return json(await verifyLeads(env, ids, Math.min(Math.max(Number(body.limit) || 3, 1), 3)));   // högst 3: 50 externa anrop per begäran (Free)
   }
   if ((m = path.match(/^leads\/(\d+)$/)) && req.method === 'POST') return updateLead(env, Number(m[1]), body);
   if ((m = path.match(/^leads\/(\d+)\/call$/)) && req.method === 'POST') return logCall(env, Number(m[1]), body);
@@ -1645,13 +1645,14 @@ async function api(req, env, path) {
     // Over 5 000 rows was cut at 5 000 without a word (EW-SEC-d-b): the rest were never kept. Refused whole instead.
     if (all.length > 5000) return json({ error: `För många rader på en gång (${all.length} rader). Klistra in högst 5 000 rader åt gången; inget sparades.` }, 413);
     const rows = all.map(r => (r && typeof r === 'object' ? r : {}));
-    // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad slog i D1:s gräns (50 frågor per anrop på
-    // Workers Free), så en optout.csv med fler än ~45 rader sparades inte och adminen markerade då inga företag alls.
+    // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad gav en fråga per rad, och med testets budget på 50
+    // frågor sparades inte en optout.csv med fler än ~45 rader. D1:s egen gräns är 1 000 frågor per anrop på Workers Free
+    // (en batch räknas som en; developers.cloudflare.com/d1/platform/limits/, sidan från 2026-12-23); 50 är externa anrop.
     let skipped = 0;
     const want = new Map();   // kind|key -> reason: each key written once, an erasure in any row wins (EW-SEC-d)
     // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
     // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
-    // "Markera matchande" was confirmed. One query for the whole paste (D1's 50 per call): the whole lead table, which also
+    // "Markera matchande" was confirmed. One query for the whole paste (few queries per call): the whole lead table, which also
     // answers which leads the paste holds (matched, below) and which website hosts more than one company uses (those
     // never become keys, EW-SEC-d-b).
     const leads = (await env.DB.prepare('SELECT id, org_nr, norm_name, email, website, do_not_call FROM leads').all()).results;
@@ -1672,8 +1673,8 @@ async function api(req, env, path) {
       if (!why || !k.length) { skipped++; continue; }
       for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
     }
-    // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past D1's 50 queries half-way: 500, part of the list
-    // written, and the admin then marked no company. A paste that can't fit in one call is refused before anything is
+    // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past the test's 50-query budget half-way: 500, part of
+    // the list written, and the admin then marked no company (D1's own limit is 1 000 queries per invocation on Free). A paste that can't fit in one call is refused before anything is
     // written (EW-SEC-d); 40 batches of 500 leave room for the session, the lead lookup and the count.
     if (want.size > 40 * 500) return json({ error: `För många rader på en gång (${want.size} nycklar). Klistra in högst 3 000 rader åt gången; inget sparades.` }, 413);
     const stmts = [];

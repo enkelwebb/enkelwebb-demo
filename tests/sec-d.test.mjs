@@ -95,7 +95,7 @@ test('Nej tack on a salon with a linktr.ee website does not drop every other lin
 
 // D3: since EW-SUPPRESS-RED each pasted address also keeps the keys of the leads with that mailbox, so one row can give
 // up to 6 statements and the same key is written once per row that names it. EW-SEC-c measured the 5 000-row maximum at
-// 30 batches; now a big paste ran past D1's 50 queries, answered 500 after writing part of the list, and the admin then
+// 30 batches; now a big paste ran past the 50-query budget, answered 500 after writing part of the list, and the admin then
 // marked no company "kontakta inte". Keys are now written once each, and a paste too big for one call is refused before
 // anything is written.
 test('Spärrlista: a big paste is written whole or not at all, never half', async () => {

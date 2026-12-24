@@ -5,7 +5,7 @@
 //   (b) more shared hosts are never keys, and a website host another company in the pool also uses is not a key either.
 //   (d) a paste over 5 000 rows was cut silently at 5 000: now 413, nothing written.
 //   (e) erasure keys are written first, so a failure part-way never loses an erasure.
-// SQLite as D1 with D1's 50 queries per invocation (as tests/sec-d.test.mjs). Made-up companies; nothing goes to the net.
+// SQLite as D1 with a budget of 50 D1 queries per invocation, a guard, not D1's limit of 1 000 (as tests/sec-d.test.mjs). Made-up companies; nothing goes to the net.
 // Run: node --test tests/sec-d-b2.test.mjs
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';

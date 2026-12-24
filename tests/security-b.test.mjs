@@ -1,6 +1,7 @@
 // EW-SEC-b (2026-12-23): security review of the mailbox-day release (EW-SUPPRESS, booking, form https, a11y).
-// SQLite as D1 with D1's Workers Free limit of 50 queries per invocation (a batch() counts as one query,
-// developers.cloudflare.com/d1/platform/limits, read 2026-12-23), a stub Google on 127.0.0.1. Nothing goes to the net.
+// SQLite as D1 with a budget of 50 D1 queries per invocation (a batch() counts as one query). That is a guard against
+// queries growing per row, not D1's limit: D1 allows 1 000 queries per invocation on Workers Free
+// (developers.cloudflare.com/d1/platform/limits/, page of 2026-12-23); 50 is Free's external subrequests (fetch). A stub Google on 127.0.0.1. Nothing goes to the net.
 // Run: node tests/security-b.test.mjs
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
