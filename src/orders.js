@@ -15,6 +15,11 @@ export const MAX_FIELDS = 200;
 export const MAX_VALUE = 20000;         // hellre "för stort" (MAX_BYTES) än en text som tyst kortas av
 export const PER_IP_PER_DAY = 5;        // fler än så från samma uppkoppling på ett dygn = skräp; kunden får mejla i stället
 export const STATUSES = ['ny', 'läst', 'klar'];
+// Bokningslänken blir href på varje bokningsknapp. Ingen vanlig bokningssida är i närheten av 500 tecken; en längre länk är en
+// spårningslänk eller skräp, och den nekas (som formuläret och ew-deliver.mjs) i stället för att kortas av till en trasig adress.
+// EW-DEMO-COLDREV-LOWS 2026-12-24.
+export const BOOKING_MAX = 500;
+export const BOOKING_TOO_LONG = `Länken till bokningssidan är för lång (högst ${BOOKING_MAX} tecken). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.`;
 // Samma krav som formuläret ställer i webbläsaren (required + validateForm): namn, de tre rutorna och ett sätt att nå kunden.
 export const REQUIRED = ['foretagsnamn'];
 // De tre rutorna längst ned i formuläret (cb1-cb3, value="ja", required). EW-ORDER-REQUIRED 2026-12-24: förut kollades bara att
@@ -45,6 +50,7 @@ export function parseOrder(text) {
   const yes = k => { const all = fields.filter(x => x[0] === k); return all.length > 0 && all.every(x => x[1].trim().toLowerCase() === 'ja'); };
   const unticked = Object.keys(CONSENT).filter(k => !yes(k)).map(k => CONSENT[k]);
   if (unticked.length) return { error: 'Kryssa i de här rutorna längst ned i formuläret: ' + unticked.join(', ') + '.', status: 400 };
+  if (fields.some(([k, v]) => k === 'bokningslank' && v.trim().length > BOOKING_MAX)) return { error: BOOKING_TOO_LONG, status: 400 };
   const email = get('epost'), phone = get('telefon');
   if (!email && !phone) return { error: 'Fyll i telefon eller e-post.', status: 400 };
   if (email && !EMAIL.test(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };

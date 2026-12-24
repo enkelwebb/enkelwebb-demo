@@ -31,8 +31,12 @@ const BOOKING_HOST_LIST = Object.keys(BOOKING_HOSTS);
 const BOOKING_ADMIN_SUB = /(^|\.)(admin|partners?|business|biz|login|auth|account|dashboard|portal|api|konto)\./i;
 const BOOKING_ADMIN_PATH = /\/(log-?in|logga-?in|sign-?in|sign-?up|admin|biz|dashboard|account|konto|mina-?sidor|auth|oauth|partners?|settings|backoffice)([\/;]|\.[a-z0-9]{1,6}([\/;]|$)|$)/i;
 const decodedPath = p => { try { return decodeURIComponent(p); } catch { return p; } };
+// Longer than 500 characters is no booking page anyone types (a tracking link or junk): no button, like the order form,
+// the Worker (src/orders.js BOOKING_MAX) and ew-deliver.mjs (EW-DEMO-COLDREV-LOWS 2026-12-24).
+export const BOOKING_MAX = 500;
 export function bookingHost(website) {
   try {
+    if (String(website || '').trim().length > BOOKING_MAX) return null;
     const u = new URL(String(website || ''));
     const host = u.hostname.toLowerCase();
     const base = BOOKING_HOST_LIST.find(h => host === h || host.endsWith('.' + h));
@@ -239,7 +243,8 @@ function salonPage(template, { name: rawName, city, street: rawStreet, postcode,
   const book = bookingHost(website);
   if (book) sub(/href="https:\/\/www\.bokadirekt\.se"/g, `href="${put(esc(book.url))}"`, 'booking links');
   // A page on another booking site must not say "Boka via Bokadirekt" (EW-BOOKING-SITES 2026-12-24): the button says "Boka tid".
-  // Not on a delivered page (EW-DEMO-COLDREV 2026-12-24): ew-deliver.mjs names that button "Boka online", like the order form's preview.
+  // Not on a delivered page (EW-DEMO-COLDREV 2026-12-24): ew-deliver.mjs names that button itself ("Boka tid" too since
+  // EW-DEMO-COLDREV-LOWS, like the order form's preview), and checks that no "Bokadirekt" is left.
   if (book && book.host !== 'bokadirekt.se' && !delivery) sub(/Boka via Bokadirekt/g, 'Boka tid', 'booking button name');
   sub(/<a href="mailto:hej@salongenstrand\.se">[^<]*<\/a>/, 'Er e-post', 'email');
   sub(/<a href="https:\/\/www\.instagram\.com"[^>]*>[^<]*<\/a>/, '', 'instagram');

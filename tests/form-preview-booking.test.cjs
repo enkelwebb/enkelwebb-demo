@@ -29,7 +29,7 @@ function load(file, search = '') {
 }
 
 const BD = ['Enkel och snabb bokning online via Bokadirekt.', 'Boka via Bokadirekt →'];
-const OTHER = ['Enkel och snabb bokning online.', 'Boka online →'];
+const OTHER = ['Enkel och snabb bokning online.', 'Boka tid →'];   // "Boka tid" since EW-DEMO-COLDREV-LOWS (was "Boka online")
 const CALL = ['Ring oss så hittar vi en tid som passar dig.', 'Ring och boka →'];
 const MAIL = ['Mejla oss så hittar vi en tid som passar dig.', 'Mejla och boka →'];
 

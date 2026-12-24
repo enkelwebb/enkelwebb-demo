@@ -946,8 +946,12 @@ function linkFix(link) {
 }
 // Bokningssidans adress, eller '' om sidan inte kan länka dit: bara https, en riktig domän och ingen inloggning i länken
 // (https://namn:lösen@... skulle visa lösenordet på sidan; ew-deliver.mjs lämnar då bort länken)
+// Högst 500 tecken (BOOKING_MAX, samma som servern src/orders.js och ew-deliver.mjs): en längre länk får ingen knapp. Inget
+// maxlength på rutan: webbläsaren skulle klippa en inklistrad länk utan att säga något (EW-DEMO-COLDREV-LOWS 2026-12-24).
+const BOOKING_MAX = 500;
 function bookingHost(link) {
   const s = linkFix(link);
+  if (s.length > BOOKING_MAX) return '';
   try { const u = new URL(s); if (u.protocol === 'https:' && u.hostname.includes('.') && !/\s/.test(s) && !u.username && !u.password) return u.hostname; } catch (_) {}
   return '';
 }
@@ -956,7 +960,7 @@ function bookingHost(link) {
 // EW-BOOKING-TRUE-b, 2026-12-23 (förut stod det alltid "via Bokadirekt").
 function bookingWords(link, tel, mail) {
   const host = bookingHost(link);
-  if (host) return /(^|\.)bokadirekt\.se$/i.test(host) ? ['Enkel och snabb bokning online via Bokadirekt.', 'Boka via Bokadirekt →'] : ['Enkel och snabb bokning online.', 'Boka online →'];
+  if (host) return /(^|\.)bokadirekt\.se$/i.test(host) ? ['Enkel och snabb bokning online via Bokadirekt.', 'Boka via Bokadirekt →'] : ['Enkel och snabb bokning online.', 'Boka tid →'];
   return !tel && mail ? ['Mejla oss så hittar vi en tid som passar dig.', 'Mejla och boka →'] : ['Ring oss så hittar vi en tid som passar dig.', 'Ring och boka →'];
 }
 
@@ -1291,6 +1295,7 @@ function normaliseLink(el) {
 }
 function linkProblem(s) {
   if (bookingHost(s)) return '';
+  if (linkFix(s).length > BOOKING_MAX) return `Länken är för lång (högst ${BOOKING_MAX} tecken). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.`;
   let u = null; try { u = new URL(linkFix(s)); } catch (_) {}
   if (u && (u.username || u.password)) return 'Ta bort inloggningen ur länken (det som står före @). Skriv bokningssidans vanliga adress, den som dina kunder öppnar.';
   return 'Skriv hela adressen till bokningssidan, t.ex. https://www.bokadirekt.se/places/…';

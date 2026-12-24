@@ -2,7 +2,8 @@
 // 1. Delivery: EW-BOOKING-SITES renamed "Boka via Bokadirekt" to "Boka tid" inside salonPage, which ew-deliver.mjs also uses
 //    (renderDemoFor with delivery: true). A paid page on Timma/Booksy/... then said "Boka tid", not "Boka online" (the order
 //    form's preview and ew-deliver's word, legal row 22), and the vault's deliver.test 'neutral button' failed against the
-//    release. Delivered pages keep the template's words; ew-deliver names the button.
+//    release. Delivered pages keep the template's words; ew-deliver names the button. EW-DEMO-COLDREV-LOWS (2026-12-24):
+//    that word is now "Boka tid" in the demo, the form preview and ew-deliver alike (dna.md: salon sites have a "Boka tid" button).
 // 2. bookingHost let a few login/admin pages through: an admin label that is not the first one (www.admin.<host>), a login
 //    page with an extension or ;parameter (/login.php, /login;jsessionid=1), and a percent-encoded word (/%6Cogin).
 //    The order form has the same rule (enkel-webb-formular.html bookingParam); tests/demo-booking-sites.test.mjs keeps them equal.
@@ -20,13 +21,13 @@ const TIMMA = 'https://www.timma.se/salongtest';
 const row = (website, extra = {}) => ({ name: 'Salong Test AB', city: 'Uppsala', kind: 'salon', phone: '+46181234567', website, slug: 'salong-test-ab', ...extra });
 const visible = h => h.split('<body')[1].replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, ' ');
 
-test('delivery keeps the template button words for another booking site, so ew-deliver can name it "Boka online"', () => {
+test('delivery keeps the template button words for another booking site, so ew-deliver names it (Boka tid)', () => {
   const d = renderDemoFor(mall1, row(TIMMA, { delivery: true }));
   assert.match(d, /class="btn-gold">\s*Boka via Bokadirekt/, 'delivered page: the template words stay for ew-deliver');
   assert.ok(!/class="btn-gold">\s*Boka tid/.test(d), 'delivered page does not get the demo word');
-  // what ew-deliver.mjs does next (EW-BOOKING-TRUE-b): links to the page, "Boka via Bokadirekt" -> "Boka online"
-  const after = d.replace(/href="https:\/\/www\.bokadirekt\.se[^"]*"/g, `href="${TIMMA}"`).replace(/Boka via Bokadirekt/g, 'Boka online');
-  assert.match(visible(after), /Boka online/, 'the delivered page says Boka online, like the form preview');
+  // what ew-deliver.mjs does next (EW-BOOKING-TRUE-b, word from EW-DEMO-COLDREV-LOWS): links to the page, "Boka via Bokadirekt" -> "Boka tid"
+  const after = d.replace(/href="https:\/\/www\.bokadirekt\.se[^"]*"/g, `href="${TIMMA}"`).replace(/Boka via Bokadirekt/g, 'Boka tid');
+  assert.match(after, /class="btn-gold">\s*Boka tid\b/, 'the delivered page says Boka tid, like the demo and the form preview');
   assert.equal([...after.matchAll(new RegExp(`href="${TIMMA.replace(/[.\/]/g, '\\$&')}"`, 'g'))].length, 3, 'three buttons to the Timma page');
   // the demo itself is as the release made it
   assert.match(renderDemoFor(mall1, row(TIMMA)), /class="btn-gold">\s*Boka tid\b/, 'demo still says Boka tid');

@@ -30,7 +30,7 @@ function load(file, search = '') {
 }
 const linkRule = (ctx, el) => ctx.formChecks().find(([x]) => x === el('f-bokning'))[1];
 
-const OTHER = ['Enkel och snabb bokning online.', 'Boka online →'];
+const OTHER = ['Enkel och snabb bokning online.', 'Boka tid →'];   // "Boka tid" since EW-DEMO-COLDREV-LOWS (was "Boka online")
 const BD = ['Enkel och snabb bokning online via Bokadirekt.', 'Boka via Bokadirekt →'];
 const CALL = ['Ring oss så hittar vi en tid som passar dig.', 'Ring och boka →'];
 const MAIL = ['Mejla oss så hittar vi en tid som passar dig.', 'Mejla och boka →'];
