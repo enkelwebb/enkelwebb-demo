@@ -15,7 +15,7 @@ import * as R from './refill.js';
 import * as ORD from './orders.js';
 import * as MH from './mailhost.js';
 import * as SUP from './suppress.js';
-import { netBudget, netOf, netLeft, isNetLimit, NetBudgetError } from './netbudget.js';
+import { netBudget, netOf, netLeft, isNetLimit, NetBudgetError, NET_BUDGET } from './netbudget.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -409,9 +409,22 @@ async function verifyLeads(env, ids, limit) {
     let r;
     // Out of external fetches (EW-D1-BUDGET): this company and the rest keep web_checked_at empty and are checked next time.
     if (netLeft(env) < 1) { stopped = true; break; }
+    const before = netLeft(env);
     try { r = await L.checkLead(row, netOf(env)); } catch (e) {
-      if (isNetLimit(e)) { stopped = true; break; }
-      r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+      if (!isNetLimit(e)) r = { web_status: 'unchecked', info: { error: String(e).slice(0, 80) } };
+      else if (before < NET_BUDGET) { stopped = true; break; }   // others used part of the budget: this company goes first next time
+      else {
+        // It ran out with the whole budget to itself: Workers counts every redirect hop, so its check may never fit one
+        // invocation and would come first on every tick, holding up the companies after it (review of EW-D1-BUDGET, R1).
+        // The second time it is set aside as 'unchecked' (never mailed, never "no website"); the first time it just waits.
+        let info = {}; try { info = JSON.parse(row.web_info || '{}') || {}; } catch { /* tom */ }
+        const stops = (Number(info.netStops) || 0) + 1;
+        if (stops < 2) {
+          await env.DB.prepare('UPDATE leads SET web_info = ? WHERE id = ?').bind(JSON.stringify({ ...info, netStops: stops }), row.id).run();
+          stopped = true; break;
+        }
+        r = { web_status: 'unchecked', info: { error: 'kontrollen ryms inte i en körning (för många anrop utåt)' } };
+      }
     }
     checked++;
     let chain = row.chain, chainReason = row.chain_reason;
