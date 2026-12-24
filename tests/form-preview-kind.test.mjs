@@ -39,6 +39,18 @@ test('barber: preview shows the barber photo, hair words stay (the barber demo s
   assert.equal(el('p-sub').textContent, '', 'hero text left as the template has it');
 });
 
+// EW-DEMO-PORT (2026-12-24): a nail studio's demo says "Professionell nagelvård" with a nail photo (EW-NAILS, EW-NAIL-PHOTO);
+// its order form (?tjanster=nails) showed the hair words and the long-hair photo in the preview.
+test('nails: preview says what the nail demo said, with its nail photo', () => {
+  const { ctx, el } = form('?tjanster=nails');
+  ctx.applyPreviewKind('nails');
+  assert.equal(el('p-sub').textContent, 'Professionell nagelvård för dig. Boka din tid idag.');
+  assert.equal(el('p-about-h').textContent, 'Tid för dig själv');
+  assert.equal(el('p-about-p').textContent, 'Vi tar hand om dig. Varje besök är en upplevelse.');
+  assert.match(el('p-about-img').style.backgroundImage, /nails-polish-600\.webp/);
+  assert.doesNotMatch(el('p-sub').textContent + el('p-about-p').textContent, /hår|skönhet/);
+});
+
 test('salon, unknown or odd values change nothing', () => {
   for (const kind of ['', 'salon', 'nails-x', '__proto__', 'constructor', 'toString']) {
     const { ctx, el } = form('');

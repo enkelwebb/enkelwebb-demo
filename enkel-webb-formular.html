@@ -1209,7 +1209,10 @@ function bookingParam() {
 const PREVIEW_KIND = {
   barber: { img: 'img/barber-haircut-600.webp' },
   beauty: { img: 'img/makeup-portrait-600.webp', sub: 'Professionell skönhetsvård för dig. Boka din tid idag.',
-            aboutH: 'Tid för dig själv', aboutP: 'Vi tar hand om dig. Varje besök är en upplevelse.' }
+            aboutH: 'Tid för dig själv', aboutP: 'Vi tar hand om dig. Varje besök är en upplevelse.' },
+  // Nagelstudior: demons nagelbild och "Professionell nagelvård" (EW-NAILS, EW-NAIL-PHOTO 2026-12-23; EW-DEMO-PORT 2026-12-24)
+  nails: { img: 'img/nails-polish-600.webp', sub: 'Professionell nagelvård för dig. Boka din tid idag.',
+           aboutH: 'Tid för dig själv', aboutP: 'Vi tar hand om dig. Varje besök är en upplevelse.' }
 };
 function applyPreviewKind(kind) {
   const k = Object.prototype.hasOwnProperty.call(PREVIEW_KIND, kind) ? PREVIEW_KIND[kind] : null;

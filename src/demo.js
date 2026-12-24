@@ -328,10 +328,12 @@ function examplesPage(html, { kind, website } = {}) {
       mark(/<dt>Telefon<\/dt><dd>Ert telefonnummer<\/dd>/, () => `<dt>Telefon</dt><dd>Ert nummer läggs in här när ni <a href="${order}">beställer sidan</a>.</dd>`, 'no-phone row');
       // the order button in the contact actions comes below (EW-OFFERT-LINK), for leads with a phone too
     } else {
-      // On a wide screen the end button stands right under this section, so the button here shows on phones only (one column)
-      mark(/Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/, () => `Ert nummer och er e-post läggs in här när ni <a class="demo-contact-link" href="${order}">beställer sidan</a>.\n        </p>\n` +
+      // One order button on each screen (EW-DEMO-PORT 2026-12-24: phones had this one, the end button ~160 px below and a
+      // "beställer sidan" link in the sentence). Phones (one column): the button here, where the "Kontakta oss" buttons land,
+      // and no end button. Wide screens: the end button right under this section, none here. The sentence is plain text.
+      mark(/Ert telefonnummer<br>\s*Er e-post<br>\s*<\/p>/, () => 'Ert nummer och er e-post läggs in här när ni beställer sidan.\n        </p>\n' +
         `        <p class="demo-contact-order" style="margin-top:24px"><a class="btn-gold" href="${order}" style="padding:16px 24px">Beställ den här sidan</a></p>`, 'no-phone contact');
-      mark(/<\/head>/, () => '<style>.info-block-value a.demo-contact-link{display:inline;min-height:0}@media (min-width:769px){.demo-contact-order{display:none}}</style>\n</head>', 'no-phone contact room');
+      mark(/<\/head>/, () => '<style>@media (min-width:769px){.demo-contact-order{display:none}}@media (max-width:768px){#demo-order{display:none}}</style>\n</head>', 'no-phone contact room');
     }
   }
   // EW-OFFERT-LINK (2026-12-23): the trades contact section's "Begär offert via mejl" button and "Er e-post" row linked to
