@@ -22,3 +22,45 @@ for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html'])
     assert.match(h, /\.field input,\.field textarea,\.field select\{[^}]*font-family:'Epilogue'/);
   });
 }
+
+// EW-COLDREV-LOWS (2026-12-25, cold review LOW 7): the check above only reads the CSS text. This one measures it in Chrome
+// and WebKit with the self-hosted Epilogue: for every visible text input, the ink of 'ÅÄÖ' above the baseline (canvas
+// measureText) must fit in the space the input's line box gives above the baseline (half the leading + the font ascent).
+// With line-height:normal (9847701) the ring on Å sticks out of it, so this fails there.
+// Browser part needs Playwright (tests/layout-browser.mjs).
+import { inBrowsers, open, skip } from './layout-browser.mjs';
+
+test('order forms: the marks on Å, Ä and Ö fit inside every text input line (Chrome + WebKit, 320 and 1280 px)', { skip, timeout: 170000 }, async () => {
+  const problems = [];
+  let checked = 0;
+  await inBrowsers(async (browser, name, base) => {
+    for (const form of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html']) for (const w of [320, 1280]) {
+      const { page, close } = await open(browser, base, `/${form}?paket=grund&bransch=el`, w, 800, { isMobile: name === 'chrome' && w < 800 });
+      await page.evaluate(() => document.fonts.ready);
+      const rows = await page.evaluate(() => {
+        const ctx = document.createElement('canvas').getContext('2d'), out = [];
+        for (const e of document.querySelectorAll('.field input, .svc-row input, .team-member-header input')) {
+          if (!e.offsetParent || /^(checkbox|radio|hidden|file|range|color)$/.test(e.type)) continue;
+          const s = getComputedStyle(e);
+          ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          const ink = ctx.measureText('ÅÄÖ'), font = ctx.measureText('x');
+          // the line box height: a number from line-height, or for 'normal' the height of one line in the same font
+          let lh = parseFloat(s.lineHeight);
+          if (!lh) { const d = document.createElement('div'); d.style.cssText = `position:absolute;font:${s.fontWeight} ${s.fontSize} ${s.fontFamily};line-height:normal;white-space:nowrap`; d.textContent = 'ÅÄÖ'; document.body.append(d); lh = d.getBoundingClientRect().height; d.remove(); }
+          const room = (lh - font.fontBoundingBoxAscent - font.fontBoundingBoxDescent) / 2 + font.fontBoundingBoxAscent;
+          out.push({ id: e.id || e.name || e.placeholder, ink: ink.actualBoundingBoxAscent, room, font: ctx.font });
+        }
+        return out;
+      });
+      await close();
+      for (const r of rows) {
+        checked++;
+        // up to 0.5 px over is not a visible cut: the service name input (weight 400, WebKit 320 px) is 0.3 px over and a
+        // 4x screenshot shows the whole ring; line-height:normal was 2 px over and cut the ring off
+        if (r.ink > r.room + 0.5) problems.push(`${name} ${form} ${w}px #${r.id}: 'Å' needs ${r.ink.toFixed(1)} px above the baseline, the line gives ${r.room.toFixed(1)}`);
+      }
+    }
+  });
+  assert.ok(checked >= 16, `measured ${checked} inputs`);
+  assert.deepEqual(problems, [], problems.join('\n'));
+});
