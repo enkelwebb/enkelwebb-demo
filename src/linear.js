@@ -268,3 +268,30 @@ export function hostParked(h, lo = asciiLower(h)) {
   }
   return false;
 }
+
+// ── EW-DEMO436-LINEAR (Atlas, 2026-12-25): the salon booking note, flagged SLOW on the release range ──
+// /(<section class="booking-section">[^]*?<svg[^>]*><path[^>]*\/><\/svg>\s*<\/a>)/   (tests/redos-demo436.test.mjs)
+// Only the first '<section class="booking-section">' can match: a later start sees only later '<svg's. From a '<svg' the
+// rest has one way through: [^>]* stops at the first '>', so '<path' must follow it, the first '>' after '<path' must have
+// '/' before it, then '</svg>', spaces, '</a>'. The two '>' searches only move forward, so the whole text is read once.
+export function bookingNoteSpan(h) {
+  const open = '<section class="booking-section">';
+  const i = h.indexOf(open);
+  if (i < 0) return null;
+  const n = h.length, svgGt = forward(h, '>'), pathGt = forward(h, '>');
+  let last = -1;
+  for (let p = h.indexOf('<svg', i + open.length); p >= 0; p = h.indexOf('<svg', p + 1)) {
+    const g = svgGt(p + 4);
+    if (g < 0) return null;                        // no '>' after this '<svg': none after a later one either
+    if (g === last) continue;                      // same '>' as the '<svg' before: same (failed) rest
+    last = g;
+    if (!h.startsWith('<path', g + 1)) continue;
+    const q = pathGt(g + 6);
+    if (q < 0) return null;
+    if (h.charCodeAt(q - 1) !== 0x2f || !h.startsWith('</svg>', q + 1)) continue;
+    let k = q + 7;
+    while (k < n && isSpace(h, k)) k++;
+    if (h.startsWith('</a>', k)) return [i, k + 4];
+  }
+  return null;
+}

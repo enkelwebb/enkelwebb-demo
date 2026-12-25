@@ -4,7 +4,7 @@
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
 import { displayName, displayStreet, mapStreet } from './names.js';
-import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan, servicesGridSpan } from './linear.js';
+import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan, servicesGridSpan, bookingNoteSpan } from './linear.js';
 import { BOOKING_HOSTS } from './booking-hosts.js';
 // ew-deliver.mjs (vault) reads the map rule from here, so a delivered page's map asks for the same place as the demo's
 export { mapStreet };
@@ -433,7 +433,11 @@ function examplesPage(html, { kind, website } = {}) {
       mark(/Boka via Bokadirekt/, () => tel ? 'Ring och boka' : 'Kontakta oss', 'booking button');
       mark(/(<p class="section-body">)Enkel och snabb bokning online\. Välj tjänst, välj tid — vi tar hand om resten\.(<\/p>)/,
         (m, a, b) => `${a}${tel ? 'Ring' : 'Kontakta'} oss så hittar vi en tid som passar dig.${b}`, 'booking text');
-      mark(/(<section class="booking-section">[^]*?<svg[^>]*><path[^>]*\/><\/svg>\s*<\/a>)/, (m, a) => `${a}\n      <p class="section-body" style="margin:24px auto 0;font-size:14px">${tel ? 'Knapparna ringer er' : 'Knapparna visar era kontaktuppgifter'}. Har ni en bokningssida, till exempel Bokadirekt, leder de dit i stället.</p>`, 'booking note');
+      // was mark(/(<section class="booking-section">[^]*?<svg[^>]*><path[^>]*\/><\/svg>\s*<\/a>)/, ...): quadratic on long
+      // text, now bookingNoteSpan in src/linear.js (EW-DEMO436-LINEAR)
+      const note = bookingNoteSpan(h);
+      if (!note) throw new Error('Template changed: nothing matched for "booking note" (example marks)');
+      h = h.slice(0, note[1]) + `\n      <p class="section-body" style="margin:24px auto 0;font-size:14px">${tel ? 'Knapparna ringer er' : 'Knapparna visar era kontaktuppgifter'}. Har ni en bokningssida, till exempel Bokadirekt, leder de dit i stället.</p>` + h.slice(note[1]);
     }
     return h;
   }
