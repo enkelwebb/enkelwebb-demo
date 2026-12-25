@@ -108,7 +108,7 @@ test('W49h: every example page ends with a big order button, gone from demos', a
 
 test('item 11 and 12: trades card names the trades there are examples for; step 03 offers the upload help', () => {
   const idx = read('index.html');
-  assert.ok(idx.includes('För el, VVS &amp; måleri · från 3 000 kr') && !idx.includes('VVS &amp; bygg'), 'trades card');
+  assert.ok(idx.includes('För el, VVS &amp; måleri · från 3&nbsp;000 kr') && !idx.includes('VVS &amp; bygg'), 'trades card');
   assert.ok(idx.includes('Vi levererar klara filer som du laddar upp hos ett webbhotell, eller så gör vi det åt dig för 500 kr.'), 'step 03');
   for (const f of ['enkel-webb-formular.html', 'enkel-webb-formular-public.html'])
     assert.ok(read(f).includes('Publiceringshjälp (+500 kr)'), f + ': the upload help really costs 500 kr');

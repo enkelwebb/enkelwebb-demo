@@ -93,6 +93,11 @@
     .nav-links .nav-call:hover { background: var(--navy-3); text-decoration: none; }
     .nav-links .nav-call .icon { width: 16px; height: 16px; }
     .nav-status { color: var(--muted); }
+    /* EW-RELEASE-PICWALK (2026-12-25): with a long company name ('Provfärg Måleri & Fasadservice i Västra Götaland AB')
+       the computer-size header squeezed the links: 'Om / oss', 'Exempel: öppet / nu' and '070-555 01 / 07' broke over two
+       lines. Links, status and phone button never wrap now; the name takes the lines it needs. */
+    .nav-links a, .nav-status { white-space: nowrap; }
+    .logo { min-width: 0; }
     .nav-toggle { display: none; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--navy); background: var(--white); font-weight: 600; }
 
     /* ── HERO ── */
@@ -239,6 +244,13 @@
       .call-bar .status { font-size: 0.75rem; font-weight: 400; opacity: 0.85; }
       .call-bar .btn-primary { flex-direction: column; gap: 0; line-height: 1.25; }
       .call-bar .btn-primary .call-main { display: inline-flex; align-items: center; gap: 8px; }
+    }
+    /* EW-RELEASE-PICWALK (2026-12-25): under 380 px the call bar's 'Ring 070-555 01 03' wrapped and left the last two
+       digits alone on a second line. Less side padding and no wrapping keep the number whole (14 characters fit at 320 px). */
+    @media (max-width: 379px) {
+      .call-bar { padding-left: 12px; padding-right: 12px; }
+      .call-bar .btn { padding-left: 10px; padding-right: 10px; }
+      .call-bar .btn-primary .call-main { gap: 6px; white-space: nowrap; }
     }
     @media (max-width: 480px) {
       .demo-banner { font-size: 0.6875rem; }

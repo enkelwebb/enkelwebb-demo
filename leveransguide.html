@@ -100,11 +100,19 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 
 .section-label,.providers th,.contact-item-label{font-size:0.72rem;}
 .badge,.step-num{font-size:0.72rem;}
+/* EW-RELEASE-PICWALK (2026-12-25): three columns did not fit on phones. At 320-360 px the fixed layout with
+   overflow-wrap:anywhere split 'STRATO.s/e', 'Loopia.s/e', 'Hostinge/r', ran the LEVERANTÖR and PRIS headings into
+   each other and left the comment one word per line. Under 601 px each provider is now a block: name, then
+   'Pris:' and 'Kommentar:' lines. The heading row stays for screen readers, out of sight. */
 @media(max-width:600px){
-  .providers{table-layout:fixed;}
-  .providers th{letter-spacing:0.06em;padding:8px 4px;}
-  .providers th:nth-child(2),.providers td:nth-child(2){width:50%;}
-  .providers td{padding:10px 4px;overflow-wrap:anywhere;}
+  .providers,.providers tbody,.providers tr,.providers td{display:block;width:auto;}
+  .providers thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  .providers tr{padding:12px 0;border-bottom:1px solid #E0DAD2;}
+  .providers tr:last-child{border-bottom:none;}
+  .providers td{padding:2px 0;border-bottom:none;}
+  .providers td:first-child{font-size:0.9rem;padding-bottom:6px;}
+  .providers td[data-label]::before{content:attr(data-label) ": ";font-weight:500;color:#141210;}
+  .badge{margin:0 0 0 6px;vertical-align:1px;}
 }
 .contact-item-val a{display:inline-flex;align-items:center;min-height:44px;padding:0;margin:-15px 0;}
 </style>
@@ -166,23 +174,23 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
       <tbody>
         <tr>
           <td>STRATO.se <span class="badge">Lågt pris</span></td>
-          <td>Webbhotell Starter, 12 månader: 19 kr/mån första halvåret, sedan 29 kr/mån. En domän ingår. Ungefär 350 kr/år efter rabatten. Utan moms.</td>
-          <td>Tyskt företag med svensk sida och kundtjänst på svenska. Avtalet gäller ett år och förlängs om du inte säger upp det minst en månad innan. Betalas med kort.</td>
+          <td data-label="Pris">Webbhotell Starter, 12 månader: 19 kr/mån första halvåret, sedan 29 kr/mån. En domän ingår. Ungefär 350 kr/år efter rabatten. Utan moms.</td>
+          <td data-label="Kommentar">Tyskt företag med svensk sida och kundtjänst på svenska. Avtalet gäller ett år och förlängs om du inte säger upp det minst en månad innan. Betalas med kort.</td>
         </tr>
         <tr>
           <td>Loopia.se</td>
-          <td>Webbhotell Privat: 49 kr/mån första året, sedan 159 kr/mån. Domän .se: 9 kr första året, sedan 289 kr/år. Ungefär 2 200 kr/år efter rabatten. Utan moms.</td>
-          <td>Svensk sida och svensk support</td>
+          <td data-label="Pris">Webbhotell Privat: 49 kr/mån första året, sedan 159 kr/mån. Domän .se: 9 kr första året, sedan 289 kr/år. Ungefär 2 200 kr/år efter rabatten. Utan moms.</td>
+          <td data-label="Kommentar">Svensk sida och svensk support</td>
         </tr>
         <tr>
           <td>One.com</td>
-          <td>Webbhotell: se one.com. Domän .se: 9 kr första året, sedan 269 kr/år. Utan moms.</td>
-          <td>Svensk sida och support på svenska</td>
+          <td data-label="Pris">Webbhotell: se one.com. Domän .se: 9 kr första året, sedan 269 kr/år. Utan moms.</td>
+          <td data-label="Kommentar">Svensk sida och support på svenska</td>
         </tr>
         <tr>
           <td>Hostinger</td>
-          <td>Premium: 35,90 kr/mån om du betalar 48 månader i förskott, sedan 117,90 kr/mån. Domän .se: 258,90 kr/år. Ungefär 1 700 kr/år efter rabatten.</td>
-          <td>Svensk sida, support på flera språk</td>
+          <td data-label="Pris">Premium: 35,90 kr/mån om du betalar 48 månader i förskott, sedan 117,90 kr/mån. Domän .se: 258,90 kr/år. Ungefär 1 700 kr/år efter rabatten.</td>
+          <td data-label="Kommentar">Svensk sida, support på flera språk</td>
         </tr>
       </tbody>
     </table>

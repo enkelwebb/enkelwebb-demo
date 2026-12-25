@@ -92,6 +92,8 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .field label{font-size:0.65rem;font-weight:400;letter-spacing:0.15em;text-transform:uppercase;color:var(--mid);}
 .field input,.field textarea,.field select{background:var(--white);border:1.5px solid var(--rule);color:var(--ink);font-family:'Epilogue',sans-serif;font-size:0.85rem;font-weight:300;padding:10px 12px;outline:none;transition:border-color 0.2s;width:100%;}
 .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--ink);}
+/* Text inputs default to line-height:normal, which for Epilogue is shorter than a capital with a mark: the ring on Å and the dots on Ö/Ä were cut off, so "Åsa Öberg" read as "Asa Oberg" (picture walk 2026-12-25). 1.4 gives the marks room and keeps the box at about 44px. */
+.field input,.svc-row input,.team-member-header input{line-height:1.4;}
 /* EW-WALK-b (WCAG 2.4.7): keyboard focus on fields gets the same 3 px ring as buttons, not only the darker border */
 .field input:focus-visible,.field textarea:focus-visible,.field select:focus-visible,.hours-table select:focus-visible,.svc-row input:focus-visible,.svc-row select:focus-visible,.team-member-header input:focus-visible{outline:3px solid #8B6517;outline-offset:3px;}
 .field textarea{resize:vertical;min-height:72px;}
@@ -294,6 +296,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
   .cb-row label{font-size:0.85rem;}
   .btn-add{padding:13px 18px;}
 }
+/* EW-RELEASE-PICWALK (2026-12-25): under 380 px 'BESTÄLLNINGSFORMULÄR' (about 213 px in Syne caps) does not fit next to
+   the price chip, and overflow-wrap:anywhere split it into 'BESTÄLLNINGSFORM / ULÄR' on a third line. Short word there. */
+.tb-short{display:none;}
+@media(max-width:379px){.tb-long{display:none;}.tb-short{display:inline;}}
 @media(max-width:400px){
   .hours-closed-cb span{display:none;}
   .hours-table th:last-child{width:auto !important;}
@@ -353,7 +359,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 
 <!-- TOPBAR -->
 <header class="topbar">
-  <div class="topbar-logo"><a href="/">EnkelWebben — Beställningsformulär</a></div>
+  <div class="topbar-logo"><a href="/"><span>EnkelWebben — <span class="tb-long">Beställningsformulär</span><span class="tb-short">Beställning</span></span></a></div>
   <div class="topbar-right">
     <div class="summary-chip">Paket: <span id="sp-pkg">Grundpaket</span></div>
     <div class="summary-chip chip-wide">Förhandsvisning: <span>Inom 48 h från komplett underlag</span></div>

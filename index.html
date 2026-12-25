@@ -223,8 +223,10 @@
     /* Hero-bilden: Grundmallen som den ser ut i en mobil */
     .hero-visual {
       position: relative;
-      height: min(680px, calc(100vh - 208px));
-      min-height: 520px;
+      /* EW-RELEASE-PICWALK (2026-12-25): fixed steps, not 100vh - 208px. With a free height the card edge cut the
+         phone picture's last row in half on 785-890 px tall windows (1280x800: 'Boka via Bokadirekt' cut through
+         its text; ?bransch=el the 'Ring' button). 520/560/680 end between rows for both pictures. */
+      height: 560px;
       background: #E3DED5;
       border-radius: 20px;
       overflow: hidden;
@@ -232,6 +234,8 @@
       transform: translateY(8px);
       animation: heroIn 400ms var(--ease) forwards 140ms;
     }
+    @media (min-height: 888px) { .hero-visual { height: 680px; } }
+    @media (max-height: 767px) { .hero-visual { height: 520px; } }
     .phone {
       position: absolute;
       left: 50%;
@@ -728,7 +732,7 @@
         <div class="template-info">
           <div>
             <p class="template-name">Grundmall</p>
-            <p class="template-sub">Enkel & tydlig · 3 000 kr</p>
+            <p class="template-sub">Enkel & tydlig · 3&nbsp;000 kr</p>
           </div>
           <span class="template-action">
             Se demo
@@ -744,7 +748,7 @@
         <div class="template-info">
           <div>
             <p class="template-name">Premiummall</p>
-            <p class="template-sub">Utökad & exklusiv · 5 000 kr</p>
+            <p class="template-sub">Utökad & exklusiv · 5&nbsp;000 kr</p>
           </div>
           <span class="template-action">
             Se demo
@@ -761,7 +765,7 @@
         <div class="template-info">
           <div>
             <p class="template-name">Hantverkarmall</p>
-            <p class="template-sub">För el, VVS &amp; måleri · från 3 000 kr</p>
+            <p class="template-sub">För el, VVS &amp; måleri · från 3&nbsp;000 kr</p>
           </div>
           <span class="template-action">
             Se demo
