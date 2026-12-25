@@ -284,6 +284,36 @@ export function suppressedBy(lead, list) {
   if (!list || !list.length) return null;
   return suppressMatcher(list)(lead);
 }
+// The only keys suppressMatcher can ask about for this one company (EW-SUPPRESS-READ, 2026-12-25): its org.nr in the
+// 10-digit form (orgs.has(ten)) and every name the domain walk (ownKeyUnder) tries for its e-mail host and its website
+// host: the host itself and each parent domain. matcherOf's answer depends only on has() for exactly these keys (its
+// "list is empty" shortcuts give the same null as a miss), so the table's rows with one of these keys, or any larger set
+// of rows, give the same answer as the whole table. A host over 253 characters is never walked, so it adds no key.
+// Read here exactly as matcherOf reads them (org_nr ?? orgNr ?? orgnr, email ?? epost, website only when not empty).
+const walkKeys = (d, out) => { if (!d || d.length > 253) return; for (let x = d, k; x; x = (k = x.indexOf('.')) < 0 ? '' : x.slice(k + 1)) out.add(x); };
+export function matchKeys(lead) {
+  const out = new Set();
+  const ten = orgTen(lead && (lead.org_nr ?? lead.orgNr ?? lead.orgnr));
+  if (ten.length === 10 && isLegalEntityNr(ten)) out.add(ten);
+  walkKeys(mailHost(lead && (lead.email ?? lead.epost)), out);
+  if (lead && lead.website) walkKeys(normDomain(lead.website), out);
+  return [...out];
+}
+// D1 allows at most 100 bound values in one statement (developers.cloudflare.com/d1/platform/limits/); a matchKeys list
+// is a handful of keys for a real company, up to ~255 for a made-up 253-character host, so it is asked in parts.
+export const MATCH_PART = 90;
+// The suppress rows that can hold this one company, read through the table's primary key (kind, key) instead of the
+// whole table (EW-SUPPRESS-READ: every demo view read every row, and each counts against D1 Free's rows read per day).
+// db = env.DB. Answer: the same as suppressedBy(lead, all rows of the table).
+export async function suppressedOne(db, lead) {
+  const keys = matchKeys(lead), rows = [];
+  for (let i = 0; i < keys.length; i += MATCH_PART) {
+    const part = keys.slice(i, i + MATCH_PART);
+    const got = await db.prepare(`SELECT kind, key FROM suppress WHERE kind IN ('org', 'domain') AND key IN (${part.map(() => '?').join(', ')})`).bind(...part).all();
+    rows.push(...got.results);
+  }
+  return suppressedBy(lead, rows);
+}
 
 // Release day (EW-SUPPRESS-b): leads that said nej tack before this table existed are copied in once, so a later reset,
 // Radera or re-import can't bring them back. Only a wish counts (outcome no_contact / not_interested); a do_not_call set

@@ -947,6 +947,16 @@ const DEMO_FRESH = `created >= datetime('now', '-${DEMO_DAYS} days')`;
 const DEMO_REFUSED = `lead_id IN (SELECT id FROM leads WHERE coalesce(do_not_call, 0) <> 0
   OR org_nr IN (SELECT key FROM suppress WHERE kind = 'org')
   OR lower(substr(email, instr(email, '@') + 1)) IN (SELECT key FROM suppress WHERE kind = 'domain'))`;
+// The same test for one demo row d (EW-SUPPRESS-READ, 2026-12-25): DEMO_REFUSED read every lead and every suppress row
+// on each demo view (its IN lists are built in full), and each counts against D1 Free's rows read per day. Here only
+// the demo's own lead and the suppress rows with its keys are read, through the primary keys. Same answer in every case:
+// a lead_id that is set gives true exactly when that lead meets the test (EXISTS; a NULL inside a WHERE drops the row as
+// false does); a NULL lead_id (no demo is made so) keeps DEMO_REFUSED itself, with its NULL when some lead is refused.
+// The nightly clean-up still uses DEMO_REFUSED over all demos. tests/suppress-read.test.mjs compares the two.
+const DEMO_REFUSED_ONE = `(CASE WHEN d.lead_id IS NULL THEN ${DEMO_REFUSED.replace(/^lead_id/, 'd.lead_id')}
+  ELSE EXISTS (SELECT 1 FROM leads r WHERE r.id = d.lead_id AND (coalesce(r.do_not_call, 0) <> 0
+  OR EXISTS (SELECT 1 FROM suppress WHERE kind = 'org' AND key = r.org_nr)
+  OR EXISTS (SELECT 1 FROM suppress WHERE kind = 'domain' AND key = lower(substr(r.email, instr(r.email, '@') + 1))))) END)`;
 // mall1 for salons, mall3 (Hantverkarmallen) for kind 'trades' (demo.js templatePath).
 async function demoTemplate(req, env, kind) {
   const r = await env.ASSETS.fetch(new Request(new URL(templatePath(kind), typeof req === 'string' ? req : req.url)));
@@ -965,10 +975,10 @@ async function demoFacts(req, env, slug) {
   const none = new Response(null, { status: 204, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
   if (!env.DB || !env.GOOGLE_MAPS_KEY || !/^[a-z0-9-]{1,72}$/.test(slug) || req.method !== 'GET') return none;
   await ensureSchema(env);
-  const row = await env.DB.prepare(`SELECT l.place_id, l.org_nr, l.email, l.website FROM demos d JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  const row = await env.DB.prepare(`SELECT l.place_id, l.org_nr, l.email, l.website FROM demos d JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED_ONE}`).bind(slug).first();
   if (!row || !L.PLACE_ID.test(String(row.place_id || ''))) return none;
   // Samma spärr som demoPage (EW-SEC-b): underdomän, hemsida eller org.nr i annan form än SQL-jämförelsen ser.
-  if (SUP.suppressedBy(row, await getSuppress(env))) return none;
+  if (await SUP.suppressedOne(env.DB, row)) return none;
   let d;
   try {
     d = await google(env, 'demo', '/v1/places/' + encodeURIComponent(row.place_id) + '?languageCode=sv&regionCode=SE',
@@ -984,8 +994,8 @@ async function demoPage(req, env, p) {
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return demoGone(req);
   await ensureSchema(env);
   // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
-  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind, l.org_nr, l.email, l.source FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
-  if (!row || SUP.suppressedBy(row, await getSuppress(env))) return demoGone(req);
+  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind, l.org_nr, l.email, l.source FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED_ONE}`).bind(slug).first();
+  if (!row || await SUP.suppressedOne(env.DB, row)) return demoGone(req);
   const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
@@ -1007,7 +1017,7 @@ async function createDemo(req, env, id) {
 async function ensureDemo(env, lead, site, template) {
   const id = lead.id;
   // Aldrig en demosida för ett företag på den varaktiga spärren (EW-SUPPRESS), vem som än ber om den.
-  if (SUP.suppressedBy(lead, await getSuppress(env))) throw new HttpError(409, 'Företaget har sagt nej tack.');
+  if (await SUP.suppressedOne(env.DB, lead)) throw new HttpError(409, 'Företaget har sagt nej tack.');
   const own = await env.DB.prepare(`SELECT slug, created FROM demos WHERE lead_id = ? AND ${DEMO_FRESH} ORDER BY created DESC LIMIT 1`).bind(id).first();
   if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
   let slug = demoSlug(lead.name);
@@ -1710,7 +1720,7 @@ async function api(req, env, path) {
   if (path === 'leads' && req.method === 'POST') {
     const l = L.cleanIncoming({ ...body, source: 'manual' }, body.city);
     if (!l) return json({ error: 'Namn saknas.' }, 400);
-    if (SUP.suppressedBy({ email: l.email, website: l.website, org_nr: body.org_nr }, await getSuppress(env))) return json({ error: 'Företaget har sagt nej tack (varaktig spärr). Ta bort spärren under Spärrlista först om det var fel.' }, 409);
+    if (await SUP.suppressedOne(env.DB, { email: l.email, website: l.website, org_nr: body.org_nr })) return json({ error: 'Företaget har sagt nej tack (varaktig spärr). Ta bort spärren under Spärrlista först om det var fel.' }, 409);
     const r = await importLeads(env, { area: body.city || 'Manuellt tillagda', leads: [{ ...body, source: 'manual', source_id: l.source_id }] });
     if (r.blocked) return json({ error: 'Salongen finns redan i listan som spärrad (nej tack, ring inte, fel i listan eller har hemsida): samma telefon eller samma namn på samma ort. Ångra spärren på den posten om det var fel.' }, 409);
     const id = await env.DB.prepare('SELECT id FROM leads WHERE source = ? AND source_id = ?').bind('manual', l.source_id).first('id');
