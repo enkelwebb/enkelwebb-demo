@@ -85,7 +85,7 @@ function makeContext(file, search = '') {
     // EW-RELEASE-WALK (2026-12-23): the server's day limit saved nothing and a retry fails until tomorrow, so the
     // customer is told that and given the mail and phone instead of 'vänta en stund och försök igen'
     ok(c.context.successes===0&&!c.context.busy&&!c.form.dataset.sending,file+': day limit stays on form');
-    ok(c.context.status.includes('inte skickad')&&c.context.status.includes('oliver@enkelwebben.se')&&c.context.status.includes('+46 72 213 26 87')
+    ok(c.context.status.includes('inte skickad')&&c.context.status.includes('enkelwebb@outlook.com')&&c.context.status.includes('+46 72 213 26 87')
       &&!/försök igen|skicka igen|hos oss/.test(c.context.status),file+': day limit says it was not sent and how to order instead');
     c=makeContext(file); c.context.fetch=async()=>({ok:false,status:500,json:async()=>({})});
     await c.context.submitOrder(c.event);

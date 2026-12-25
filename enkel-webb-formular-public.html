@@ -373,9 +373,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
 <main class="form-wrap">
   <h1 class="form-title">Beställ din hemsida</h1>
   <p class="form-subtitle">Fyll i formuläret nedan så återkommer vi inom 24 timmar. Inga konstigheter — bara det vi behöver för att bygga din sida.</p>
-  <p class="order-note">Du betalar först när du har godkänt förhandsvisningen. Beställningen blir bindande när du skickar formuläret och godkänner villkoren längst ner. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
+  <p class="order-note">Du betalar först när du har godkänt förhandsvisningen. Beställningen blir bindande när du skickar formuläret och godkänner villkoren längst ner. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>
   <p class="req-note">Fält märkta <b>*</b> måste fyllas i, och telefon eller e-post så att vi kan nå dig. Resten kan du lämna tomt och komplettera senare. Du ser pris och villkor längst ner innan du skickar.</p>
-  <noscript><p class="fsec-note">Formuläret behöver JavaScript för att fungera. Du kan också mejla din beställning till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p></noscript>
+  <noscript><p class="fsec-note">Formuläret behöver JavaScript för att fungera. Du kan också mejla din beställning till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p></noscript>
 
   <p class="fsec-note" id="draft-note" role="status" hidden>Vi har fyllt i det du skrev förut. Det ligger bara i den här fliken i din webbläsare och försvinner när du skickar eller stänger den. <button type="button" id="draft-reset">Töm och börja om</button></p>
 
@@ -511,7 +511,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <!-- ── 5. BILDER ── -->
     <div class="fsec" id="sec-imgs">
       <h2 class="fsec-title">Bilder och logotyp</h2>
-      <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>oliver@enkelwebben.se</strong> och skriv salongens namn i ämnesraden.</p>
+      <p class="fsec-note">Bilder och logotyp skickas separat via e-post efter att beställningen har mottagits. Skicka dem till <strong>enkelwebb@outlook.com</strong> och skriv salongens namn i ämnesraden.</p>
       <div style="font-size:0.82rem;color:var(--mid);margin-bottom:12px" id="q-bilder">Vill du använda egna bilder?</div>
       <div class="radio-opts" role="radiogroup" aria-labelledby="q-bilder">
         <label class="radio-opt"><input type="radio" name="bilder" value="Egna bilder skickas via e-post eller länk"/><div class="rdot"></div><span class="radio-opt-text">Ja — jag skickar egna bilder och/eller logotyp</span></label>
@@ -654,7 +654,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
     <div class="success-icon">✓</div>
     <h2 id="success-title" tabindex="-1">Tack för din beställning!</h2>
     <p>Vi har mottagit din beställning. Jag hör av mig inom 24 timmar, och förhandsvisningen kommer inom 48 timmar från att jag har allt underlag. Här är din kopia med det du beställde och villkoren. Spara den, för den går inte att öppna igen när du har stängt sidan.</p>
-    <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>
+    <p id="success-img" style="display:none">Glöm inte att mejla bilder och logotyp till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>
     <div class="receipt-actions">
       <button type="button" class="btn-add" id="receipt-save" onclick="saveReceipt()">Spara kopian</button>
       <button type="button" class="btn-add" onclick="window.print()">Skriv ut eller spara som PDF</button>
@@ -1582,7 +1582,7 @@ function receiptSections(payload) {
     { title: 'Medarbetare', rows: team },
     { title: 'Öppettider', rows: hours },
     { title: 'Villkor ' + val('villkorsversion'), text: terms },
-    { title: 'Säljare', text: 'EnkelWebben, Oliver Norr Wass (enskild firma)\nMjölnaregatan 16 lgh 2407, 461 32 Trollhättan\noliver@enkelwebben.se, +46 72 213 26 87' }
+    { title: 'Säljare', text: 'EnkelWebben, Oliver Norr Wass (enskild firma)\nMjölnaregatan 16 lgh 2407, 461 32 Trollhättan\nenkelwebb@outlook.com, +46 72 213 26 87' }
   ].filter(s => s.text || s.rows.length);
 }
 function showReceipt(payload) {
@@ -1663,13 +1663,13 @@ async function submitOrder(e) {
   } catch (err) {
     console.error('Inskicket misslyckades:', err);
     if (err.dayLimit) {
-      showStatus('<strong>Beställningen är inte skickad.</strong> Det har kommit många beställningar från din uppkoppling i dag, så formuläret tar inte emot fler just nu. Dina uppgifter finns kvar. Mejla i stället till <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a> eller ring <a href="tel:+46722132687">+46 72 213 26 87</a>, så tar vi emot beställningen.');
+      showStatus('<strong>Beställningen är inte skickad.</strong> Det har kommit många beställningar från din uppkoppling i dag, så formuläret tar inte emot fler just nu. Dina uppgifter finns kvar. Mejla i stället till <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a> eller ring <a href="tel:+46722132687">+46 72 213 26 87</a>, så tar vi emot beställningen.');
       setSending(false);
       form.dataset.sending = '';
       return;
     }
     if (err.refused) {
-      showStatus(`<strong>Beställningen är inte skickad än.</strong> ${esc(err.refused)} Ändra det och skicka igen. Dina uppgifter finns kvar. Fungerar det inte kan du mejla oss på <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.`);
+      showStatus(`<strong>Beställningen är inte skickad än.</strong> ${esc(err.refused)} Ändra det och skicka igen. Dina uppgifter finns kvar. Fungerar det inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
       setSending(false);
       form.dataset.sending = '';
       return;
@@ -1677,7 +1677,7 @@ async function submitOrder(e) {
     const why = err.fromServer
       ? 'Något gick fel hos oss. Vänta en stund och försök igen.'
       : 'Kontrollera din internetanslutning och försök igen.';
-    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Vi kunde inte bekräfta att beställningen kom fram. Dina uppgifter finns kvar. Du kan skicka igen: samma beställning räknas bara en gång. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.`);
+    showStatus(`<strong>Beställningen kunde inte skickas.</strong> ${why} Vi kunde inte bekräfta att beställningen kom fram. Dina uppgifter finns kvar. Du kan skicka igen: samma beställning räknas bara en gång. Fungerar det fortfarande inte kan du mejla oss på <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.`);
     setSending(false);
     form.dataset.sending = '';
   } finally {

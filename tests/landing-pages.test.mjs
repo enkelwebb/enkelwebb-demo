@@ -64,7 +64,7 @@ for (const p of PAGES) {
       'Förhandsvisning inom 48 h från komplett underlag', 'från ungefär 350 kr om året utan moms (pris i december 2026)',
       'EnkelWebben är en enskild firma i Trollhättan som drivs av Oliver Norr Wass, godkänd för F-skatt.',
       'Inga månadsavgifter till EnkelWebben', 'Oliver Norr Wass · enskild firma i Trollhättan · godkänd för F-skatt Ring Oliver: +46 72 213 26 87',
-      'Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring +46 72 213 26 87 eller mejla oliver@enkelwebben.se .',
+      'Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring +46 72 213 26 87 eller mejla enkelwebb@outlook.com .',
       'Företagsuppgifter: Oliver Norr Wass (enskild firma) · Godkänd för F-skatt · Mjölnaregatan 16 lgh 2407, 461 32 Trollhättan']) {
       assert.ok(t.includes(s), 'says: ' + s);
       assert.ok(text(index).includes(s), 'the front page still says: ' + s + ' (update the landing pages if it changed)');

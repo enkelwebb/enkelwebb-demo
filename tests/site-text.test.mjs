@@ -123,13 +123,13 @@ test('W56: Oliver and his phone on the first screen, what ordering means, no mon
   assert.ok(/\.hero-tel \{[^}]*min-height: 44px/.test(idx), 'hero tel link at least 44 px tall');
   assert.ok(/\.hero-actions \.text-link \{[^}]*min-height: 44px/.test(idx), '"Se mallarna" at least 44 px tall');
   const pricing = idx.match(/<section class="pricing"[^>]*>([\s\S]*?)<\/section>/)[1];
-  const order = '<p class="price-order">Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>';
+  const order = '<p class="price-order">Beställningen blir bindande när du skickar formuläret och godkänner villkoren. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>';
   assert.ok(pricing.includes(order), 'price section says when the order binds and how to ask first');
   assert.ok(pricing.indexOf(order) < pricing.indexOf('<strong>Du betalar först när du har godkänt förhandsvisningen</strong>'), 'right next to the pay-after-approval line');
   assert.ok(pricing.indexOf('Beställ premiumpaket') < pricing.indexOf(order), 'under the order buttons');
   assert.equal(pricing.split('Inga månadsavgifter till EnkelWebben').length - 1, 2, 'both price cards: no monthly fees');
   const form = read('enkel-webb-formular-public.html');
-  const note = '<p class="order-note">Du betalar först när du har godkänt förhandsvisningen. Beställningen blir bindande när du skickar formuläret och godkänner villkoren längst ner. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:oliver@enkelwebben.se">oliver@enkelwebben.se</a>.</p>';
+  const note = '<p class="order-note">Du betalar först när du har godkänt förhandsvisningen. Beställningen blir bindande när du skickar formuläret och godkänner villkoren längst ner. Vill du fråga något först? Ring <a href="tel:+46722132687">+46 72 213 26 87</a> eller mejla <a href="mailto:enkelwebb@outlook.com">enkelwebb@outlook.com</a>.</p>';
   assert.ok(form.includes(note) && form.indexOf(note) < form.indexOf('<p class="req-note">'), 'public form: the note sits at the top, under the intro');
   assert.ok(form.includes("querySelectorAll('.form-title, .form-subtitle, .order-note, .req-note')"), 'the note hides with the intro after sending');
   // The short lines must mean what the terms say.
