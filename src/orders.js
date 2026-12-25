@@ -33,7 +33,13 @@ const FIELD_NAME = /^[a-z0-9_-]{1,60}$/i;
 // EW-LOWS-REV0030 (2026-12-25): an http link is measured as the https address ew-deliver.mjs tries it as (its linkLength,
 // same rule), so a 500-character http link is refused here instead of being dropped as 501 at delivery.
 const linkLength = s => { let h = ''; try { const u = new URL(s); if (u.protocol === 'http:') u.protocol = 'https:'; h = u.href; } catch {} return Math.max(s.length, h.length); };
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// EW-ORDERS-EMAIL-REDOS (2026-12-25): was /^[^\s@]+@[^\s@]+\.[^\s@]+$/, where the part after '@' could swallow dots, so a
+// failing address was retried after every dot: quadratic (167 ms Worker CPU at the 20 000-char MAX_VALUE, any visitor's POST).
+// Same answers, one pass: after the domain's first character no dot until the first one, then the rest. And nothing over
+// 254 characters (RFC 5321, the longest address there is) reaches the regex at all. tests/redos-orders-email.test.mjs.
+export const EMAIL_MAX = 254;
+export const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
+export const okEmail = s => s.length <= EMAIL_MAX && EMAIL.test(s);
 
 // text = request-kroppen (application/x-www-form-urlencoded). Returnerar { order } | { spam: true } | { error, status }.
 export function parseOrder(text) {
@@ -59,7 +65,7 @@ export function parseOrder(text) {
   if (fields.some(([k, v]) => k.toLowerCase() === 'bokningslank' && linkLength(v.trim()) > BOOKING_MAX)) return { error: BOOKING_TOO_LONG, status: 400 };
   const email = get('epost'), phone = get('telefon');
   if (!email && !phone) return { error: 'Fyll i telefon eller e-post.', status: 400 };
-  if (email && !EMAIL.test(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };
+  if (email && !okEmail(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };
   return { order: { company: get('foretagsnamn').slice(0, 200), email: email.slice(0, 200), phone: phone.slice(0, 60), package: get('paket').slice(0, 80), fields } };
 }
 
