@@ -38,6 +38,8 @@
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;}
+/* EW-WEBKIT-BILDER-TAB: with keyboard focus scroll at once. WebKit animates the focus scroll under smooth, and a Tab that comes while it runs got no scroll at all (card left off screen). The scripts pass behavior:smooth themselves; a tap never matches :focus-visible on a card. */
+html:has(:focus-visible){scroll-behavior:auto;}
 body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;font-weight:300;min-height:100vh;}
 
 /* TOPBAR */
