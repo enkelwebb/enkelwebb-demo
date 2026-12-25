@@ -31,7 +31,8 @@
     body { background: var(--bg); color: var(--ink); font-family: 'Epilogue', sans-serif; font-size: 1rem; line-height: 1.6; overflow-x: hidden; }
     img { display: block; max-width: 100%; height: auto; }
     a { color: inherit; }
-    :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+    /* EW-A11Y-1225: two-tone focus ring (dark line, white edge) shows on light and dark backgrounds and on filled buttons; currentColor vanished on buttons whose text matches the page */
+    :focus-visible { outline: 3px solid #141210; outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
     .syne { font-family: 'Syne', sans-serif; font-weight: 500; letter-spacing: -0.03em; }
 
     nav.top { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; justify-content: space-between; align-items: baseline; gap: 24px;
