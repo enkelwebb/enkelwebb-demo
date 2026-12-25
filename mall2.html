@@ -22,6 +22,7 @@
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
+    /* Keyboard focus scrolls at once: a quick Tab during a smooth scroll left the focused item off screen (EW-SMOOTH-TAB-PAGES). */ html:has(:focus-visible){scroll-behavior:auto;}
 
     body {
       background: var(--bg);
