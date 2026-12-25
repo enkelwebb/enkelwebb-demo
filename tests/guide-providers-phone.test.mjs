@@ -2,31 +2,67 @@
 // the fixed table layout with overflow-wrap:anywhere broke 'STRATO.s/e', 'Loopia.s/e' and 'Hostinge/r', ran the LEVERANTÖR
 // and PRIS headings into each other ('LEVERANTÖRPRIS') and left the comment column one word per line (seen in the
 // picture walk). Under 601 px each provider is now a block: name (+ badge), then 'Pris:' and 'Kommentar:' lines from
-// data-label; the heading row stays for screen readers, visually hidden. Checked in Chrome and WebKit at 320/360/414/601/1280
-// with %LOCALAPPDATA%\Atlas\tmp\ew-picwalk-1157\elshot.mjs (no sideways scroll, no split words). Own file, run by ew-site-tests.
+// data-label; the heading row stays for screen readers, visually hidden.
+// EW-COLDREV-LOWS (2026-12-25, cold review LOW 6 + 7): display:block makes WebKit/VoiceOver stop reading it as a table, so
+// the markup now carries explicit table/rowgroup/row/columnheader/cell roles. The layout is measured in Chrome and WebKit
+// (this file used to check only the CSS text): fails on 9847701 (split names, headings run together) and on 107ddb1 (no
+// explicit roles). The browser part needs Playwright (tests/layout-browser.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { readPage, inBrowsers, open, skip } from './layout-browser.mjs';
 
-const h = fs.readFileSync(new URL('../leveransguide.html', import.meta.url), 'utf8');
-const table = h.slice(h.indexOf('<table class="providers">'), h.indexOf('</table>'));
-
-test('provider table: every price and comment cell carries its label', () => {
-  const rows = table.match(/<tr>\s*<td>[\s\S]*?<\/tr>/g) || [];
-  assert.equal(rows.length, 4, 'four providers');
+test('provider table: labels on every price and comment cell, explicit table roles', () => {
+  const h = readPage('leveransguide.html');
+  const table = h.slice(h.indexOf('<table class="providers"'), h.indexOf('</table>'));
+  assert.match(table, /^<table class="providers" role="table">/, 'table role kept when the table is display:block');
+  assert.equal((table.match(/<(thead|tbody) role="rowgroup">/g) || []).length, 2, 'row groups');
+  const rows = table.match(/<tr role="row">\s*<td[\s\S]*?<\/tr>/g) || [];
+  assert.equal(rows.length, 4, 'four providers, each a row');
   for (const r of rows) {
-    assert.equal((r.match(/<td data-label="Pris">/g) || []).length, 1, 'Pris label: ' + r.slice(0, 40));
-    assert.equal((r.match(/<td data-label="Kommentar">/g) || []).length, 1, 'Kommentar label: ' + r.slice(0, 40));
+    assert.equal((r.match(/<td role="cell"/g) || []).length, 3, 'three cells: ' + r.slice(0, 50));
+    assert.equal((r.match(/<td role="cell" data-label="Pris">/g) || []).length, 1, 'Pris label: ' + r.slice(0, 50));
+    assert.equal((r.match(/<td role="cell" data-label="Kommentar">/g) || []).length, 1, 'Kommentar label: ' + r.slice(0, 50));
   }
-  assert.match(table, /<thead>\s*<tr><th>Leverantör<\/th><th>Pris<\/th><th>Kommentar<\/th><\/tr>/, 'headings kept for wide screens and screen readers');
+  assert.match(table, /<thead role="rowgroup">\s*<tr role="row"><th role="columnheader">Leverantör<\/th><th role="columnheader">Pris<\/th><th role="columnheader">Kommentar<\/th><\/tr>/, 'headings kept for wide screens and screen readers');
 });
 
-test('provider table: blocks on phones, no mid-word breaking', () => {
-  const css = h.slice(0, h.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(!/\.providers td\{[^}]*overflow-wrap:anywhere/.test(css), 'no overflow-wrap:anywhere on the cells (split STRATO.s/e)');
-  assert.ok(!/\.providers\{table-layout:fixed;\}/.test(css), 'no fixed three-column layout on phones');
-  const m = css.match(/@media\(max-width:600px\)\{\s*\.providers,\.providers tbody,\.providers tr,\.providers td\{display:block;width:auto;\}([\s\S]*?)\n\}/);
-  assert.ok(m, 'cells become blocks under 601 px');
-  assert.match(m[1], /\.providers thead\{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect\(0 0 0 0\);/, 'heading row visually hidden, still read');
-  assert.match(m[1], /\.providers td\[data-label\]::before\{content:attr\(data-label\) ": ";/, 'Pris: / Kommentar: shown before the text');
+test('provider table in Chrome and WebKit: blocks on phones, whole names, hidden headings, a table in the accessibility tree', { skip, timeout: 170000 }, async () => {
+  const problems = [];
+  await inBrowsers(async (browser, name, base) => {
+    for (const w of [320, 360, 414, 601, 1280]) {
+      const { page, close } = await open(browser, base, '/leveransguide.html', w, 800, { isMobile: name === 'chrome' && w < 800 });
+      await page.evaluate(() => document.fonts.ready);
+      const r = await page.evaluate(() => {
+        const t = document.querySelector('.providers'), tr = t.getBoundingClientRect();
+        const lines = el => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set([...rg.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top / 6))).size; };
+        const names = [...t.querySelectorAll('tbody tr td:first-child')].map(td => ({ n: td.firstChild.textContent.trim(), lines: lines(td.firstChild) }));
+        const head = t.querySelector('thead').getBoundingClientRect();   // the th boxes keep their size, clipped by the thead
+        const cells = [...t.querySelectorAll('tbody td')].map(td => td.getBoundingClientRect());
+        return { names, headW: head.width, headH: head.height,
+          full: cells.every(b => Math.abs(b.width - tr.width) < 2), over: document.documentElement.scrollWidth - innerWidth,
+          label: t.querySelector('td[data-label]') ? getComputedStyle(t.querySelector('td[data-label]'), '::before').content : 'none' };
+      });
+      await close();
+      const phone = w < 601;
+      for (const n of r.names) if (n.lines > 1) problems.push(`${name} ${w}px: '${n.n}' split over ${n.lines} lines`);
+      if (r.over > 0) problems.push(`${name} ${w}px: ${r.over} px sideways scroll`);
+      if (phone && !r.full) problems.push(`${name} ${w}px: cells are not stacked full width`);
+      if (phone && (r.headW > 1 || r.headH > 1)) problems.push(`${name} ${w}px: heading row visible (${r.headW}x${r.headH})`);
+      if (phone && !/Pris/.test(r.label)) problems.push(`${name} ${w}px: no 'Pris:' label before the price (${r.label})`);
+      if (!phone && r.full) problems.push(`${name} ${w}px: wide screens should keep three columns`);
+    }
+    if (name === 'chrome') {   // Chrome's own accessibility tree at phone width (WebKit's is not reachable from here)
+      const { page, close } = await open(browser, base, '/leveransguide.html', 360, 800, { isMobile: true });
+      const cdp = await page.context().newCDPSession(page);
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      const count = role => nodes.filter(n => n.role && n.role.value === role).length;
+      const heads = nodes.filter(n => n.role?.value === 'columnheader').map(n => (n.name?.value || '').toLowerCase());
+      await close();
+      if (count('table') < 1) problems.push('chrome 360px: no table in the accessibility tree');
+      if (count('row') < 5) problems.push(`chrome 360px: ${count('row')} rows in the accessibility tree, want 5`);
+      if (count('cell') < 12) problems.push(`chrome 360px: ${count('cell')} cells in the accessibility tree, want 12`);
+      assert.deepEqual(heads, ['leverantör', 'pris', 'kommentar'], 'column headings in the accessibility tree');
+    }
+  });
+  assert.deepEqual(problems, [], problems.join('\n'));
 });

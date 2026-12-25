@@ -249,7 +249,11 @@
     @media (max-width: 379px) {
       .call-bar { padding-left: 12px; padding-right: 12px; }
       .call-bar .btn { padding-left: 10px; padding-right: 10px; }
-      .call-bar .btn-primary .call-main { gap: 6px; white-space: nowrap; }
+      .call-bar .btn-primary { padding-left: 6px; padding-right: 6px; }
+      /* EW-COLDREV-LOWS (2026-12-25): no hard nowrap. A number that does not fit (a foreign or hand-typed phone_display)
+         wraps in even halves inside the button instead of running off the screen; normal Swedish numbers fit on one line
+         from 300 px (tests/callbar-narrow.test.mjs measures it in Chrome and WebKit). */
+      .call-bar .btn-primary .call-main { gap: 6px; text-wrap: balance; overflow-wrap: anywhere; }
     }
     @media (max-width: 480px) {
       .demo-banner { font-size: 0.6875rem; }
