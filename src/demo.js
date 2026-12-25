@@ -535,7 +535,9 @@ function tradesPage(template, { name: rawName, city, street: rawStreet, postcode
   // (EW-DEMO-SWEEP 2026-12-23: 'Karta över Box 5038, Borlänge'; 12 of 999 pool leads have a box). The address text keeps it.
   // EW-WALK-TR-b: a floor or apartment ('Skolgatan 2 A vån 1') is left out of the map the same way (names.js mapStreet).
   const visit = mapStreet(street);
-  const mapQ = put(encodeURIComponent((visit ? `${visit}, ` : '') + String(city || '').trim() + ', Sverige'));
+  // toWellFormed: a lone surrogate (an emoji cut by an import's slice, a pasted edit) made encodeURIComponent throw and the
+  // demo answer 500 (EW-DEMO-THROWS 2026-12-25); it becomes U+FFFD in the query. Well-formed text is unchanged.
+  const mapQ = put(encodeURIComponent(((visit ? `${visit}, ` : '') + String(city || '').trim() + ', Sverige').toWellFormed()));
   // The map comes from Google first when the visitor presses 'Visa karta' (W29, 2026-12-21)
   sub(/<p class="map-ask-address">[^<]*<\/p>/, `<p class="map-ask-address">${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</p>`, 'map address');
   sub(/data-map="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `data-map="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
