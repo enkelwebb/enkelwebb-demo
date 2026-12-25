@@ -193,7 +193,8 @@ test('normDomain gives the same answer as before for every input (fixed cases an
   for (const v of fixed) assert.equal(S.normDomain(v), oldNormDomain(v), JSON.stringify(v));
   const parts = ['a', 'b', 'z9', '-', '.', '..', 'www.', 'www', 'xn--', 'se', '.se', '.com', 'ö', 'É', '_', '@', ':', ':80', '/', '//', '?', '#', 'http://', 'https://', 'ftp://',
     'HTTP://', ' ', '\t', ',', ';', '(', '"', "'", '`', '\\', '<', '%', '+', '[', ']', '1', '0'];
-  let seed = 12345; const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  // Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
+  let seed = 12345; const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
   for (let k = 0; k < 60000; k++) {
     let v = ''; const len = 1 + rnd(8);
     for (let j = 0; j < len; j++) v += parts[rnd(parts.length)];

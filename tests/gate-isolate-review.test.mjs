@@ -10,7 +10,8 @@ import * as Q from '../src/sequence.js';
 import * as S from '../src/suppress.js';
 
 let seed = 1;
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+// Math.imul: a plain * loses low bits past 2^53, so the sequence looped after 10 466 steps (S-TEST-RNG-LOWBITS).
+const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 2147483648; };
 const pick = a => a[Math.floor(rnd() * a.length)];
 const ORG = ['5591234567', '9691234567', '0000000000', '+5591234567', '5591234567\n', ' 5591234567', '５５９１２３４５６７', 5591234567, -0, 0, NaN,
   null, undefined, '', '559123-4567', '165591234567', 'SE559123456701', '55912345678', '5501234567', '٥٥٩١٢٣٤٥٦٧', '5591234567​', true];

@@ -26,7 +26,8 @@ const N = 40000;
 const FAST = 20;   // ms for one call at 40 000 chars (the old regexes took 330-1955 ms)
 
 let seed = 20261225;
-const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };
+// Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
+const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
 const gen = (alpha, max) => { let s = ''; const len = rnd(max + 1); for (let j = 0; j < len; j++) s += alpha[rnd(alpha.length)]; return s; };
 const ms = f => { const t0 = performance.now(); f(); return performance.now() - t0; };
 const SPACES = [' ', '\t', '\n', '\r', '\r\n', '\v', '\f', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿'];

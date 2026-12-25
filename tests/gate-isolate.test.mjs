@@ -125,13 +125,17 @@ function oldGateListRows(cols, rows, ctx) {
 
 // ---- made-up leads, with odd and missing values ----
 let seed = 1;
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+// Math.imul: a plain * loses low bits past 2^53, so the sequence looped after 10 466 steps (S-TEST-RNG-LOWBITS).
+const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 2147483648; };
 const pick = a => a[Math.floor(rnd() * a.length)];
 const luhn = base => { let s = 0; for (let j = 0; j < 9; j++) { const d = +base[j] * (j % 2 ? 1 : 2); s += d > 9 ? d - 9 : d; } return base + ((10 - s % 10) % 10); };
 const ORGS = n => [luhn('559' + String(100000 + n).slice(-6)), luhn('969' + String(200000 + n).slice(-6)), '559' + String(1000000 + n).slice(-7),
   luhn('559' + String(300000 + n).slice(-6)).replace(/^(\d{6})/, '$1-'), '16' + luhn('559' + String(400000 + n).slice(-6)), 'SE' + luhn('559' + String(500000 + n).slice(-6)) + '01',
   luhn('850' + String(600000 + n).slice(-6)), luhn('769' + String(700000 + n).slice(-6)), luhn('551' + String(800000 + n).slice(-6)), 5590000000 + n, null, undefined, '', 'okänt',
-  '559123', ' 5591234567 ', '５５９１２３４５６７'];
+  '559123', ' 5591234567 ', '５５９１２３４５６７',
+  // An org.nr on makeCtx's nej list (odd i: 100000 + i * 3). Without it only ~22 of 4 000 leads could hit 'nej tack sparat (org.nr)':
+  // 12 times in 120 000 with a fair generator; the old looping one gave 26 by chance (S-TEST-RNG-LOWBITS).
+  luhn('559' + String(100000 + (2 * (n % 20) + 1) * 3).slice(-6))];
 const EMAILS = n => [`info@firma-${n}.se`, `info@firma-${n % 7}.se`, `kontakt@held.se`, `bokning@sub.held.se`, `info@site-held.se`, `anna.svensson@firma-${n}.se`,
   `anna@firma-${n}.se`, `salong${n}@gmail.com`, ` INFO@Firma-${n}.SE `, `a"b@x${n}.se`, `info@frisör-${n}.se`, `info@www.firma-${n}.se`, 'info@x', '', null, undefined,
   0, `info@firma-${n}.se\n`, `hej@contacted-${n % 3}.se`, `info@nej-${n % 5}.se`, `info+tag@firma-${n}.se`, 'x@y@z.se'];

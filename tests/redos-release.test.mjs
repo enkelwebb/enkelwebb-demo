@@ -11,7 +11,8 @@ import { mapStreet } from '../src/names.js';
 
 // Seeded generator, so a failure can be replayed
 let seed = 20261225;
-const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };   // high bits: an LCG's low bits repeat with a short period
+// Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
+const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };   // high bits: an LCG's low bits repeat with a short period
 const SPACES = ['\t', '\n', '\v', '\f', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿'];
 function gen(pieces, count, maxParts = 14) {
   const out = [''];

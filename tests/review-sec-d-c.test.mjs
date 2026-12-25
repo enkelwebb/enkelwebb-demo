@@ -286,7 +286,8 @@ test('mailboxOf: the same answers as the regex form, for normal and odd addresse
   const fixed = ['info@firma.se', 'Info+nej@Firma.SE', ' salong.prick+x@gmail.com ', 's.a.l@googlemail.com', '+@x.se', 'a++b@x.se', 'a+b+c@x.se',
     'a+b\nc@x.se', 'a\n+b@x.se', 'a+b\rc+d@x.se', 'a+b c@x.se', 'a +b@x.se', '@x.se', 'x', '', null, 'a@b@c.se', 'a+@gmail.com', 'é+ö@x.se'];
   for (const v of fixed) assert.equal(SUP.mailboxOf(v), old(v), JSON.stringify(v));
-  let seed = 7; const r = n => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 8) % n; };
+  // Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
+  let seed = 7; const r = n => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n; };
   const ch = ['a', '.', '+', '\n', '\r', ' ', '@', 'B', ' ', '-'];
   for (let i = 0; i < 20000; i++) {
     let s = ''; for (let k = r(10); k; k--) s += ch[r(ch.length)];

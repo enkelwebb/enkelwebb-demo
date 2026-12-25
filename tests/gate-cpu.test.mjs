@@ -126,7 +126,8 @@ function org(i, pre = '559') {
   return base + ((10 - s % 10) % 10);
 }
 let seed = 20261223;
-const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+// Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
+const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
 const pick = a => a[rnd(a.length)];
 const randText = (pool, max) => { let s = ''; const n = rnd(max + 1); for (let i = 0; i < n; i++) s += pick(pool); return s; };
 const show = v => JSON.stringify(v, (k, x) => typeof x === 'string' && x.length > 120 ? x.slice(0, 120) + '...' : x);
