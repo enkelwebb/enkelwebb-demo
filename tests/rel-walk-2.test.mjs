@@ -30,7 +30,7 @@ function receiptFor(file, entries) {
   vm.runInContext(`const DAYS = ['Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag','Söndag'];
 const DAY_KEYS = ['mandag','tisdag','onsdag','torsdag','fredag','lordag','sondag'];
 let RECEIPT = [];
-${esc}${fn('receiptSections')}${fn('showReceipt')}
+${esc}${fn('dropKr')}${fn('plainPrice')}${fn('priceText')}${fn('receiptSections')}${fn('showReceipt')}
 showReceipt(payload); this.out = RECEIPT;`, ctx);
   return { sections: ctx.out, html: receipt.innerHTML };
 }

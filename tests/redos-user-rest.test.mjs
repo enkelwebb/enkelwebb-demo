@@ -93,7 +93,19 @@ function oldHoursLines(weekdayDescriptions) {
 }
 // The price fields' rule since EW-FORM-PRICE-QUIRKS (tests/form-price.test.cjs): a plain number loses its kr on focus and gets
 // ' kr' on blur; any other price is only trimmed. Written with the old kr regex, so the one-pass dropKr is still checked through them.
-const OLD_PLAIN = v => { const raw = v.trim().replace(/\s*kr$/i, '').trim(); return raw && !isNaN(raw.replace(/\s/g, '').replace(',', '.')) ? raw : ''; };
+// EW-PRICE-ONE-RULE (2026-12-25, tests/price-one-rule.test.cjs): a plain number is digits in one run or in groups of three, with an
+// optional ',decimals', and the whole kronor come out in groups of three; written here with split() instead of the forms' regex.
+const OLD_PLAIN = v => {
+  const raw = v.trim().replace(/\s*kr$/i, '').trim();
+  const [whole, dec, more] = raw.split(',');
+  if (more !== undefined || (dec !== undefined && !/^[0-9]+$/.test(dec))) return '';
+  const parts = whole.split(/\s+/);
+  if (!parts.every(p => /^[0-9]+$/.test(p)) || (parts[0].length > 1 && parts[0][0] === '0')) return '';
+  if (parts.length > 1 && (parts[0].length > 3 || parts.slice(1).some(p => p.length !== 3))) return '';
+  const d = parts.join(''), groups = [];
+  for (let i = d.length; i > 0; i -= 3) groups.unshift(d.slice(Math.max(0, i - 3), i));
+  return groups.join(' ') + (dec !== undefined ? ',' + dec : '');
+};
 const OLD_PRICE_FOCUS = v => OLD_PLAIN(v) || v.trim();
 const OLD_PRICE_BLUR = v => { const n = OLD_PLAIN(v); return n ? n + ' kr' : v.trim(); };
 

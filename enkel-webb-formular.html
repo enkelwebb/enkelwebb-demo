@@ -1137,9 +1137,18 @@ function dropKr(v) {
 // Spaces before and after are trimmed, and the preview follows the field on every edit and on blur.
 // Before: '99 kr ' showed '99 kr kr', 'gratis' showed 'gratis kr', 'från 300 kr' became 'från 300' after focus + blur,
 // and the preview waited for the next edit of the service name.
+// EW-PRICE-ONE-RULE (2026-12-25): the same rule for the field, the preview, the confirmation table and the delivered page
+// (vault scripts/ew-deliver.mjs has the same plainPrice). A plain Swedish number is digits, either in one run ('1200') or in
+// groups of three ('1 200'), with an optional ',decimals' ('450,5'); its kr comes off, the whole kronor are written in groups
+// of three ('1200' -> '1 200') and it reads 'N kr'. Anything else stays as written: before, isNaN let 'Infinity', '1e3',
+// '0x10' and '1,' through as numbers ('Infinity kr'), and the confirmation table and the delivered page used their own rules.
 function plainPrice(v) {   // the number without its 'kr', or '' when the price is text
-  const raw = dropKr(String(v || '').trim()).trim();
-  return raw && !isNaN(raw.replace(/\s/g,'').replace(',','.')) ? raw : '';
+  const m = /^(0|[1-9]\d*|[1-9]\d{0,2}(?:\s+\d{3})+)(,\d+)?$/.exec(dropKr(String(v || '').trim()).trim());
+  if (!m) return '';
+  const d = m[1].replace(/\s+/g, '');
+  let n = '';
+  for (let i = 0; i < d.length; i++) n += (i && (d.length - i) % 3 === 0 ? ' ' : '') + d[i];
+  return n + (m[2] || '');
 }
 function priceText(v) {    // what the field shows after editing and what the preview shows
   const n = plainPrice(v);
@@ -1606,7 +1615,7 @@ function receiptSections(payload) {
   });
   for (const [k, v] of payload.entries()) {
     let m;
-    if ((m = k.match(/^tjanst_(\d+)$/)) && String(v).trim()) services.push([String(v).trim(), [val('pris_' + m[1]), val('tid_' + m[1])].filter(Boolean).join(', ')]);
+    if ((m = k.match(/^tjanst_(\d+)$/)) && String(v).trim()) services.push([String(v).trim(), [priceText(val('pris_' + m[1])), val('tid_' + m[1])].filter(Boolean).join(', ')]);
     if ((m = k.match(/^team_namn_(\d+)$/)) && String(v).trim()) team.push([String(v).trim(), val('team_roll_' + m[1])]);
   }
   ['foretagsnamn','telefon','epost','adress','instagram','facebook','bokningslank','omrade','beskrivning','kansla','viktig_info','om_oss','behandlingar','bildlank','bildonskemal','referens','omdomen','ovrigt']
