@@ -69,8 +69,9 @@ body{background:var(--bg);color:var(--ink);font-family:'Epilogue',sans-serif;fon
 .pkg-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .pkg-card{position:relative;}
 .pkg-card input,.design-opt input,.color-opt input,.radio-opt input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;}
-/* EW-A11Y-1225: the hidden radio covers its whole card, so Tab scrolls the whole card (and its ring) into view, not just a 1 px corner */
-.pkg-card input,.design-opt input,.color-opt input,.radio-opt input{inset:0;width:100%;height:100%;margin:0;}
+/* EW-A11Y-1225: with keyboard focus the hidden radio covers its whole card, so Tab scrolls the whole card (and its ring) into view, not just a 1 px corner.
+   EW-A11Y-COLDREV: only with keyboard focus; a tap focuses the radio too, and a card-sized radio made Chrome scroll the page (up to 167 px) */
+.pkg-card input:focus-visible,.design-opt input:focus-visible,.color-opt input:focus-visible,.radio-opt input:focus-visible{inset:0;width:100%;height:100%;margin:0;}
 .pkg-card input:focus-visible+label,.design-opt input:focus-visible+label,.color-opt input:focus-visible+label,.radio-opt:has(input:focus-visible){outline:2px solid var(--green);outline-offset:2px;}
 .pkg-card label{display:block;border:1.5px solid var(--rule);background:var(--white);padding:20px 22px;cursor:pointer;transition:border-color 0.2s;position:relative;}
 .pkg-card input:checked+label{border-color:var(--ink);}
