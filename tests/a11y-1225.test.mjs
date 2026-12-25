@@ -58,7 +58,8 @@ test('order forms: a hidden radio covers its whole card, so Tab scrolls the card
     const h = read(f);
     const sel = '.pkg-card input,.design-opt input,.color-opt input,.radio-opt input';
     const first = h.indexOf(sel + '{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none;}');
-    const cover = h.indexOf(sel + '{inset:0;width:100%;height:100%;margin:0;}');
+    // EW-A11Y-COLDREV: covers the card only with keyboard focus (a tap on a half-visible card made Chrome scroll), tests/a11y-coldrev
+    const cover = h.indexOf(sel.split(',').map(s => s + ':focus-visible').join(',') + '{inset:0;width:100%;height:100%;margin:0;}');
     assert.ok(first > 0 && cover > first, f + ': the cover rule comes after the 1 px rule');
     for (const c of ['.pkg-card{position:relative;}', '.design-opt{position:relative;}', '.color-opt{position:relative;}', '.radio-opt{position:relative;']) assert.ok(h.includes(c), f + ': ' + c);
     assert.ok(h.includes('.pkg-card input:focus-visible+label'), f + ': the ring is still drawn on the card');
