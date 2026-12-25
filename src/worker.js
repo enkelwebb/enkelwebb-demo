@@ -187,16 +187,17 @@ async function login(req, env) {
   if (!sameOrigin(req)) return page('Ogiltig förfrågan.');
   const ipHash = (await sha256('ew-login|' + ipBucket(clientIp(req)))).slice(0, 24);
   const since = Date.now() - 15 * 60000;
-  const fails = await env.DB.prepare('SELECT COUNT(*) AS n FROM login_fail WHERE ip = ? AND ts > ?').bind(ipHash, since).first('n');
-  if (fails >= 8) return page('För många försök. Vänta 15 minuter och försök igen.');
   const text = await readCapped(req, 4096).catch(() => null);   // inloggningsformuläret är under 1 kB
   if (text == null) return page('Ogiltig förfrågan.');
+  // Each try takes its place first, in one statement (EW-SEC-1225): counting, checking and then writing the failure let
+  // tries sent at the same time all count before any wrote, so one connection could check as many passwords as it sent at
+  // once. The row stays as the failure; a right password clears them below. A refused try writes nothing.
+  const claim = await env.DB.prepare('INSERT INTO login_fail (ip, ts) SELECT ?, ? WHERE (SELECT COUNT(*) FROM login_fail WHERE ip = ? AND ts > ?) < 8')
+    .bind(ipHash, Date.now(), ipHash, since).run();
+  if (!(Number(claim && claim.meta && claim.meta.changes) > 0)) return page('För många försök. Vänta 15 minuter och försök igen.');
   const pw = String(new URLSearchParams(text).get('password') || '');
   const ok = safeEqual(await hmac('ew-pw-compare', pw), await hmac('ew-pw-compare', env.ADMIN_PASSWORD));
-  if (!ok) {
-    await env.DB.prepare('INSERT INTO login_fail (ip, ts) VALUES (?, ?)').bind(ipHash, Date.now()).run();
-    return page('Fel lösenord.');
-  }
+  if (!ok) return page('Fel lösenord.');
   await env.DB.prepare('DELETE FROM login_fail WHERE ip = ?').bind(ipHash).run();
   const exp = Date.now() + SESSION_DAYS * 86400000;
   return new Response(null, {
@@ -1012,8 +1013,16 @@ async function ensureDemo(env, lead, site, template) {
   let slug = demoSlug(lead.name);
   if (!slug) throw new HttpError(400, 'Namnet räcker inte till en adress.');
   renderDemoFor(await template(lead.kind), demoRowOf(lead, lead.city || lead.area));   // fel i mallen syns här, inte hos salongen
-  const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
-  if (taken && taken.lead_id !== id) slug = `${slug}-${id}`;
+  // The first address no other company holds: the name, then name-<id>, name-<id>-2 ... EW-SEC-1225: name-<id> was taken
+  // without a look, so a company whose own name gives that address ("Studio 54" next to "Studio" with id 54) lost its demo
+  // row to INSERT OR REPLACE and the link already mailed to it showed the other company.
+  const base = slug;
+  for (let n = 1; ; n++) {
+    const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
+    if (!taken || taken.lead_id === id) break;
+    if (n > 20) throw new HttpError(409, 'Ingen ledig adress för demosidan.');
+    slug = n === 1 ? `${base}-${id}` : `${base}-${id}-${n}`;
+  }
   await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
   const row = await env.DB.prepare('SELECT created FROM demos WHERE slug = ?').bind(slug).first();
   return { url: `${site}/demo/${slug}`, slug, created: row.created };
@@ -1647,10 +1656,12 @@ async function receiveOrder(req, env) {
   if (same) return json({ ok: true, id: same });
   // Spärr mot massinskick: nyckel = HMAC(dagens salt, IP). Saltet raderas efter ett dygn, sedan går nyckeln inte att koppla till IP.
   const ipKey = (await hmac(await daySalt(env, stockholmDay()), 'order|' + ipBucket(req.headers.get('cf-connecting-ip') || ''))).slice(0, 24);
-  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE ip_key = ? AND created >= datetime('now', '-1 day')").bind(ipKey).first('n');
-  if (n >= ORD.PER_IP_PER_DAY) return json({ error: 'Många beställningar från samma uppkoppling i dag.' }, 429);
-  const res = await env.DB.prepare('INSERT INTO orders (company, email, phone, package, fields, ip_key) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(o.company, o.email, o.phone, o.package, fields, ipKey).run();
+  // The count and the insert in one statement (EW-SEC-1225): counted first and inserted after, orders sent at the same time
+  // from one connection all passed the count (30 at once: 24 saved).
+  const res = await env.DB.prepare(`INSERT INTO orders (company, email, phone, package, fields, ip_key) SELECT ?, ?, ?, ?, ?, ?
+    WHERE (SELECT COUNT(*) FROM orders WHERE ip_key = ? AND created >= datetime('now', '-1 day')) < ?`)
+    .bind(o.company, o.email, o.phone, o.package, fields, ipKey, ipKey, ORD.PER_IP_PER_DAY).run();
+  if (!(Number(res && res.meta && res.meta.changes) > 0)) return json({ error: 'Många beställningar från samma uppkoppling i dag.' }, 429);
   return json({ ok: true, id: res.meta?.last_row_id ?? null });
 }
 async function api(req, env, path) {
