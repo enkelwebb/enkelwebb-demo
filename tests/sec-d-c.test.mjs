@@ -16,6 +16,7 @@ import { isLegalEntityNr } from '../src/leads.js';
 import { scbPage } from '../src/scb.js';
 import { makeWorld, SITE, TOKEN } from './testgap-world.mjs';
 import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
+import { seededRnd } from './seeded-rnd.mjs';
 
 // A valid AB org.nr (5591xxxxxx, Luhn check digit) for any i.
 function org(i) {
@@ -194,7 +195,7 @@ test('normDomain gives the same answer as before for every input (fixed cases an
   const parts = ['a', 'b', 'z9', '-', '.', '..', 'www.', 'www', 'xn--', 'se', '.se', '.com', 'ö', 'É', '_', '@', ':', ':80', '/', '//', '?', '#', 'http://', 'https://', 'ftp://',
     'HTTP://', ' ', '\t', ',', ';', '(', '"', "'", '`', '\\', '<', '%', '+', '[', ']', '1', '0'];
   // Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
-  let seed = 12345; const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
+  const rnd = seededRnd(12345);   // tests/seeded-rnd.mjs: same draws as before for n up to 32768, 30 bits above
   for (let k = 0; k < 60000; k++) {
     let v = ''; const len = 1 + rnd(8);
     for (let j = 0; j < len; j++) v += parts[rnd(parts.length)];

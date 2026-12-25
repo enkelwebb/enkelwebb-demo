@@ -9,6 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as ORD from '../src/orders.js';
+import { seededRnd } from './seeded-rnd.mjs';
 
 const OLD = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const base = { foretagsnamn: 'Salong Test AB', villkor_godkanda: 'ja', bestallning_bekraftad: 'ja', gdpr_godkand: 'ja', telefon: '070-000 00 00' };
@@ -61,9 +62,8 @@ test('same answer as the old regex on the edge list (up to 254 chars)', () => {
   }
 });
 
-let seed = 20261225;
 // Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
-const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
+const rnd = seededRnd(20261225);   // tests/seeded-rnd.mjs: same draws as before for n up to 32768, 30 bits above
 const ALPHA = ['a', 'b', 'å', '.', '.', '.', '@', '@', ' ', '\t', '\n', ' ', '　', '﻿', '-', '+', '_', '\0', '"', 'Ö'];
 
 test('same answer as the old regex on 30 000 generated inputs up to 254 chars', () => {

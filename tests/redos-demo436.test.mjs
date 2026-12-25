@@ -11,11 +11,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as L from '../src/linear.js';
 import { renderDemo, renderDemoFor, markExamples, templatePath } from '../src/demo.js';
+import { seededRnd } from './seeded-rnd.mjs';
 
 const OLD = /(<section class="booking-section">[^]*?<svg[^>]*><path[^>]*\/><\/svg>\s*<\/a>)/;
-let seed = 20261225;
 // Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
-const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
+const rnd = seededRnd(20261225);   // tests/seeded-rnd.mjs: same draws as before for n up to 32768, 30 bits above
 const SPACES = ['\t', '\n', '\v', '\f', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿'];
 const span = (re, s) => { const m = re.exec(s); return m ? [m.index, m.index + m[0].length] : null; };
 const N = 8000;

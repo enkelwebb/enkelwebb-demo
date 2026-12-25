@@ -12,10 +12,10 @@ import * as L from '../src/linear.js';
 import { displayStreet } from '../src/names.js';
 import { analyzeHtml } from '../src/leads.js';
 import { BOOKING_HOSTS } from '../src/booking-hosts.js';
+import { seededRnd } from './seeded-rnd.mjs';
 
-let seed = 20261226;
 // Math.imul: a plain * loses low bits past 2^53, so the sequence looped after a few hundred to 10 466 steps; high bits (>>> 16), the low ones repeat fast (S-TEST-RNG-LOWBITS).
-const rnd = n => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 16) % n; };
+const rnd = seededRnd(20261226);   // tests/seeded-rnd.mjs: same draws as before for n up to 32768, 30 bits above
 const SPACES = ['\t', '\n', '\v', '\f', '\r', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '　', '﻿'];
 // Characters that case folding could trip on (Kelvin sign, long s, dotted/dotless i), Swedish letters, an astral letter
 // (a surrogate pair, a letter for \p{L}), lone surrogates, non-\s look-alikes
