@@ -78,7 +78,8 @@ function ensureSchema(env) {
 }
 
 // ── Hjälpfunktioner ─────────────────────────────────────────
-class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+// retry = ett tillfälligt fel hos en tjänst utanför (inget svar, 5xx): nattens påfyllning försöker igen i stället för att stanna.
+class HttpError extends Error { constructor(status, msg, retry = false) { super(msg); this.status = status; this.retry = retry; } }
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 async function sha256(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
@@ -504,7 +505,7 @@ async function google(env, sku, path, { body, mask }) {
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
     });
-  } catch { throw new HttpError(502, 'Kunde inte nå Google. Försök igen.'); }
+  } catch { throw new HttpError(502, 'Kunde inte nå Google. Försök igen.', true); }
   const d = await res.json().catch(() => ({}));
   if (res.ok) return d;
   await giveBack(env, sku); // misslyckade anrop debiteras inte av Google
@@ -513,7 +514,7 @@ async function google(env, sku, path, { body, mask }) {
   if (res.status === 404 || st === 'NOT_FOUND') throw new HttpError(404, 'Google hittar inte salongen längre. Den kan ha stängt eller flyttat.');
   if (res.status === 403 || st === 'PERMISSION_DENIED') throw new HttpError(502, 'Google nekade nyckeln. Kontrollera att "Places API (New)" är aktiverat och att nyckeln får använda det.');
   if (res.status === 400) throw new HttpError(502, 'Google förstod inte frågan: ' + String(d.error?.message || '').slice(0, 160));
-  throw new HttpError(502, 'Google svarade med fel ' + res.status + '. Försök igen om en stund.');
+  throw new HttpError(502, 'Google svarade med fel ' + res.status + '. Försök igen om en stund.', res.status >= 500);
 }
 
 function cleanPlace(x) {
@@ -661,6 +662,12 @@ async function googleFindSite(env, body) {
       out.found++; out.checked++;
     } catch (e) {
       if (e instanceof HttpError && e.status === 429) { out.stopped = e.message; break; } // gränsen nådd: resten väntar till i morgon
+      // Google känner inte längre till salongen (404): räknas som kontrollerad utan träff, resten går vidare. Förut stoppade
+      // en enda sådan salong Google för hela natten, och samma salong låg först igen nästa natt (EW-BUILD-TWIN, 2026-12-26).
+      if (e instanceof HttpError && e.status === 404) {
+        await env.DB.prepare("UPDATE leads SET google_checked_at = datetime('now') WHERE id = ?").bind(row.id).run();
+        out.noPlace++; out.checked++; continue;
+      }
       throw e;
     }
   }
@@ -1100,8 +1107,9 @@ async function refillTick(env, now = new Date()) {
     try {
       const r = await googleFindSite(env, { ids: googleTodo });
       st.google += r.checked || 0;
+      st.googleFails = 0;
       if (r.stopped) st.googleStop = r.stopped;   // gränsen nådd: resten väntar till nästa natt
-    } catch (e) { st.googleStop = String(e.message || e).slice(0, 200); }
+    } catch (e) { st = R.afterGoogleError(st, e, s); }   // tillfälligt fel: nästa körning försöker igen; annars nästa natt
   } else if (act.action === 'scb') {
     const c = R.combo(st.doneAt ? 0 : st.pos, s);
     try {

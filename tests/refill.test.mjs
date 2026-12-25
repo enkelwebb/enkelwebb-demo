@@ -15,6 +15,7 @@ registerHooks({
   },
 });
 const R = await import('../src/refill.js');
+const Q = await import('../src/sequence.js');
 const worker = (await import('../src/worker.js')).default;
 const logged = []; console.error = (...a) => logged.push(a);
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }; const ok = (v, m) => { assert.ok(v, m); n++; };
@@ -118,7 +119,12 @@ globalThis.fetch = async (url, init = {}) => {
     if (net.pageMode === 'down') throw new TypeError('fetch failed');
     return Response.json(PAGES[m[1] + ':' + (u.searchParams.get('cursorId') || '')] || { jes: [], pagination: { hasMore: false } });
   }
-  if (u.host === 'google.test') { net.google.push(u.pathname); return Response.json({ places: [] }); }
+  if (u.host === 'google.test') {
+    net.google.push(u.pathname);
+    if (net.googleDown) return Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
+    if (net.googleGone && u.pathname.startsWith('/v1/places/' + net.googleGone)) return Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 });
+    return Response.json({ places: [] });
+  }
   net.sites++; return new Response('nf', { status: 404 });   // every guessed website: not found
 };
 await worker.fetch(new Request('https://enkelwebben.se/admin'), env, {});   // creates the schema
@@ -216,6 +222,36 @@ ok(/gräns/i.test(state().googleStop || ''), 'stop saved: ' + state().googleStop
 const b5 = net.scb.length;
 await tick('2026-12-27T00:10:00Z', gEnv);
 ok(net.scb.length > b5, 'SCB goes on while Google waits for tomorrow');
+
+// EW-BUILD-TWIN (2026-12-26): one salon Google no longer knows (404 on its saved place) is checked and skipped; it does
+// not stop Google for the night, and it can't jam the same first place every night after.
+const gTodo = () => db.prepare(`SELECT id, email FROM leads WHERE source = 'scb' AND chain = 0 AND web_checked_at IS NOT NULL
+  AND web_status IN ('none', 'possible') AND google_checked_at IS NULL ORDER BY coalesce(score, 0) DESC, id`).all().filter(r => !Q.personalAddress(r.email));
+const gReset = () => { db.prepare(`UPDATE leads SET google_checked_at = NULL, web_status = 'none', web_checked_at = datetime('now'), web_info = '{"v":${CHECK_V}}' WHERE source = 'scb'`).run(); db.prepare('DELETE FROM google_usage').run(); };
+gReset();
+ok(gTodo().length >= 4, 'enough leads for the Google cases: ' + gTodo().length);
+const gone = gTodo()[0].id, PID = 'ChIJgoneplace0001';
+db.prepare('UPDATE leads SET place_id = ? WHERE id = ?').run(PID, gone);
+net.googleGone = PID;
+await tick('2026-12-28T00:00:00Z', gEnv);
+ok(!state().googleStop, 'a 404 for one salon does not stop Google: ' + state().googleStop);
+ok(db.prepare('SELECT google_checked_at FROM leads WHERE id = ?').get(gone).google_checked_at, 'the salon Google lost counts as checked');
+eq(db.prepare("SELECT count(*) c FROM leads WHERE google_checked_at IS NOT NULL").get().c, 3, 'the other two in the tick were checked too');
+net.googleGone = null;
+
+// A passing Google failure (503, no answer) waits for the next tick; only three failures in a row stop it for the night.
+gReset(); db.prepare("DELETE FROM meta WHERE k = 'refill_state'").run();
+net.googleDown = true;
+await tick('2026-12-29T00:00:00Z', gEnv);
+ok(!state().googleStop && state().googleFails === 1, 'one 503: Google is tried again next tick: ' + JSON.stringify([state().googleStop, state().googleFails]));
+net.googleDown = false;
+await tick('2026-12-29T00:05:00Z', gEnv);
+eq(db.prepare("SELECT count(*) c FROM leads WHERE google_checked_at IS NOT NULL").get().c, 3, 'Google is back: the next tick checks three');
+eq(state().googleFails, 0, 'a good tick clears the failure count');
+net.googleDown = true;
+await night('2026-12-29T00:10:00Z', 3, gEnv);
+ok(/Google/.test(state().googleStop || ''), 'three failures in a row: stop for the night: ' + state().googleStop);
+net.googleDown = false;
 
 // Read-only views: admin API and the stats API (token) show the state.
 const login = await worker.fetch(new Request('https://enkelwebben.se/admin/login', { method: 'POST', body: new URLSearchParams({ password: 'test-losenord-123' }) }), env, {});

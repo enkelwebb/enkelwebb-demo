@@ -18,6 +18,7 @@ export const REFILL_DEFAULTS = {
   restartDays: 30,        // after the last group, start over this many days later (new companies, new restrictions)
   scbRetryMin: 15,        // a passing SCB failure (no answer, 5xx, unreadable page): try the same page again this much later
   scbMaxFails: 3,         // ...and stop for the night at this many failures in a row
+  googleMaxFails: 3,      // a passing Google failure (no answer, 5xx): the next tick tries again; stop for the night at this many in a row
   niches: ['96210', '96220', '43210', '43221', '43341'],
   groups: [
     { '2181': 'Sandviken', '2180': 'Gävle', '1488': 'Trollhättan', '1487': 'Vänersborg' },
@@ -43,14 +44,23 @@ export const comboCount = s => s.niches.length * s.groups.length;
 
 export const inWindow = (time, s) => (s.from <= s.to ? time >= s.from && time < s.to : time >= s.from || time < s.to);
 
-// state = { pos, cursor, doneAt, night, pages, added, verified, google, googleStop, stop, scbFails, scbRetryAt, scbError }
-export function freshState() { return { pos: 0, cursor: null, doneAt: null, night: null, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, stop: null, scbFails: 0, scbRetryAt: null, scbError: null }; }
+// state = { pos, cursor, doneAt, night, pages, added, verified, google, googleStop, googleFails, googleError, stop, scbFails, scbRetryAt, scbError }
+export function freshState() { return { pos: 0, cursor: null, doneAt: null, night: null, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, googleFails: 0, googleError: null, stop: null, scbFails: 0, scbRetryAt: null, scbError: null }; }
 
 // A new night resets the night counters (not the rotation).
 export function startNight(state, date) {
   const st = { ...freshState(), ...(state || {}) };
   if (st.night === date) return st;
-  return { ...st, night: date, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, stop: null, scbFails: 0, scbRetryAt: null, scbError: null };
+  return { ...st, night: date, pages: 0, added: 0, verified: 0, google: 0, googleStop: null, googleFails: 0, googleError: null, stop: null, scbFails: 0, scbRetryAt: null, scbError: null };
+}
+
+// A Google step that threw. A passing failure (err.retry: no answer, 5xx) leaves Google on, so the next tick tries again;
+// anything else, or googleMaxFails in a row, stops Google for the night (SCB goes on). (EW-BUILD-TWIN, 2026-12-26)
+export function afterGoogleError(state, err, s) {
+  const msg = String((err && err.message) || err).slice(0, 200);
+  const fails = (state.googleFails || 0) + 1;
+  if (!(err && err.retry) || fails >= s.googleMaxFails) return { ...state, googleFails: fails, googleError: msg, googleStop: msg };
+  return { ...state, googleFails: fails, googleError: msg };
 }
 
 // What to do this tick. facts = { time, date, now (ms), waiting, target, unverified, googleTodo, googleOn, scbOn }
