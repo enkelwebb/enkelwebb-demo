@@ -66,7 +66,9 @@ export function parseOrder(text) {
   const email = get('epost'), phone = get('telefon');
   if (!email && !phone) return { error: 'Fyll i telefon eller e-post.', status: 400 };
   if (email && !okEmail(email)) return { error: 'E-postadressen ser inte rätt ut.', status: 400 };
-  return { order: { company: get('foretagsnamn').slice(0, 200), email: email.slice(0, 200), phone: phone.slice(0, 60), package: get('paket').slice(0, 80), fields } };
+  // email: okEmail already capped it at EMAIL_MAX, so it is stored whole. EW-EMAIL-200 (2026-12-25): it was .slice(0, 200),
+  // so a 201-254 char address was accepted and saved cut off (tests/email-200.test.mjs).
+  return { order: { company: get('foretagsnamn').slice(0, 200), email, phone: phone.slice(0, 60), package: get('paket').slice(0, 80), fields } };
 }
 
 // Raden från D1 -> det adminpanelen visar.
