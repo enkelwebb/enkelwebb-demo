@@ -1016,14 +1016,18 @@ async function ensureDemo(env, lead, site, template) {
   // The first address no other company holds: the name, then name-<id>, name-<id>-2 ... EW-SEC-1225: name-<id> was taken
   // without a look, so a company whose own name gives that address ("Studio 54" next to "Studio" with id 54) lost its demo
   // row to INSERT OR REPLACE and the link already mailed to it showed the other company.
+  // Look and write in one statement (EW-SEC-COLDREV): looked up first and written after with INSERT OR REPLACE, two companies
+  // with the same name given a demo at the same moment both found the address free and the second took the first's row.
+  // The write lands only on a free address or this company's own (old) row; another company's row is left and the next is tried.
   const base = slug;
   for (let n = 1; ; n++) {
-    const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
-    if (!taken || taken.lead_id === id) break;
+    const put = await env.DB.prepare(`INSERT INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)
+      ON CONFLICT(slug) DO UPDATE SET name = excluded.name, city = excluded.city, created = datetime('now') WHERE demos.lead_id = excluded.lead_id`)
+      .bind(slug, id, lead.name, lead.city || lead.area || '').run();
+    if (Number(put && put.meta && put.meta.changes) > 0) break;
     if (n > 20) throw new HttpError(409, 'Ingen ledig adress för demosidan.');
     slug = n === 1 ? `${base}-${id}` : `${base}-${id}-${n}`;
   }
-  await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
   const row = await env.DB.prepare('SELECT created FROM demos WHERE slug = ?').bind(slug).first();
   return { url: `${site}/demo/${slug}`, slug, created: row.created };
 }

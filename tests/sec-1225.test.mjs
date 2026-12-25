@@ -127,3 +127,21 @@ test('S3: thirty orders sent at once from one connection: at most 5 are saved', 
   const r = await (await orderFrom({ ...form, ovrigt: 'id' }, '203.0.113.53')).json();
   assert.ok(Number.isInteger(r.id) && r.id > 0, 'the answer carries the new order id');
 });
+
+// Cold review of S1 (EW-SEC-COLDREV, 2026-12-25): the free address was looked up first and written later with INSERT OR
+// REPLACE, so two companies with the same name given a demo at the same moment (the admin's button while the 5-minute job
+// sends) both found 'studio' free and the second write took the first company's row: its mailed link showed the other one.
+test('S1 review: two same-name companies given a demo at once never share or overwrite one address', async () => {
+  db.exec('DELETE FROM demos; DELETE FROM leads');
+  addLead(11, 'Studio', 'Gävle');
+  addLead(12, 'Studio', 'Luleå');
+  lag = 1;
+  const [a, b] = await Promise.all([admin('leads/11/demo'), admin('leads/12/demo')]);
+  lag = 0;
+  assert.equal(a.status, 200); assert.equal(b.status, 200);
+  assert.notEqual(a.body.slug, b.body.slug, 'each company gets its own address');
+  assert.equal(db.prepare('SELECT lead_id FROM demos WHERE slug = ?').get(a.body.slug).lead_id, 11);
+  assert.equal(db.prepare('SELECT lead_id FROM demos WHERE slug = ?').get(b.body.slug).lead_id, 12);
+  assert.match(await page(a.body.slug), /Gävle/);
+  assert.match(await page(b.body.slug), /Luleå/);
+});
