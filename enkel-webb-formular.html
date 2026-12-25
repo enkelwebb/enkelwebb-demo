@@ -1103,7 +1103,7 @@ function addService(name='', price='', duration='') {
   row.id = `svc-${id}`;
   row.innerHTML = `
     <input aria-label="Tjänst ${id}" type="text" name="tjanst_${id}" value="${esc(name)}" placeholder="Tjänstens namn" oninput="updatePreviewSvcs()"/>
-    <input aria-label="Pris för tjänst ${id}" inputmode="decimal" type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)"/>
+    <input aria-label="Pris för tjänst ${id}" inputmode="decimal" type="text" name="pris_${id}" value="${esc(price)}" placeholder="Pris" class="price-field" onfocus="priceFocus(this)" onblur="priceBlur(this)" oninput="updatePreviewSvcs()"/>
     <select aria-label="Tid för tjänst ${id}" name="tid_${id}">${buildDurationOptions(duration)}</select>
     <button type="button" class="btn-remove" aria-label="Ta bort tjänst ${id}" onclick="removeService(${id})">×</button>`;
   document.getElementById('svc-list').appendChild(row);
@@ -1125,15 +1125,27 @@ function dropKr(v) {
   while (p > 0 && /\s/.test(v.charAt(p - 1))) p--;
   return v.slice(0, p);
 }
+// EW-FORM-PRICE-QUIRKS (2026-12-25): one rule for the price field and the preview. A plain number ('450', '1 200', '450,5',
+// with or without its 'kr') reads 'N kr', and loses the 'kr' only while it is being edited. Any other price ('gratis',
+// 'från 300 kr', 'ca 500 kr', 'kr 450') stays as the customer wrote it: no 'kr' added, none taken away, none doubled.
+// Spaces before and after are trimmed, and the preview follows the field on every edit and on blur.
+// Before: '99 kr ' showed '99 kr kr', 'gratis' showed 'gratis kr', 'från 300 kr' became 'från 300' after focus + blur,
+// and the preview waited for the next edit of the service name.
+function plainPrice(v) {   // the number without its 'kr', or '' when the price is text
+  const raw = dropKr(String(v || '').trim()).trim();
+  return raw && !isNaN(raw.replace(/\s/g,'').replace(',','.')) ? raw : '';
+}
+function priceText(v) {    // what the field shows after editing and what the preview shows
+  const n = plainPrice(v);
+  return n ? n + ' kr' : String(v || '').trim();
+}
 function priceFocus(el) {
-  // strip kr on focus
-  el.value = dropKr(el.value).trim();
+  // a plain number loses its kr while it is edited; text stays as written
+  el.value = plainPrice(el.value) || el.value.trim();
 }
 function priceBlur(el) {
-  const raw = dropKr(el.value).trim();
-  if (raw && !isNaN(raw.replace(/\s/g,'').replace(',','.'))) {
-    el.value = raw + ' kr';
-  }
+  el.value = priceText(el.value);
+  updatePreviewSvcs();
 }
 
 function updatePreviewSvcs() {
@@ -1151,7 +1163,7 @@ function updatePreviewSvcs() {
     const priceEl = row.querySelectorAll('input[type="text"]')[1];
     const timeEl = row.querySelector('select');
     const name = nameEl?.value.trim();
-    const price = priceEl ? dropKr(priceEl.value).trim() : undefined;
+    const price = priceEl ? priceText(priceEl.value) : '';
     const time = timeEl?.value || '';
     if (!name) return;
     const div = document.createElement('div');
@@ -1160,7 +1172,7 @@ function updatePreviewSvcs() {
     div.style.borderRight = `1px solid ${isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)'}`;
     div.innerHTML = `
       <div class="mini-svc-name" style="font-family:${f.body}">${esc(name)}</div>
-      <div class="mini-svc-price" style="color:${t.accent};font-family:${f.head}">${price ? esc(price)+' kr' : ''}</div>
+      <div class="mini-svc-price" style="color:${t.accent};font-family:${f.head}">${price ? esc(price) : ''}</div>
       ${time ? `<div class="mini-svc-time" style="color:${t.mid}">${time}</div>` : ''}`;
     container.appendChild(div);
     count++;

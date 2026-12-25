@@ -90,8 +90,11 @@ function oldHoursLines(weekdayDescriptions) {
   }
   return out;
 }
-const OLD_PRICE_FOCUS = v => v.replace(/\s*kr$/i, '').trim();
-const OLD_PRICE_BLUR = v => { const raw = v.replace(/\s*kr$/i, '').trim(); return raw && !isNaN(raw.replace(/\s/g, '').replace(',', '.')) ? raw + ' kr' : v; };
+// The price fields' rule since EW-FORM-PRICE-QUIRKS (tests/form-price.test.cjs): a plain number loses its kr on focus and gets
+// ' kr' on blur; any other price is only trimmed. Written with the old kr regex, so the one-pass dropKr is still checked through them.
+const OLD_PLAIN = v => { const raw = v.trim().replace(/\s*kr$/i, '').trim(); return raw && !isNaN(raw.replace(/\s/g, '').replace(',', '.')) ? raw : ''; };
+const OLD_PRICE_FOCUS = v => OLD_PLAIN(v) || v.trim();
+const OLD_PRICE_BLUR = v => { const n = OLD_PLAIN(v); return n ? n + ' kr' : v.trim(); };
 
 // ── timing: red on the old code, green now ──
 test('the attack strings at 40 000 chars run fast (each under 20 ms)', () => {
@@ -229,7 +232,7 @@ for (const f of FORMS) {
     count(f + ' townOf', inputs.length);
   });
 
-  test(`${f}: dropKr gives what v.replace(/\\s*kr$/i, "") gave, and the price fields act as before`, () => {
+  test(`${f}: dropKr gives what v.replace(/\\s*kr$/i, "") gave, and the price fields follow the price rule`, () => {
     const edge = ['', 'k', 'r', 'kr', 'KR', 'Kr', 'kR', ' kr', '350 kr', '350kr', '350  kr', '350\tkr', '350\r\nkr', '350 kr ', '350 kr\n',
       '350 krr', '350 kkr', 'kr kr', ' kr kr', 'Kr', 'kʀ', '350 kr', '350　kr', '350﻿kr', '350​kr', '350 Ö kr',
       '😀 kr', '\udc00kr', ' '.repeat(N) + 'a', ' '.repeat(N) + 'kr', ' '.repeat(N), LONG(' kr'), LONG('kr ') + 'kr'];
