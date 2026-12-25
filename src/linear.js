@@ -295,3 +295,62 @@ export function bookingNoteSpan(h) {
   }
   return null;
 }
+
+// ── EW-REDOS-USER-REST (Atlas, 2026-12-25): visitor and outside-service text on the release's live paths ──
+// Same rules as above; tests/redos-user-rest.test.mjs runs each old regex as the oracle.
+
+// path.replace(/\/+$/, '')   (recordHit: the visit beacon's path)
+export function dropEndSlashes(s) {
+  let e = s.length;
+  while (e > 0 && s.charCodeAt(e - 1) === 0x2f) e--;
+  return s.slice(0, e);
+}
+
+// s.replace(/\s*[–-]\s*/g, '–')   (hoursLines: Google's opening hours)
+export function joinDashes(s) {
+  let out = '', i = 0;
+  const n = s.length, dash = j => { const c = s.charCodeAt(j); return c === 0x2d || c === 0x2013; };
+  while (i < n) {
+    let e = i;
+    while (e < n && isSpace(s, e)) e++;
+    if (e < n && dash(e)) {
+      e++;
+      while (e < n && isSpace(s, e)) e++;
+      out += '–';
+      i = e;
+    } else if (e > i) {
+      out += s.slice(i, e);                        // a space run with no dash after it: no start inside it matches either
+      i = e;
+    } else {
+      out += s[i];
+      i++;
+    }
+  }
+  return out;
+}
+
+// /\b(401|403)\b|auth|unauthori[sz]ed|forbidden|credentials|sender.*not.*(allowed|verified)/i.test(s)   (isAuthError)
+// 'unauthorised' and 'unauthorized' hold 'auth', so that part never changes the answer. '.' stops at a line end, so the
+// last part is: one line holds 'sender', later 'not', later 'allowed' or 'verified'; the first 'sender' and the first
+// 'not' after it on that line are the best choice, so each line is read once.
+const isWordChar = c => (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c === 0x5f;
+export function authErrorText(s, lo = asciiLower(s)) {
+  if (lo.includes('auth') || lo.includes('forbidden') || lo.includes('credentials')) return true;
+  const n = lo.length;
+  for (let i = lo.indexOf('40'); i >= 0; i = lo.indexOf('40', i + 1)) {
+    const c = lo.charCodeAt(i + 2);
+    if ((c === 0x31 || c === 0x33) && !(i > 0 && isWordChar(lo.charCodeAt(i - 1))) && !isWordChar(lo.charCodeAt(i + 3))) return true;
+  }
+  const not = forward(lo, 'not'), allowed = forward(lo, 'allowed'), verified = forward(lo, 'verified');
+  let end = -1;                                    // the line end after the current 'sender'
+  for (let i = lo.indexOf('sender'); i >= 0 && end < n; i = lo.indexOf('sender', end + 1)) {
+    if (end < i) { end = i; while (end < n && !isLineEnd(lo.charCodeAt(end))) end++; }
+    const j = not(i + 6);
+    if (j < 0) return false;                       // no 'not' after this 'sender': none after a later one either
+    if (j >= end) continue;                        // not on this line: try the next line's 'sender'
+    const a = allowed(j + 3), v = verified(j + 3);
+    if ((a >= 0 && a < end) || (v >= 0 && v < end)) return true;
+    if (a < 0 && v < 0) return false;
+  }
+  return false;
+}

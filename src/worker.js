@@ -16,7 +16,7 @@ import * as ORD from './orders.js';
 import * as MH from './mailhost.js';
 import * as SUP from './suppress.js';
 import { netBudget, netOf, netLeft, isNetLimit, NetBudgetError, NET_BUDGET } from './netbudget.js';
-import { cutPathTail } from './linear.js';
+import { cutPathTail, dropEndSlashes } from './linear.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -249,7 +249,7 @@ async function recordHit(req, env, text) {
   if (!/^\/[\w\-./]*$/.test(path)) return;
   if (path === '/index.html' || path === '/index') path = '/';
   path = path.replace(/\.html$/, '');
-  if (path.startsWith('/demo/')) path = path.replace(/\/+$/, ''); // samma demo med eller utan / på slutet
+  if (path.startsWith('/demo/')) path = dropEndSlashes(path); // samma demo med eller utan / på slutet
   const ev = ['pv', 'order', 'tel', 'mail'].includes(d.e) ? d.e : 'pv';
   let ref = '';
   try {
