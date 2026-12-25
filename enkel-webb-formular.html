@@ -933,10 +933,25 @@ function updatePreview() {
 // ══════════════════════════════════════════
 // Orten i förhandsvisningens överrad kommer från adressfältet ("Gatan 1, 123 45 Ort"). Okänd ort = ingen rad.
 // W54b, 2026-12-22: förut stod det ett påhittat grundår och en påhittad ort om kundens eget företag.
+// EW-REDOS-USER-REST (2026-12-25): s.match(/\d{3}\s?\d{2}\s+([^\d,]+)$/) in one pass. The regex tried every start of a
+// long address (1.2 s at 40 000 chars); this gives the same match as [its start, the start of $1], or null.
+// The town and the spaces before it hold no digit or comma, so they are everything after the last digit or comma (L),
+// and the zip's last digit is just before L: the match can only start at L-6 ('123 45') or L-5 ('12345').
+function zipTownSpan(s) {
+  const n = s.length, sp = i => /\s/.test(s.charAt(i)), dg = i => { const c = s.charCodeAt(i); return c >= 48 && c <= 57; };
+  let L = n;
+  while (L > 0 && !dg(L - 1) && s.charCodeAt(L - 1) !== 44) L--;
+  if (L < 5 || !dg(L - 1) || !sp(L)) return null;
+  let e = L;
+  while (e < n && sp(e)) e++;
+  if (e === n) { if (n - L < 2) return null; e = n - 1; }   // only spaces after the zip: the town is the last one
+  if (L >= 6 && dg(L - 6) && dg(L - 5) && dg(L - 4) && sp(L - 3) && dg(L - 2)) return [L - 6, e];
+  return dg(L - 5) && dg(L - 4) && dg(L - 3) && dg(L - 2) ? [L - 5, e] : null;
+}
 function townOf(adress) {
   const s = String(adress || '').trim();
-  const zip = s.match(/\d{3}\s?\d{2}\s+([^\d,]+)$/);
-  if (zip) return zip[1].trim();
+  const zip = zipTownSpan(s);
+  if (zip) return s.slice(zip[1]).trim();
   const parts = s.split(',').map(p => p.trim()).filter(Boolean);
   const last = parts.length > 1 ? parts[parts.length - 1] : '';
   return /\d/.test(last) ? '' : last;
@@ -1101,12 +1116,21 @@ function removeService(id) {
 }
 
 // Kr suffix on price fields
+// EW-REDOS-USER-REST (2026-12-25): v.replace(/\s*kr$/i, '') in one pass (the regex tried every start of a long space run:
+// 1 s at 40 000 chars). 'kr' in any case at the very end, and every space just before it, comes off.
+function dropKr(v) {
+  const n = v.length;
+  if (n < 2 || (v.charCodeAt(n - 2) | 32) !== 107 || (v.charCodeAt(n - 1) | 32) !== 114) return v;
+  let p = n - 2;
+  while (p > 0 && /\s/.test(v.charAt(p - 1))) p--;
+  return v.slice(0, p);
+}
 function priceFocus(el) {
   // strip kr on focus
-  el.value = el.value.replace(/\s*kr$/i,'').trim();
+  el.value = dropKr(el.value).trim();
 }
 function priceBlur(el) {
-  const raw = el.value.replace(/\s*kr$/i,'').trim();
+  const raw = dropKr(el.value).trim();
   if (raw && !isNaN(raw.replace(/\s/g,'').replace(',','.'))) {
     el.value = raw + ' kr';
   }
@@ -1127,7 +1151,7 @@ function updatePreviewSvcs() {
     const priceEl = row.querySelectorAll('input[type="text"]')[1];
     const timeEl = row.querySelector('select');
     const name = nameEl?.value.trim();
-    const price = priceEl?.value.replace(/\s*kr$/i,'').trim();
+    const price = priceEl ? dropKr(priceEl.value).trim() : undefined;
     const time = timeEl?.value || '';
     if (!name) return;
     const div = document.createElement('div');

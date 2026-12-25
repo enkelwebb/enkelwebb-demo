@@ -4,7 +4,7 @@
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
 import { displayName, displayStreet, mapStreet } from './names.js';
-import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan, servicesGridSpan, bookingNoteSpan } from './linear.js';
+import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan, servicesGridSpan, bookingNoteSpan, joinDashes } from './linear.js';
 import { BOOKING_HOSTS } from './booking-hosts.js';
 // ew-deliver.mjs (vault) reads the map rule from here, so a delivered page's map asks for the same place as the demo's
 export { mapStreet };
@@ -96,7 +96,7 @@ export function hoursLines(weekdayDescriptions) {
   for (let i = 0; i < 7; i++) {
     const m = String(weekdayDescriptions[i] || '').match(/^\s*([a-zåäö]+)\s*:\s*(.{1,60})$/i);
     if (!m || m[1].toLowerCase() !== DAY_SV[i]) return null;
-    const t = m[2].replace(/[\u2009\u202f\u00a0]/g, ' ').replace(/\s*[–-]\s*/g, '–').replace(/\s+/g, ' ').trim();
+    const t = joinDashes(m[2].replace(/[\u2009\u202f\u00a0]/g, ' ')).replace(/\s+/g, ' ').trim();   // joinDashes: one pass (EW-REDOS-USER-REST)
     if (!/^(Stängt|Öppet dygnet runt|(\d{1,2}[:.]\d{2}–\d{1,2}[:.]\d{2})(, \d{1,2}[:.]\d{2}–\d{1,2}[:.]\d{2})*)$/i.test(t)) return null;
     times.push(t.charAt(0).toUpperCase() + t.slice(1));
   }
