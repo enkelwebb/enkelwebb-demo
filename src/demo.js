@@ -4,6 +4,7 @@
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
 import { displayName, displayStreet, mapStreet } from './names.js';
+import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan } from './linear.js';
 import { BOOKING_HOSTS } from './booking-hosts.js';
 // ew-deliver.mjs (vault) reads the map rule from here, so a delivered page's map asks for the same place as the demo's
 export { mapStreet };
@@ -313,9 +314,9 @@ export function renderDemoFor(template, row) {
 // paid page is built from the customer's own answers).
 const OSM_NOTICE = '<p id="demo-osm" style="text-align:center;padding:0 16px 16px;font:12px sans-serif">Uppgifter från <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-bidragsgivare</a> (ODbL)</p>';
 function withOsmNotice(h) {
-  const note = /<p id="demo-note"[^>]*>[^<]*<\/p>/;
-  if (!note.test(h)) throw new Error('Template changed: nothing matched for "demo note" (OSM notice)');
-  return h.replace(note, m => m + '\n  ' + OSM_NOTICE);
+  const note = demoNoteSpan(h);   // was /<p id="demo-note"[^>]*>[^<]*<\/p>/, quadratic on long text (EW-REDOS-RELEASE)
+  if (!note) throw new Error('Template changed: nothing matched for "demo note" (OSM notice)');
+  return h.slice(0, note[1]) + '\n  ' + OSM_NOTICE + h.slice(note[1]);
 }
 // ── What a demo may say about a real company ── 2026-12-21 (W12)
 // The demo carries a real company's name, so nothing on it may read as a fact we have not checked (marknadsföringslagen
@@ -408,7 +409,10 @@ function examplesPage(html, { kind, website } = {}) {
     // exactly (44 + 88 = 132, under 380 px 60 + 80 = 140): with 8-16 px more the Kontakt order button fell under the fold at
     // 800x600 and on the 568 px tall iPhone SE
     mark(/<\/head>/, () => '<style>@media (max-width:1100px){.demo-banner{white-space:normal;height:44px;line-height:16px;padding:6px;display:flex;align-items:center;justify-content:center}.demo-banner+nav{top:44px}html{scroll-padding-top:132px}}@media (max-width:379px){.demo-banner{height:60px}.demo-banner+nav{top:60px}html{scroll-padding-top:140px}}</style>\n</head>', 'banner room');
-    mark(/(<p class="info-block-value" id="demo-hours">[\s\S]*?)(\s*<\/p>)/, (m, a, b) => `${a}<br>\n          <small style="opacity:.7">Exempel på öppettider</small>${b}`, 'hours');
+    // was mark(/(<p class="info-block-value" id="demo-hours">[\s\S]*?)(\s*<\/p>)/, ...): cubic on long text (EW-REDOS-RELEASE)
+    const hours = hoursSplit(h);
+    if (!hours) throw new Error('Template changed: nothing matched for "hours" (example marks)');
+    h = h.slice(0, hours[1]) + '<br>\n          <small style="opacity:.7">Exempel på öppettider</small>' + h.slice(hours[1]);
     if (!h.includes('Exempel på tjänster och priser.')) mark(/<h2 class="section-title">Det vi erbjuder<\/h2>/, () => SERVICES_NOTE, 'services note');
     if (!bookingUrl(website)) {
       // EW-SALON-BOOKING (2026-12-23, legal rows 19 and 22): we found no booking page, so the demo may not say "bokning
@@ -472,7 +476,8 @@ function examplesLeftovers(h, { kind, website } = {}) {
     if (named) throw new Error(`Template changed: "${named[0]}" names Bokadirekt in a demo whose booking page is ${other.platform}`);
     return;
   }
-  const left = h.replace(/<h1[\s\S]*?<\/h1>/, '').match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
+  const h1 = firstH1Span(h);   // was h.replace(/<h1[\s\S]*?<\/h1>/, ''), quadratic on long text (EW-REDOS-RELEASE)
+  const left = (h1 ? h.slice(0, h1[0]) + h.slice(h1[1]) : h).match(/Auktoriserad elinstallatör|Säker Vatten-auktoriserat|registrerat hos Elsäkerhetsverket|Vi har ansvarsförsäkring|Godkänd för F-skatt|ostnadsfri|Inga överraskningar|offert med fast pris|garantivillkor|&amp; garanti</);
   if (left) throw new Error(`Template changed: "${left[0]}" still stands as a fact in a demo`);
 }
 
@@ -489,6 +494,10 @@ function tradesPage(template, { name: rawName, city, street: rawStreet, postcode
     if (!re.test(h)) throw new Error(`Template changed: nothing matched for "${what}" in mall3.html`);
     re.lastIndex = 0;
     h = h.replace(re, () => to);
+  };
+  const subAt = (span, to, what) => {
+    if (!span) throw new Error(`Template changed: nothing matched for "${what}" in mall3.html`);
+    h = h.slice(0, span[0]) + to + h.slice(span[1]);
   };
   const { put, out } = companyText();
   const name = put(esc(String(company).trim()));
@@ -521,8 +530,10 @@ function tradesPage(template, { name: rawName, city, street: rawStreet, postcode
   sub(/<p class="map-ask-address">[^<]*<\/p>/, `<p class="map-ask-address">${st ? `${st}<br>${pc ? pc + ' ' : ''}${town}` : town}</p>`, 'map address');
   sub(/data-map="https:\/\/www\.google\.com\/maps\?q=[^&"]*&amp;/, `data-map="https://www.google.com/maps?q=${mapQ}&amp;`, 'map');
   sub(/data-title="[^"]*"/, `data-title="Karta över ${visit ? put(esc(visit)) + ', ' : ''}${town}"`, 'map title');
-  sub(/maps\/search\/\?api=1&amp;query=[^"]*"/, `maps/search/?api=1&amp;query=${mapQ}"`, 'map link');
-  sub(/\s*<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, '', 'map caption');
+  // was sub(/maps\/search\/\?api=1&amp;query=[^"]*"/, ...) and sub(/\s*<figcaption class="note">Exempelkarta[^<]*<\/figcaption>/, '', ...):
+  // quadratic on long text, now one pass each (EW-REDOS-RELEASE)
+  subAt(mapLinkSpan(h), `maps/search/?api=1&amp;query=${mapQ}"`, 'map link');
+  subAt(mapCaptionSpan(h), '', 'map caption');
   sub(/<p class="note">Demotext:[^<]*<\/p>/, '<p class="note">Exempeltext: behörighet, försäkring och F-skatt fylls i med era egna uppgifter innan sidan publiceras.</p>', 'about note');
   sub(/Org\.nr 556xxx-xxxx · Påhittat demoföretag/, 'Förslag från EnkelWebben · Inte företagets officiella sida', 'footer line');
   const tel = /^\+46\d{6,12}$/.test(String(phone || '')) ? String(phone) : null;

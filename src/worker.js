@@ -16,6 +16,7 @@ import * as ORD from './orders.js';
 import * as MH from './mailhost.js';
 import * as SUP from './suppress.js';
 import { netBudget, netOf, netLeft, isNetLimit, NetBudgetError, NET_BUDGET } from './netbudget.js';
+import { cutPathTail } from './linear.js';
 
 const COOKIE = '__Host-ew_admin';
 const SESSION_DAYS = 30;
@@ -1628,7 +1629,8 @@ async function handsendMark(env, leadId, what) {
 // mejlet om den är ledig, 30 nya dagar. dry = bara slå upp, ändra inget. Atlas uppgift W35, 2026-12-21.
 const DEMO_AGAIN_NO = { decline: 'tackade nej', removal: 'bad att bli borttagen', complaint: 'klagomål' };
 async function demoAgain(env, body, site) {
-  const who = String(body && body.who || '').trim().toLowerCase().replace(/^https?:\/\/[^/]+\/demo\//, '').replace(/[/?#].*$/, '').slice(0, 200);
+  const whoRaw = String(body && body.who || '').trim().toLowerCase().replace(/^https?:\/\/[^/]+\/demo\//, '');
+  const who = cutPathTail(whoRaw).slice(0, 200);   // was .replace(/[/?#].*$/, ''), quadratic on long text (EW-REDOS-RELEASE)
   if (!who) return { status: 400, body: { error: 'Ange företagets id, demosida eller mejladress.' } };
   const col = who.includes('@') ? 'lower(trim(m.to_addr)) = ?' : /^\d+$/.test(who) ? 'm.lead_id = CAST(? AS INTEGER)' : 'm.demo_slug = ?';
   const rows = (await env.DB.prepare(`SELECT m.demo_slug, l.* FROM mail_log m JOIN leads l ON l.id = m.lead_id WHERE m.kind = 'first' AND m.mode = 'sent' AND ${col} ORDER BY m.id DESC`).bind(who).all()).results;

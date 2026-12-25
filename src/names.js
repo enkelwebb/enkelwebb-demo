@@ -4,6 +4,7 @@
 // so matching, the blocklist and the demo address (slug) are unchanged. A name with any lower-case word is the company's
 // own style and is left alone, except that "Aktiebolag" becomes "AB".
 
+import { tidyCommas, trimCommaSpace } from './linear.js';
 const LETTERS = /\p{L}+/gu;
 const lower = s => s.toLocaleLowerCase('sv');
 const title = s => s[0].toLocaleUpperCase('sv') + lower(s.slice(1));
@@ -47,7 +48,8 @@ export function mapStreet(street) {
   for (const re of MAP_DROP) s = s.replace(re, ' ');
   const house = s.match(/(?<![\p{L}\d])\d+/u);
   if (house) s = s.replace(FLOOR_AFTER, (m, at) => (at > house.index ? ' ' : m));
-  return s.replace(/\s+/g, ' ').replace(/\s*,[\s,]*/g, ', ').replace(/^[\s,]+|[\s,]+$/g, '');
+  // was .replace(/\s*,[\s,]*/g, ', ').replace(/^[\s,]+|[\s,]+$/g, ''): quadratic on long text (EW-REDOS-RELEASE)
+  return trimCommaSpace(tidyCommas(s.replace(/\s+/g, ' ')));
 }
 
 const STREET_WORDS = new Set(['GATA', 'VÄG', 'GRÄND', 'STIG', 'TORG', 'PLATS', 'ALLÉ', 'BACKE', 'GÅRD', 'VÅN', 'VÄGEN', 'GATAN', 'TORGET']);
