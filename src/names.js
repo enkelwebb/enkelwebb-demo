@@ -4,7 +4,7 @@
 // so matching, the blocklist and the demo address (slug) are unchanged. A name with any lower-case word is the company's
 // own style and is left alone, except that "Aktiebolag" becomes "AB".
 
-import { tidyCommas, trimCommaSpace } from './linear.js';
+import { tidyCommas, trimCommaSpace, dropLgh } from './linear.js';
 const LETTERS = /\p{L}+/gu;
 const lower = s => s.toLocaleLowerCase('sv');
 const title = s => s[0].toLocaleUpperCase('sv') + lower(s.slice(1));
@@ -55,7 +55,8 @@ export function mapStreet(street) {
 const STREET_WORDS = new Set(['GATA', 'VÄG', 'GRÄND', 'STIG', 'TORG', 'PLATS', 'ALLÉ', 'BACKE', 'GÅRD', 'VÅN', 'VÄGEN', 'GATAN', 'TORGET']);
 export function displayStreet(raw) {
   // An apartment number points at somebody's home door: never on a public page.
-  const s = String(raw ?? '').replace(/[\s,]*(?<!\p{L})l+gh\.?\s*\d+/giu, '').replace(/\s+/g, ' ').trim();
+  // was .replace(/[\s,]*(?<!\p{L})l+gh\.?\s*\d+/giu, ''): quadratic on long text (EW-REDOS-OLD)
+  const s = dropLgh(String(raw ?? '')).replace(/\s+/g, ' ').trim();
   if (s.includes('@')) return '';                              // an invoice robot's address in the street field: show the town only
   if (!allCaps(s) && !/^BOX \d/.test(s)) return s;
   return s.replace(LETTERS, (w, at) => {

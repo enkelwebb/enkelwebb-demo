@@ -4,7 +4,7 @@
 // throws instead of leaving the sample salon's invented facts in a real company's demo.
 
 import { displayName, displayStreet, mapStreet } from './names.js';
-import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan } from './linear.js';
+import { demoNoteSpan, hoursSplit, firstH1Span, mapLinkSpan, mapCaptionSpan, servicesGridSpan } from './linear.js';
 import { BOOKING_HOSTS } from './booking-hosts.js';
 // ew-deliver.mjs (vault) reads the map rule from here, so a delivered page's map asks for the same place as the demo's
 export { mapStreet };
@@ -223,6 +223,10 @@ function salonPage(template, { name: rawName, city, street: rawStreet, postcode,
     re.lastIndex = 0;
     h = h.replace(re, () => to);
   };
+  const subAt = (span, to, what) => {
+    if (!span) throw new Error(`Template changed: nothing matched for "${what}" in mall1.html`);
+    h = h.slice(0, span[0]) + to + h.slice(span[1]);
+  };
   const { put, out } = companyText();
   const name = put(esc(String(company).trim()));
   const town = put(esc(String(city || '').trim()) || 'er ort');
@@ -254,14 +258,16 @@ function salonPage(template, { name: rawName, city, street: rawStreet, postcode,
   sub(/<\/main>/, '<p id="demo-note" style="text-align:center;padding:16px;font:14px sans-serif">Priser, öppettider och bilder på den här sidan är exempel.</p>\n  </main>', 'footer');
   sub(/<p class="info-block-label">Öppettider<\/p>\s*<p class="info-block-value">/, '<p class="info-block-label">Öppettider</p>\n        <p class="info-block-value" id="demo-hours">', 'hours block');
   sub(/<\/body>/, FACTS_SCRIPT + '\n</body>', 'body end');
+  // The services grid was sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, ...):
+  // cubic on long text, now servicesGridSpan in src/linear.js (EW-REDOS-OLD)
   if (isBarber({ name: company, kind })) {
-    sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, barberServicesHtml(), 'barber services');
+    subAt(servicesGridSpan(h), barberServicesHtml(), 'barber services');
     sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
       '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'barber services note');
     sub(/url\('img\/long-hair-900\.webp'\)/, "url('img/barber-haircut-600.webp')", 'barber photo');
   } else if (isBeauty({ name: company, kind })) {
     const nails = isNails({ name: company, kind });
-    sub(/<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/, servicesHtml(nails ? NAILS_SERVICES : BEAUTY_SERVICES), 'beauty services');
+    subAt(servicesGridSpan(h), servicesHtml(nails ? NAILS_SERVICES : BEAUTY_SERVICES), 'beauty services');
     sub(/<h2 class="section-title">Det vi erbjuder<\/h2>/,
       '<h2 class="section-title">Det vi erbjuder</h2>\n      <p class="section-body" style="margin:12px auto 0;max-width:none;text-align:center;font-size:14px">Exempel på tjänster och priser. Byts mot era egna.</p>', 'beauty services note');
     // Nail studios get a nail photo instead of the makeup portrait (EW-NAIL-PHOTO 2026-12-23; source in img/CREDITS.md)

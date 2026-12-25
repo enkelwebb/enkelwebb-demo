@@ -115,3 +115,156 @@ export function cutPathTail(s) {
   }
   return s;
 }
+
+// ── EW-REDOS-OLD (Atlas, 2026-12-25): the slow spots that were on main before the release branch ──
+// Same rules as above; tests/redos-old.test.mjs runs each old regex as the oracle.
+
+// A non-u /i regex folds only ASCII letters onto ASCII letters (no Kelvin sign -> k, long s -> s, İ -> i), so its
+// matches against an ASCII needle are exactly the indexOf hits in this copy. Same length as s, unlike toLowerCase.
+export const asciiLower = s => s.replace(/[A-Z]+/g, m => m.toLowerCase());
+const isDigit = (s, i) => { const c = s.charCodeAt(i); return c >= 0x30 && c <= 0x39; };   // NaN past the end: false
+// The first index >= from of needle in s, for froms that only grow: each part of s is searched once
+function forward(s, needle) {
+  let at = -2;
+  return from => (at === -1 || at >= from ? at : (at = s.indexOf(needle, from)));
+}
+
+// s.replace(/[\s,]*(?<!\p{L})l+gh\.?\s*\d+/giu, '')   (displayStreet: an apartment number never goes on a page)
+const LETTER = /^\p{L}$/u;
+function letterBefore(s, i) {                       // the lookbehind reads the code point that ends at i (u flag)
+  if (i <= 0) return false;
+  const lo = s.charCodeAt(i - 1);
+  const cp = lo >= 0xdc00 && lo <= 0xdfff && i >= 2 && (s.charCodeAt(i - 2) & 0xfc00) === 0xd800 ? s.codePointAt(i - 2) : lo;
+  return LETTER.test(String.fromCodePoint(cp));
+}
+export function dropLgh(s) {
+  const n = s.length;
+  const isL = j => { const c = s.charCodeAt(j); return c === 0x6c || c === 0x4c; };          // l L (nothing else folds to l)
+  const is = (j, a) => (s.charCodeAt(j) | 0x20) === a;                                        // g G, h H
+  let out = '', from = 0, i = 0;
+  while (i < n) {
+    if (!isL(i) || letterBefore(s, i)) { i++; continue; }
+    let j = i;
+    while (j < n && isL(j)) j++;                   // the l's after the first are preceded by a letter: no start there
+    let e = -1;
+    if (is(j, 0x67) && is(j + 1, 0x68)) {
+      let k = j + 2;
+      if (s.charCodeAt(k) === 0x2e) k++;           // '\.?': without the dot the next char is '.', no space or digit
+      while (k < n && isSpace(s, k)) k++;
+      if (isDigit(s, k)) { while (isDigit(s, k)) k++; e = k; }
+    }
+    if (e < 0) { i = j; continue; }
+    let a = i;                                     // [\s,]* : the run of spaces and commas just before, from the last match on
+    while (a > from && (isSpace(s, a - 1) || s.charCodeAt(a - 1) === 0x2c)) a--;
+    out += s.slice(from, a);
+    from = i = e;
+  }
+  return out + s.slice(from);
+}
+
+// /<div class="services-grid">[\s\S]*?Klippning & Färg[\s\S]*?<\/div>\s*<\/div>(?=\s*<\/section>)/
+export function servicesGridSpan(h) {
+  const open = '<div class="services-grid">', mid = 'Klippning & Färg';
+  const i = h.indexOf(open);
+  if (i < 0) return null;
+  const b = h.indexOf(mid, i + open.length);       // a later start sees only later 'Klippning & Färg's: the first start decides
+  if (b < 0) return null;
+  const n = h.length;
+  for (let c = h.indexOf('</div>', b + mid.length); c >= 0; c = h.indexOf('</div>', c + 6)) {
+    let d = c + 6;
+    while (d < n && isSpace(h, d)) d++;
+    if (!h.startsWith('</div>', d)) continue;
+    let k = d + 6;
+    while (k < n && isSpace(h, k)) k++;
+    if (h.startsWith('</section>', k)) return [i, d + 6];
+  }
+  return null;
+}
+
+// s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ')   (analyzeHtml: the text of a page)
+export function stripTags(h, lo = asciiLower(h)) {
+  const script = forward(lo, '</script>'), style = forward(lo, '</style>'), gt = forward(h, '>');
+  let out = '', last = 0, i = h.indexOf('<');
+  while (i >= 0) {
+    let e = -1;
+    if (lo.startsWith('<script', i)) { const q = script(i + 7); if (q >= 0) e = q + 9; }
+    if (e < 0 && lo.startsWith('<style', i)) { const q = style(i + 6); if (q >= 0) e = q + 8; }
+    if (e < 0) { const q = gt(i + 1); if (q > i + 1) e = q + 1; }   // [^>]+ needs one char before the '>'
+    if (e < 0) { i = h.indexOf('<', i + 1); continue; }
+    out += h.slice(last, i) + ' ';
+    last = e;
+    i = h.indexOf('<', e);
+  }
+  return out + h.slice(last);
+}
+
+// [...h.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)].map(m => [m[1], m[2]])
+// The gap after the sign is any mix of spaces and &nbsp;; a digit can only follow its whole length, so it is read once.
+export function copyrightYears(h, lo = asciiLower(h)) {
+  const n = h.length, out = [];
+  const four = i => isDigit(h, i) && isDigit(h, i + 1) && isDigit(h, i + 2) && isDigit(h, i + 3);
+  const spaces = i => { while (i < n && isSpace(h, i)) i++; return i; };
+  let i = 0;
+  while (i < n) {
+    const c = lo.charCodeAt(i);
+    let a = -1;
+    if (c === 0xa9) a = i + 1;
+    else if (c === 0x26 && (lo.startsWith('&copy;', i) || lo.startsWith('&#169;', i))) a = i + 6;
+    else if (c === 0x63 && lo.startsWith('copyright', i)) a = i + 9;
+    if (a < 0) { i++; continue; }
+    let g = a;
+    for (;;) {
+      if (g < n && isSpace(h, g)) g++;
+      else if (lo.startsWith('&nbsp;', g)) g += 6;
+      else break;
+    }
+    if (!four(g)) { i++; continue; }               // no start inside the sign or the gap: they hold no ©, & of &copy; or c
+    let e = g + 4, y2;
+    const j = spaces(e), dash = h.charCodeAt(j);
+    if (dash === 0x2d || dash === 0x2013) { const k = spaces(j + 1); if (four(k)) { y2 = h.slice(k, k + 4); e = k + 4; } }
+    out.push([h.slice(g, g + 4), y2]);
+    i = e;
+  }
+  return out;
+}
+
+// h.match(/<title[^>]*>([^<]{0,200})/i) -> $1, or null
+export function titleText(h, lo = asciiLower(h)) {
+  const i = lo.indexOf('<title');
+  if (i < 0) return null;
+  const g = h.indexOf('>', i + 6);                 // no '>' after the first start: none after a later one either
+  if (g < 0) return null;
+  const lt = h.indexOf('<', g + 1);
+  return h.slice(g + 1, Math.min(g + 201, lt < 0 ? h.length : lt));
+}
+
+// /<meta[^>]+name=["']?viewport/i.test(h)
+export function hasViewportMeta(h, lo = asciiLower(h)) {
+  const n = h.length;
+  let open = -1;                                   // the earliest '<meta' with no '>' after it yet (it covers every later one)
+  for (let i = lo.indexOf('<'); i >= 0 && i < n; i++) {
+    const c = lo.charCodeAt(i);
+    if (c === 0x3e) open = -1;
+    else if (c === 0x3c) { if (open < 0 && lo.startsWith('<meta', i)) open = i; }
+    else if (c === 0x6e && open >= 0 && i >= open + 6 && lo.startsWith('name=', i)) {
+      const q = h.charCodeAt(i + 5);
+      if (lo.startsWith('viewport', i + 5) || ((q === 0x22 || q === 0x27) && lo.startsWith('viewport', i + 6))) return true;
+    }
+  }
+  return false;
+}
+
+// The two '.*' parts of leads.js PARKED: /hostinger.*parked|godaddy.*parked/i.test(h) ('.' stops at a line end)
+export function hostParked(h, lo = asciiLower(h)) {
+  for (const host of ['hostinger', 'godaddy']) {
+    const parked = forward(lo, 'parked');
+    let end = -2;
+    for (let i = lo.indexOf(host); i >= 0; i = lo.indexOf(host, i + 1)) {
+      const from = i + host.length, p = parked(from);
+      if (p < 0) break;                            // no 'parked' after this one: none after a later one either
+      if (end !== -1 && end < from) { end = -1; for (let k = from; k < h.length; k++) if (isLineEnd(h.charCodeAt(k))) { end = k; break; } }
+      if (end < 0 || p < end) return true;
+    }
+  }
+  return false;
+}

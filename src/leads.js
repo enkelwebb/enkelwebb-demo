@@ -1,6 +1,7 @@
 // Logik för att hitta och bedöma frisörsalonger.
 // Ren JavaScript utan beroenden: används av Workern och av tests/leads.test.mjs.
 import { BOOKING_HOSTS } from './booking-hosts.js';
+import { asciiLower, stripTags, copyrightYears, titleText, hasViewportMeta, hostParked } from './linear.js';
 
 // Kända kedjor. Fler läggs till automatiskt när du markerar en post som "Kedja" i admin.
 export const KNOWN_CHAINS = [
@@ -34,7 +35,8 @@ export function wrongTrade(lead) {
   const m = re.exec(fold(lead.name));
   return m ? 'Namnet tyder på annan bransch (' + m[1] + ')' : null;
 }
-const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
+// 'hostinger.*parked' and 'godaddy.*parked' are hostParked() in src/linear.js: quadratic on long text here (EW-REDOS-OLD)
+const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
 // Webbhotellens egna "tom domän"-sidor, känns igen på titeln (deras text är lång nog att annars se ut som en riktig sida).
 const PARKED_TITLE = /(parkerad hos|domain reserved|hosted by one\.com|^internet\.se$)/i;
 // Samma sak känd på rubriken i sidans text: Websupports "Det finns inget på den här domänen än" (titeln är bara deras
@@ -225,11 +227,15 @@ async function fetchOnce(url, fetchFn, timeoutMs, ua) {
 
 export function analyzeHtml(html, now = new Date()) {
   const info = {};
-  const t = html.match(/<title[^>]*>([^<]{0,200})/i);
-  info.title = t ? t[1].replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim() : '';
-  info.viewport = /<meta[^>]+name=["']?viewport/i.test(html);
-  const years = [...html.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)]
-    .flatMap(m => [m[1], m[2]]).filter(Boolean).map(Number).filter(y => y > 1995 && y <= now.getFullYear() + 1);
+  // A fetched page is untrusted and up to 250 000 chars: the title, viewport, copyright and tag-strip regexes that were here
+  // backtracked quadratically on it ('©' + 40 000 spaces: 3 s); now one pass each in src/linear.js (EW-REDOS-OLD)
+  const lo = asciiLower(html);
+  const t = titleText(html, lo);                                  // was html.match(/<title[^>]*>([^<]{0,200})/i)[1]
+  info.title = t !== null ? t.replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim() : '';
+  info.viewport = hasViewportMeta(html, lo);                      // was /<meta[^>]+name=["']?viewport/i.test(html)
+  // was [...html.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)]
+  const years = copyrightYears(html, lo)
+    .flatMap(m => [m[0], m[1]]).filter(Boolean).map(Number).filter(y => y > 1995 && y <= now.getFullYear() + 1);
   info.year = years.length ? Math.max(...years) : null;
   if (/new Date\(\)\.getFullYear\(\)|getFullYear\(\)/.test(html) && info.year && info.year < now.getFullYear()) info.year = null; // årtalet sätts av JS
   const bd = html.match(/https?:\/\/(?:www\.)?bokadirekt\.se\/[^"'\s<>)]+/i);
@@ -238,8 +244,10 @@ export function analyzeHtml(html, now = new Date()) {
   info.booking = other ? other[1] : null;
   const b = BUILDERS.find(([re]) => re.test(html));
   info.builder = b ? b[1] : null;
-  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ').replace(/\s+/g, ' ').trim();
-  info.parked = (PARKED.test(html.slice(0, 60000)) && html.length < 60000) || PARKED_TITLE.test(info.title) || PARKED_TEXT.test(text.slice(0, 20000));
+  // was html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ')
+  const text = stripTags(html, lo).replace(/\s+/g, ' ').trim();
+  const head = html.slice(0, 60000);
+  info.parked = ((PARKED.test(head) || hostParked(head, lo.slice(0, 60000))) && html.length < 60000) || PARKED_TITLE.test(info.title) || PARKED_TEXT.test(text.slice(0, 20000));
   info.textLength = text.length;
   return info;
 }
