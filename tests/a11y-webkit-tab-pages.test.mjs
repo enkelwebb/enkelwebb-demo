@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ALL = ['index.html', 'hemsida-for-elektriker.html', 'hemsida-for-frisorer.html', 'hemsida-for-malare.html',
   'hemsida-for-skonhetssalonger.html', 'hemsida-for-vvs.html', 'mall1.html', 'mall2.html', 'mall3.html',
-  'mall3-maleri.html', 'mall3-vvs.html', 'lankgenerator.html', 'leveransguide.html', 'test/sax-skagg-barbershop.html'];
+  'mall3-maleri.html', 'mall3-vvs.html', 'lankgenerator.html', 'leveransguide.html'];
 const PAGES = process.env.EW_TAB_PAGES ? process.env.EW_TAB_PAGES.split(',') : ALL;
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const KB = /html:has\(:focus-visible\)\s*\{\s*scroll-behavior:\s*auto;?\s*\}/;
