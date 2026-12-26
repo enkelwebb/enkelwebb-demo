@@ -1442,6 +1442,18 @@ export default {
         const rows = (await env.DB.prepare("SELECT id, created, company, email, phone, package, fields, status FROM orders WHERE status = 'ny' ORDER BY id LIMIT 20").all()).results;
         return json({ orders: rows.map(ORD.orderRow) }, 200, { 'cache-control': 'no-store' });
       }
+      // Antal rader per tabell för Atlas koll mot massradering (H-EW-DB-COUNTS, 2026-12-26): bara siffror, STATS_TOKEN.
+      // Time Travel kan återställa 7 dagar bakåt, så en tappad spärrlista måste märkas inom dagar.
+      if (p === '/api/stats/tables' && req.method === 'GET') {
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        const r = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM leads) AS leads, (SELECT COUNT(*) FROM leads WHERE do_not_call = 1) AS do_not_call,
+          (SELECT COUNT(*) FROM blocklist) AS blocklist, (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM demos) AS demos,
+          (SELECT COUNT(*) FROM mail_log) AS mail_log, (SELECT COUNT(*) FROM outreach_events) AS outreach_events,
+          (SELECT COUNT(*) FROM calls) AS calls, datetime('now') AS at`).first();
+        return json(r, 200, { 'cache-control': 'no-store' });
+      }
       // Läs-API för Atlas veckorapport (S4/S7): bara med STATS_TOKEN (Cloudflare-hemlighet), bara siffror, inga adresser.
       if (p === '/api/stats/outreach' && req.method === 'GET') {
         const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

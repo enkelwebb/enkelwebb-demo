@@ -84,4 +84,19 @@ ok(fo[0].company.length > 0 && 'email' in fo[0], 'company and contact for the de
 eq((await worker.fetch(new Request(SITE + '/api/stats/orders/new', { headers: { authorization: 'Bearer ' + TOKEN } }), { ...env, STATS_TOKEN: '' }, ctx)).status, 404, 'full orders hidden without a token on the Worker');
 eq((await worker.fetch(new Request(SITE + '/api/stats/orders/new', { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN } }), env, ctx)).status === 200, false, 'GET only');
 
+// Row counts per table for Atlas's mass-delete check (H-EW-DB-COUNTS, 2026-12-26): token only, numbers only, no names.
+db.prepare("INSERT INTO leads (source, source_id, name, email, do_not_call) VALUES ('scb', 'a', 'Salong Ett', 'ett@test.se', 0), ('scb', 'b', 'Salong Två', NULL, 1)").run();
+db.prepare("INSERT INTO blocklist (pattern, kind) VALUES ('nej@test.se', 'email')").run();
+const tab = p => worker.fetch(new Request(SITE + '/api/stats/tables', p ? { headers: { authorization: 'Bearer ' + p } } : {}), env, ctx);
+eq((await tab()).status, 401, 'tables: no token');
+eq((await tab('wrong-token-0123456789abcdef')).status, 401, 'tables: wrong token');
+const tr = await tab(TOKEN); eq(tr.status, 200, 'tables: ok'); eq(tr.headers.get('cache-control'), 'no-store');
+const tc = await tr.json();
+eq([tc.leads, tc.do_not_call, tc.blocklist, tc.orders], [2, 1, 1, 6], 'tables: counts');
+ok(['demos', 'mail_log', 'outreach_events', 'calls'].every(k => Number.isInteger(tc[k])), 'tables: the other counts are numbers');
+ok(typeof tc.at === 'string' && tc.at.length >= 19, 'tables: database time');
+ok(!/Salong|@test\.se/.test(JSON.stringify(tc)), 'tables: no names or addresses');
+eq((await worker.fetch(new Request(SITE + '/api/stats/tables', { headers: { authorization: 'Bearer ' + TOKEN } }), { ...env, STATS_TOKEN: '' }, ctx)).status, 404, 'tables hidden without a token on the Worker');
+eq((await worker.fetch(new Request(SITE + '/api/stats/tables', { method: 'POST', headers: { authorization: 'Bearer ' + TOKEN } }), env, ctx)).status === 200, false, 'tables: GET only');
+
 console.log(n + ' order checks passed');
