@@ -1973,8 +1973,13 @@ export default {
             return { kind: r.kind, step: r.step, industry: r.industry, kommun: r.kommun, day: t.date, hour: t.time.slice(0, 2), weekday: SC.weekday(t.date) };
           });
         const st = await loadOutreachSettings(env);
+        // Bevis för engångsrensningen av samtalslistan (STOP_CALLS_SQL): när den kördes, och hur många salonger samma
+        // villkor fortfarande träffar (ska vara 0). Bara en tidsstämpel och en siffra.
+        const emptied = await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first('v');
+        const left = await env.DB.prepare(L.STOP_CALLS_LEFT_SQL).first('n');
         return json({ days, settings: { paused: st.paused, pauseReason: st.pauseReason || null, emergencyStop: st.emergencyStop, launchLevel: st.launchLevel, dailyMax: st.dailyMax },
-          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env), ...S.summarize(rows) });
+          todayLimit: SC.dayLimit(SC.stockholmParts().date, st), refill: await refillState(env),
+          callListEmptied: emptied || null, leftoverCallLeads: Number(left) || 0, ...S.summarize(rows) });
       }
       // Handskickade mejl (H1): veckans urval till Atlas (GET) och "skickat"/"borttaget"/"har hemsida" tillbaka (POST). STATS_TOKEN.
       if (p === '/api/stats/handsend' || p === '/api/stats/handsend/demo' || /^\/api\/stats\/handsend\/\d+\/(sent|drop|hassite)$/.test(p)) {
@@ -2026,6 +2031,14 @@ export default {
       try { await refillTick(env, new Date(event.scheduledTime || Date.now())); } catch (e) { console.error('lead refill', e); }
       return;
     }
+    // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js). Körs före gallringen och i en egen try, så att ett
+    // fel i gallringens batch inte kan stoppa den (Oliver valde B, 2026-12-16), och tvärtom.
+    // Gallringen efteråt tar då också bort utskicksrader för de raderade salongerna samma natt.
+    try {
+      if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
+        await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
+      }
+    } catch (e) { console.error('call list clean-up', e); }
     // Nej tack: efter en dag finns bara den varaktiga spärren kvar, inte lead-raden (EW-NEJ-MINIMAL, se pruneOptedOut).
     // Före nattbatchen, så att mejlloggen, kön och demosidan för de raderade raderna städas samma natt.
     // Fel här stoppar inte resten av nattens gallring; spärren läses igen nedan och felar då som förut (fail closed).
@@ -2055,9 +2068,6 @@ export default {
     }
     // Nattjobbet skickar inga mejl: allt utskick går genom 5-minutersjobbet (outreachTick). Det gamla nattutskicket
     // (och dess motorväxel) är borttaget (EW-NIGHTLY-RETIRE, 2026-12-24): två sändvägar hade två uppsättningar spärrar.
-    // Engångsrensning av samtalslistan (se STOP_CALLS_SQL i leads.js).
-    if (stockholmDay() >= L.STOP_CALLS_FROM && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'call_list_emptied'").first())) {
-      await env.DB.batch(L.STOP_CALLS_SQL.map(sql => env.DB.prepare(sql)));
-    }
+    // Engångsrensningen av samtalslistan körs först i nattjobbet (ovan).
   },
 };

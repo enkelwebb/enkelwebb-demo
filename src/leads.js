@@ -495,12 +495,24 @@ export function normPlace(p) {
 // utom de som själva bett om något (beställt, intresserade, vill ha mejl, bett om att bli uppringda).
 // Salonger från SCB (mejlutskicket) rörs inte. Körs av nattjobbet från STOP_CALLS_FROM, bara en gång (meta-raden).
 export const STOP_CALLS_FROM = '2026-12-19';
+// Vilka salonger rensningen tar. Samma villkor räknas i /api/stats/outreach (STOP_CALLS_LEFT_SQL), så att Atlas kan
+// visa att rensningen körts och att inget blivit kvar (integritetssidans löfte).
+// Nej tack och "ring inte" stannar (EW-CALLLIST-NEJ, 2026-12-24): en sådan rad från OSM, Google eller manuellt tillagd
+// har inget org.nr, och den är det enda som håller samma salong ute ur SCB-hämtningen (scb.js matchar ett SCB-företag
+// mot en befintlig salong på telefon eller namn + ort, findDuplicate). Raderad kom salongen tillbaka från SCB med sitt
+// AB-nummer och en gmail-adress och valdes för ett första mejl (tests/calllist-nej.test.mjs). Raden behålls som spärr,
+// utan sina samtal; 6-månadersgallringen behåller sedan bara namn, telefon och ort (RETENTION_SQL, KEEP_AS_BLOCK).
+const STOP_CALLS_OPTED_OUT = `(coalesce(do_not_call, 0) <> 0 OR coalesce(outcome, '') IN ('no_contact', 'not_interested'))`;
+export const STOP_CALLS_WHERE = `coalesce(source, '') <> 'scb' AND coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
+    AND coalesce(email_ok, 0) = 0 AND coalesce(outcome, '') NOT IN ('ordered', 'interested', 'email_info', 'callback')
+    AND NOT ${STOP_CALLS_OPTED_OUT}`;
 export const STOP_CALLS_SQL = [
-  `DELETE FROM leads WHERE coalesce(source, '') <> 'scb' AND coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
-    AND coalesce(email_ok, 0) = 0 AND coalesce(outcome, '') NOT IN ('ordered', 'interested', 'email_info', 'callback')`,
-  `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
+  `DELETE FROM leads WHERE ${STOP_CALLS_WHERE}`,
+  `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)
+    OR lead_id IN (SELECT id FROM leads WHERE coalesce(source, '') <> 'scb' AND coalesce(ordered, 0) = 0 AND ${STOP_CALLS_OPTED_OUT})`,
   `INSERT OR IGNORE INTO meta (k, v) VALUES ('call_list_emptied', datetime('now'))`,
 ];
+export const STOP_CALLS_LEFT_SQL = `SELECT COUNT(*) AS n FROM leads WHERE ${STOP_CALLS_WHERE}`;
 
 // ── Gallring (integritetssidan lovar 6 månader) ─────────────
 // Körs varje natt av workern. En salong räknas som inaktiv när inget hänt på 6 månader (skapad, ändrad, uppringd
