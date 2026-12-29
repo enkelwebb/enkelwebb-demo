@@ -177,7 +177,16 @@ export function renderDemo(template, { name: rawName, city, street: rawStreet, p
 export const TEMPLATE_FOR_KIND = { trades: '/mall3', plumbing: '/mall3-vvs', painting: '/mall3-maleri' };   // mall3-vvs = mall3 rewritten for plumbers (plan C4)
 export function templatePath(kind) { return TEMPLATE_FOR_KIND[kind] || '/mall1'; }
 export function renderDemoFor(template, row) {
-  return row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
+  const h = row && TEMPLATE_FOR_KIND[row.kind] ? renderTradesDemo(template, row) : renderDemo(template, row);
+  return row && row.source === 'osm' ? withOsmNotice(h) : h;
+}
+// Leads from OpenStreetMap (the admin's 'Hämta från OpenStreetMap') are ODbL data: their demo carries the notice,
+// under the demo note (legal.md row 27, 2026-12-25). SCB, Google and manual leads get nothing.
+const OSM_NOTICE = '<p id="demo-osm" style="text-align:center;padding:0 16px 16px;font:12px sans-serif">Uppgifter från <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-bidragsgivare</a> (ODbL)</p>';
+function withOsmNotice(h) {
+  const note = /<p id="demo-note"[^>]*>[^<]*<\/p>/;
+  if (!note.test(h)) throw new Error('Template changed: nothing matched for "demo note" (OSM notice)');
+  return h.replace(note, m => m + '\n  ' + OSM_NOTICE);
 }
 export function renderTradesDemo(template, { name: rawName, city, street: rawStreet, postcode, phone, phone_display, slug, kind = 'trades' }) {
   const company = displayName(rawName), street = displayStreet(rawStreet);

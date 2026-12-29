@@ -1781,7 +1781,8 @@ function drawDrawer(id) {
 $('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 // ── Hitta företag ────────────────────────────────────────
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+// Only instances that allow any project: the main Overpass server is for the OSM community, not commercial use (legal.md row 25, 2026-12-25).
+const OVERPASS = ['https://overpass.private.coffee/api/interpreter'];
 let stopFlag = false, busy = false;
 function renderHamta() {
   renderGoogleCard();

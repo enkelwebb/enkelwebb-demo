@@ -109,7 +109,7 @@ function htmlPage(body, nonce, status = 200, extraHeaders = {}) {
   const csp = [
     "default-src 'self'", `script-src 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline'",
     "font-src 'self'", "img-src 'self' data:",
-    "connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org",
+    "connect-src 'self' https://overpass.private.coffee https://nominatim.openstreetmap.org",   // not the main Overpass server: legal.md row 25
     "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
   ].join('; ');
   return new Response(body.replaceAll('<script>', `<script nonce="${nonce}">`), {
@@ -759,7 +759,7 @@ async function demoPage(req, env, p) {
   if (!env.DB || !/^[a-z0-9-]{1,72}$/.test(slug) || !['GET', 'HEAD'].includes(req.method)) return notFound(req, env);
   await ensureSchema(env);
   // Address, phone and booking page come from the lead row (deleted with it), not copied into demos. 2026-12-17
-  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
+  const row = await env.DB.prepare(`SELECT d.slug, d.name, d.city, l.street, l.postcode, l.phone, l.phone_display, l.website, l.kind, l.source FROM demos d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.slug = ? AND ${DEMO_FRESH.replace(/\bcreated\b/g, 'd.created')} AND NOT ${DEMO_REFUSED}`).bind(slug).first();
   if (!row) return notFound(req, env);
   const html = renderDemoFor(await demoTemplate(req, env, row.kind), row);
   return new Response(req.method === 'HEAD' ? null : html, { headers: {
@@ -769,7 +769,7 @@ async function demoPage(req, env, p) {
 }
 // Skapar (eller hämtar) demosidan för en salong. Samma salong får alltid samma adress; 30 dagar räknas från första gången.
 async function createDemo(req, env, id) {
-  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, do_not_call FROM leads WHERE id = ?').bind(id).first();
+  const lead = await env.DB.prepare('SELECT id, name, city, area, kind, source, do_not_call FROM leads WHERE id = ?').bind(id).first();
   if (!lead) throw new HttpError(404, 'Salongen finns inte.');
   if (lead.do_not_call) throw new HttpError(409, 'Salongen har sagt nej tack.');
   return ensureDemo(env, lead, new URL(req.url).origin, kind => demoTemplate(req, env, kind));
@@ -781,7 +781,7 @@ async function ensureDemo(env, lead, site, template) {
   if (own) return { url: `${site}/demo/${own.slug}`, slug: own.slug, created: own.created };
   let slug = demoSlug(lead.name);
   if (!slug) throw new HttpError(400, 'Namnet räcker inte till en adress.');
-  renderDemoFor(await template(lead.kind), { name: lead.name, city: lead.city || lead.area, kind: lead.kind });   // fel i mallen syns här, inte hos salongen
+  renderDemoFor(await template(lead.kind), { name: lead.name, city: lead.city || lead.area, kind: lead.kind, source: lead.source });   // fel i mallen syns här, inte hos salongen
   const taken = await env.DB.prepare('SELECT lead_id FROM demos WHERE slug = ?').bind(slug).first();
   if (taken && taken.lead_id !== id) slug = `${slug}-${id}`;
   await env.DB.prepare('INSERT OR REPLACE INTO demos (slug, lead_id, name, city) VALUES (?, ?, ?, ?)').bind(slug, id, lead.name, lead.city || lead.area || '').run();
@@ -1441,6 +1441,18 @@ export default {
         if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
         const rows = (await env.DB.prepare("SELECT id, created, company, email, phone, package, fields, status FROM orders WHERE status = 'ny' ORDER BY id LIMIT 20").all()).results;
         return json({ orders: rows.map(ORD.orderRow) }, 200, { 'cache-control': 'no-store' });
+      }
+      // Antal rader per tabell för Atlas koll mot massradering (H-EW-DB-COUNTS, 2026-12-26): bara siffror, STATS_TOKEN.
+      // Time Travel kan återställa 7 dagar bakåt, så en tappad spärrlista måste märkas inom dagar.
+      if (p === '/api/stats/tables' && req.method === 'GET') {
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        const r = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM leads) AS leads, (SELECT COUNT(*) FROM leads WHERE do_not_call = 1) AS do_not_call,
+          (SELECT COUNT(*) FROM blocklist) AS blocklist, (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM demos) AS demos,
+          (SELECT COUNT(*) FROM mail_log) AS mail_log, (SELECT COUNT(*) FROM outreach_events) AS outreach_events,
+          (SELECT COUNT(*) FROM calls) AS calls, datetime('now') AS at`).first();
+        return json(r, 200, { 'cache-control': 'no-store' });
       }
       // Läs-API för Atlas veckorapport (S4/S7): bara med STATS_TOKEN (Cloudflare-hemlighet), bara siffror, inga adresser.
       if (p === '/api/stats/outreach' && req.method === 'GET') {
