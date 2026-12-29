@@ -54,6 +54,9 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 | `src/scb.js` | SCB business register import: one page of 1000 companies per call, filtered in memory (`scbKeep`), only AB/HB/KB salons without opt-out blocks are stored |
 | `tests/demo-views.test.mjs` | `node tests/demo-views.test.mjs` — demo pages keep the cookie-free counter (path `/demo/<slug>`): views per lead in the admin, left out of the site's own visitor numbers, deleted with the demo |
 | `tests/scb.test.mjs` | `node tests/scb.test.mjs` — the real Worker router on in-memory SQLite with a fake SCB/Google server: `scb/page` filters, duplicates, opt-outs after import, `google/findsite` (ID-only mask, caps) |
+| `tests/security.test.mjs` | `node tests/security.test.mjs` — security review EW-SEC (2026-12-23): login and order limits count IPv6 per /64, public request bodies are read only up to their cap, the visitor counter takes at most 30 a minute per connection, logout only from the site, demo pages can't be framed, CSV formulas after a tab are defused |
+| `src/mailhost.js` | Mail-host check before a first mail (EW-MXGATE, 2026-12-23): DNS over HTTPS (`cloudflare-dns.com`, `DNS_API_BASE` overrides it in local tests) holds a company whose address's domain does not exist, has a null MX or has no MX and no A/AAAA; only an A record passes (implicit MX). Cached on the lead rows (`mail_host`, `mail_host_at`: 30 days found, 7 days held). The DNS service failing = fail open, logged, pick marked `mail_host: 'okänd ...'` |
+| `tests/mailhost.test.mjs` | `node tests/mailhost.test.mjs` — the DNS answers that hold or pass, fail open, the cache's age and the send gate's reason (fake DNS; hand-send and send-job paths in `handsend.test.mjs` section 10 and `send-queue.test.mjs` section 11) |
 
 ## Order form behaviour (both versions share the code)
 
@@ -71,7 +74,7 @@ Enkel Webb sells ready-made static website templates to small Swedish hair salon
 - Price inputs get " kr" appended on blur. Services repeater has a duration dropdown (5-minute steps).
 - Fields sent with every submission besides the visible ones: `datum`, `villkorsversion`, `_subject`, `paket`, `pris` (base price), `totalpris` (incl. publiceringshjälp), and the consent checkboxes `villkor_godkanda`, `bestallning_bekraftad`, `gdpr_godkand`, `kontakt_godkand` (value `ja`).
 - Opening hours are sent as `oppnar_<dag>`, `stanger_<dag>`, `stangt_<dag>` with `mandag` … `sondag`.
-- **`villkorsversion` is currently `v1.2 — 2026-12-16`** (v1.2: GDPR text names contract + bookkeeping as the legal basis instead of consent). If the terms text in `#sec-legal` changes, bump this in *both* forms.
+- **`villkorsversion` is currently `v1.4 — 2026-12-22`** (v1.4: changes after delivery cost 300 kr per occasion, our own mistakes stay free, included change rounds unchanged; Oliver chose A on card ew-mail-vs-site, 2026-12-22. v1.3: the included change rounds belong to the preview, before the files are delivered, and our own mistakes are fixed free; Oliver chose A on card ew-terms-change-round, 2026-12-22. v1.2: GDPR text names contract + bookkeeping as the legal basis instead of consent). If the terms text in `#sec-legal` changes, bump this in *both* forms.
 
 ## Known issues / TODO (in priority order)
 

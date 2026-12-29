@@ -4,11 +4,12 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex, nofollow"/>
-<title>Enkel Webb — Länkgenerator</title>
+<title>EnkelWebben — Länkgenerator</title>
 <link href="fonts/fonts.css" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;}
+/* Keyboard focus scrolls at once: a quick Tab during a smooth scroll left the focused item off screen (EW-SMOOTH-TAB-PAGES). */ html:has(:focus-visible){scroll-behavior:auto;}
 body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-weight:300;min-height:100vh;}
 
 .page{max-width:680px;margin:0 auto;padding:56px 40px;}
@@ -76,7 +77,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 <div class="page">
 
   <div class="header">
-    <div class="brand">Enkel Webb — Internt verktyg · öppnas lokalt, publiceras inte</div>
+    <div class="brand">EnkelWebben — Internt verktyg · öppnas lokalt, publiceras inte</div>
     <h1>Länkgenerator</h1>
     <p>Fyll i det du hittat om kunden — generera sedan en länk att skicka. Kunden öppnar formuläret med uppgifterna ifyllda och behöver bara kontrollera och komplettera.</p>
   </div>

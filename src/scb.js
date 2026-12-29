@@ -6,6 +6,8 @@
 // Fält och sökvägar enligt SCB:s OpenAPI-fil (apiafr.scb.se/swagger/v1/swagger.json, läst 2026-12-16).
 
 import * as L from './leads.js';
+import { suppressMatcher } from './suppress.js';
+import { isNetLimit } from './netbudget.js';
 
 // retry = a passing failure (no answer, a 5xx, an answer cut off or unreadable): the nightly refill tries again in
 // 15 minutes instead of stopping for the night. Key, request and 429 errors stop at once, as before.
@@ -40,7 +42,7 @@ async function scbGet(env, fetchFn, path) {
     res = await fetchFn((env.SCB_API_BASE || 'https://apiafr.scb.se/v1') + path, {
       headers: { 'X-API-Key': env.SCB_API_KEY, accept: 'application/json' }, signal: AbortSignal.timeout(30000),
     });
-  } catch { throw new ScbError(502, 'Kunde inte nå SCB. Försök igen.', true); }
+  } catch (e) { if (isNetLimit(e)) throw e; throw new ScbError(502, 'Kunde inte nå SCB. Försök igen.', true); }   // EW-D1-BUDGET
   if (res.status === 401) throw new ScbError(502, 'SCB godkände inte nyckeln. Kontrollera SCB_API_KEY i Cloudflare.');
   if (res.status === 403) throw new ScbError(502, 'SCB säger att nyckeln inte får använda API:t (villkoren godkända?).');
   if (res.status === 429) throw new ScbError(429, 'SCB säger att det blev för många anrop. Vänta en minut och fortsätt.');
@@ -72,7 +74,7 @@ async function codes(env, fetchFn) {
 }
 
 // SELECT ... WHERE <col> IN (...) i delar, så att D1:s gräns för bundna värden aldrig nås.
-async function selectIn(env, sql, values) {
+export async function selectIn(env, sql, values) {
   const out = [];
   for (let i = 0; i < values.length; i += MAX_PARAMS) {
     const part = values.slice(i, i + MAX_PARAMS);
@@ -108,11 +110,15 @@ export async function scbPage(env, body, deps = {}) {
   const pg = (page && page.pagination) || {};
 
   const blocklist = (await env.DB.prepare('SELECT pattern, kind FROM blocklist').all()).results;
+  // Den varaktiga spärren (EW-SUPPRESS): företag som sagt nej tack eller bett om radering läggs aldrig in igen.
+  const suppress = (await env.DB.prepare('SELECT kind, key FROM suppress').all()).results;
+  const held = suppressMatcher(suppress);   // one lookup for the whole page (EW-SEC-d-c: built per row it cost 1 000 rows x keys)
   const ctx = { kommun: multi ? null : kommun, sni, okJur, okSize, blocklist };
   const dropped = { form: 0, closed: 0, kommun: 0, block: 0, size: 0, sni: 0, chain: 0, duplicate: 0, invalid: 0 };
   const kept = [], nowBlocked = [], nowClosed = [];
   for (const row of rows) {
     if (multi && !inKommun(row)) { dropped.kommun++; continue; }
+    if (suppress.length && held(row)) { dropped.suppressed = (dropped.suppressed || 0) + 1; continue; }
     const k = L.scbKeep(row, ctx);
     if (!k.keep) {
       dropped[k.reason] = (dropped[k.reason] || 0) + 1;
@@ -122,23 +128,24 @@ export async function scbPage(env, body, deps = {}) {
       }
       continue;
     }
-    const lead = L.scbToLead(row, areaOf(row));
+    const lead = L.scbToLead(row, areaOf(row), sni);
     if (!lead) { dropped.invalid++; continue; }
     kept.push(lead);
   }
   const out = { received: rows.length, added: 0, existing: 0, matched: 0, dropped, sizeFilter: !!okSize, stopped: 0,
     nextCursor: pg.hasMore && pg.nextCursorId != null ? pg.nextCursorId : null, hasMore: !!pg.hasMore && pg.nextCursorId != null };
-  // Beställda salonger rörs inte. Dina anteckningar står kvar; posten hamnar bara utanför ringlistan.
+  // Beställda salonger rörs inte. Dina anteckningar står kvar; posten hamnar bara utanför ringlistan. coalesce: en flagga
+  // som är NULL läses överallt annars som "inte satt" (mejlbar), så spärren måste nå den raden också (EW-FAILCLOSED-b).
   for (let i = 0; i < nowBlocked.length; i += MAX_PARAMS) {
     const part = nowBlocked.slice(i, i + MAX_PARAMS);
     const r = await env.DB.prepare(`UPDATE leads SET do_not_call = 1, updated_at = datetime('now')
-      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND do_not_call = 0 AND ordered = 0`).bind(...part).run();
+      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND coalesce(do_not_call, 0) = 0 AND coalesce(ordered, 0) = 0`).bind(...part).run();
     out.stopped += r.meta?.changes || 0;
   }
   for (let i = 0; i < nowClosed.length; i += MAX_PARAMS) {
     const part = nowClosed.slice(i, i + MAX_PARAMS);
     const r = await env.DB.prepare(`UPDATE leads SET wrong_reason = 'closed', updated_at = datetime('now')
-      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND wrong_reason IS NULL AND ordered = 0`).bind(...part).run();
+      WHERE org_nr IN (${part.map(() => '?').join(',')}) AND coalesce(wrong_reason, '') = '' AND coalesce(ordered, 0) = 0`).bind(...part).run();
     out.stopped += r.meta?.changes || 0;
   }
   if (!kept.length) return out;

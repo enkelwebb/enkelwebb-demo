@@ -99,6 +99,8 @@ const server = createServer((req, res) => {
         if (!cur) return send(200, { jes: Array.from({ length: 1000 }, (_, i) => page1Row(i, stub.mut)), pagination: { nextCursorId: 1000, limit: 1000, hasMore: true } });
         return send(200, { jes: page2(), pagination: { nextCursorId: null, limit: 1000, hasMore: false } });
       }
+      // EW-DEMO-WALK: the electricians' list (rows without a main SNI are added in the test near the end)
+      if (u.pathname === '/v1/juridiskaenheter/naringsgren/43210/full') return send(200, { jes: stub.el || [], pagination: { nextCursorId: null, limit: 1000, hasMore: false } });
       return send(404, { title: 'Not Found' });
     }
     if (u.pathname === '/v1/places:searchText') {
@@ -238,6 +240,19 @@ eq(one('SELECT do_not_call, notes FROM leads WHERE source_id = ?', L.scbToLead(p
 eq(one('SELECT wrong_reason FROM leads WHERE source_id = ?', L.scbToLead(page1Row(20), 'x').org_nr).wrong_reason, 'closed');
 eq(one('SELECT do_not_call FROM leads WHERE source_id = ?', L.scbToLead(page1Row(40), 'x').org_nr).do_not_call, 0);
 stub.mut = {};
+// En flagga som är NULL läses annars överallt som "inte satt" (mejlbar): spärren och nedläggningen måste nå de raderna också
+// (EW-FAILCLOSED-b, 2026-12-24: "do_not_call = 0 AND ordered = 0" och "wrong_reason IS NULL" hoppade över dem).
+const orgOf = i => L.scbToLead(page1Row(i), 'x').org_nr;
+db.prepare('UPDATE leads SET do_not_call = NULL WHERE source_id = ?').run(orgOf(220));
+db.prepare('UPDATE leads SET ordered = NULL WHERE source_id = ?').run(orgOf(240));
+db.prepare("UPDATE leads SET wrong_reason = '', ordered = NULL WHERE source_id = ?").run(orgOf(260));
+stub.mut = { 220: { reklamSparrTyp: 2 }, 240: { epostSparrTyp: 2 }, 260: { slutDat: '2026-12-01' } };
+r = await call('scb/page', { sni: '96.210', kommun: '2181', area: 'Sandviken' });
+eq(r.data.stopped, 3, 'NULL-flaggor spärras också');
+eq(one('SELECT do_not_call FROM leads WHERE source_id = ?', orgOf(220)).do_not_call, 1, 'do_not_call NULL blir spärrad');
+eq(one('SELECT do_not_call FROM leads WHERE source_id = ?', orgOf(240)).do_not_call, 1, 'ordered NULL (inte beställd) blir spärrad');
+eq(one('SELECT wrong_reason FROM leads WHERE source_id = ?', orgOf(260)).wrong_reason, 'closed', "wrong_reason '' blir nedlagd");
+stub.mut = {};
 
 // ── Google bara för dem utan hemsida, bara plats-ID ─────────
 const idOf = i => one('SELECT id FROM leads WHERE source_id = ?', L.scbToLead(page1Row(i), 'x').org_nr).id;
@@ -301,6 +316,16 @@ const csv = await (await worker.fetch(new Request(SITE + '/api/admin/export.csv'
 ok(csv.split('\r\n')[0].includes(';org_nr;google_maps;'), 'org_nr i exporten');
 ok(csv.includes('place_id:ChIJ_place_with_site_00'), 'kartlänk från plats-ID');
 
+// EW-DEMO-WALK (2026-12-23): a row from the electricians' list that has no main SNI (naringsgrenar missing or empty)
+// was saved as kind 'salon', so the electrician would get a hair-salon demo ('Professionell hårvård'). It now gets the
+// kind of the list it came from.
+stub.el = [base(3001, { namn: 'Strömbrytarn El AB', naringsgrenar: undefined }), base(3002, { namn: 'Kabelkungen El AB', naringsgrenar: [] })];
+r = await call('scb/page', { sni: '43.210', kommun: '2181', area: 'Sandviken' });
+eq([r.status, r.data.added], [200, 2], JSON.stringify(r.data));
+eq(rows("SELECT kind FROM leads WHERE name IN ('Strömbrytarn El AB', 'Kabelkungen El AB')").map(x => x.kind), ['trades', 'trades'], 'elfirma utan huvudbransch blir trades, inte salong');
+eq(L.scbToLead(base(3003, { naringsgrenar: undefined }), 'Gävle', '43.221').kind, 'plumbing', 'listans bransch när raden saknar huvudbransch');
+eq(L.scbToLead(base(3003, { naringsgrenar: undefined }), 'Gävle').kind, 'salon', 'utan lista: som förut');
+eq(L.scbToLead(base(3003), 'Gävle', '43.210').kind, 'salon', 'radens egen huvudbransch går före listan');
 server.close();
 console.log(`${n} kontroller av SCB-flödet gick igenom.`);
 

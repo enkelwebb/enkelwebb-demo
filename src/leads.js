@@ -1,5 +1,7 @@
 // Logik för att hitta och bedöma frisörsalonger.
 // Ren JavaScript utan beroenden: används av Workern och av tests/leads.test.mjs.
+import { BOOKING_HOSTS } from './booking-hosts.js';
+import { asciiLower, stripTags, copyrightYears, titleText, hasViewportMeta, hostParked } from './linear.js';
 
 // Kända kedjor. Fler läggs till automatiskt när du markerar en post som "Kedja" i admin.
 export const KNOWN_CHAINS = [
@@ -11,18 +13,35 @@ const GENERIC = new Set(['salong', 'salon', 'frisor', 'frisör', 'frisören', 'f
   'hårsalong', 'studio', 'barber', 'barbershop', 'barbers', 'shop', 'klipp', 'klippet', 'och', 'the', 'by', 'design',
   'beauty', 'hairdesign', 'hårdesign', 'harvard', 'hårvård', 'ab', 'hb', 'aktiebolag', 'handelsbolag', 'kommanditbolag', 'i', 'pa', 'på', 'de', 'la', 'le', 'for', 'för']);
 
-// Plattformar som betyder "ingen egen hemsida".
-const BOOKING_HOSTS = {
-  'bokadirekt.se': 'Bokadirekt', 'timma.se': 'Timma', 'fresha.com': 'Fresha', 'treatwell.se': 'Treatwell',
-  'vagaro.com': 'Vagaro', 'bokamera.se': 'BokaMera', 'boka.se': 'Boka.se', 'planway.com': 'Planway',
-  'bokning.nu': 'Bokning.nu', 'zoezi.se': 'Zoezi', 'cliento.com': 'Cliento', 'booksy.com': 'Booksy', 'voady.se': 'Voady',
-};
-const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com'];
+// Plattformar som betyder "ingen egen hemsida": src/booking-hosts.js (samma lista som demons bokningsknappar, EW-BOOKING-SITES 2026-12-24).
+const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'tiktok.com', 'm.facebook.com', 'linkedin.com'];
 const NOT_HAIR = /(nagel|naglar|nail|frans|lash|brow|\bspa\b|skönhet|skonhet|massage|tatuer|tattoo|hudvård|hudvard|klinik|solarium|piercing)/i;
 const IS_HAIR = /(hår|har\b|frisör|frisor|hair|klipp|barber|salong|salon|coiff)/i;
-const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|hostinger.*parked|godaddy.*parked|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
+// Hantverkare (el, VVS, måleri) vars namn visar en annan bransch: solceller, fordonskylare, personaluthyrning på linjer,
+// industriell underentreprenad, säkerhet/larm, maskinuthyrning. Matchas på fold(namn). 2026-12-22 (Atlas W46): fångade 6 av 7
+// fel bransch bland 18 handkollade och 0 av de 172 andra mejlbara hantverksnamnen.
+// EW-DEMO-SWEEP 2026-12-23: 42 real leads rendered as demos; these got a 'Din rörmokare/elektriker/målare' page for another
+// business: kaminer/brasvärme (fireplace shops), fireprotection/brandservice, blästring, takmontage, isolering, kabel-tv,
+// holding/invest companies. Over all 999 pool names the added words hold no plain el/VVS/måleri firm.
+const NOT_TRADE = /(solcell|kylar|linje|underentrepren|sakerhet|maskin|kamin|brasvarme|fireprot|brandservice|blaster|takmontage|isolering|kabel tv|holding|\binvest\b)/;
+const TRADE_KINDS = ['trades', 'plumbing', 'painting'];
+// Salons and beauty (same sweep): an event company and a barber wholesaler were registered as hairdressers.
+const NOT_SALON = /(\bevent\b|produktion|supplier|grossist|partihandel)/;
+const SALON_KINDS = ['salon', 'beauty', 'barber'];
+export function wrongTrade(lead) {
+  const kind = lead && lead.kind;
+  const re = TRADE_KINDS.includes(kind) ? NOT_TRADE : SALON_KINDS.includes(kind) ? NOT_SALON : null;
+  if (!re) return null;
+  const m = re.exec(fold(lead.name));
+  return m ? 'Namnet tyder på annan bransch (' + m[1] + ')' : null;
+}
+// 'hostinger.*parked' and 'godaddy.*parked' are hostParked() in src/linear.js: quadratic on long text here (EW-REDOS-OLD)
+const PARKED = /(domänen (är|ar) (till salu|parkerad)|domain (is )?for sale|this domain (is|may be) (for sale|parked)|parked (free|domain)|domainnameshop|webbhotell hos loopia|denna domän|sidan är under uppbyggnad|under construction|coming soon|kommer snart|sedoparking|default web site page|apache2 (ubuntu|debian) default page|welcome to nginx|it works!)/i;
 // Webbhotellens egna "tom domän"-sidor, känns igen på titeln (deras text är lång nog att annars se ut som en riktig sida).
 const PARKED_TITLE = /(parkerad hos|domain reserved|hosted by one\.com|^internet\.se$)/i;
+// Samma sak känd på rubriken i sidans text: Websupports "Det finns inget på den här domänen än" (titeln är bara deras
+// reklam) och "Domänen x.se är parkerad" (2026-12-22, W41: båda räknades som "möjlig hemsida").
+const PARKED_TEXT = /(det finns inget p[åa] den h[äa]r dom[äa]nen [äa]n|dom[äa]nen [a-z0-9.-]+\.[a-z]{2,} [äa]r parkerad)/i;
 const BUILDERS = [[/wixstatic\.com|wix\.com/i, 'Wix'], [/squarespace/i, 'Squarespace'], [/wp-content|wordpress/i, 'WordPress'],
   [/one\.com/i, 'One.com'], [/jimdo/i, 'Jimdo'], [/webnode/i, 'Webnode'], [/hemsida24/i, 'Hemsida24'], [/strikingly/i, 'Strikingly'],
   [/shopify/i, 'Shopify'], [/sites\.google\.com/i, 'Google Sites']];
@@ -33,6 +52,10 @@ const SHARED_HOSTS = ['sites.google.com', 'google.com', 'business.site', 'wordpr
 export function isSharedHost(host) { return !host || SHARED_HOSTS.includes(host); }
 
 export const UA = 'Mozilla/5.0 (compatible; EnkelWebbCheck/1.0; +https://enkelwebben.se)';
+// Vissa webbhotells robotskydd stänger anslutningen för varje "Mozilla"-agent som inte kommer från en riktig webbläsare
+// (även Chromes egen), men svarar en enkel agent. Därför ett nytt försök med den här efter ett anslutningsfel
+// (W44, 2026-12-22: 3 riktiga egna sidor bland ~1000 företag, annars "ingen hemsida").
+export const PLAIN_UA = 'EnkelWebbCheck/1.0 (+https://enkelwebben.se)';
 
 export const WEB_LABEL = {
   unchecked: 'Ej kontrollerad',
@@ -46,8 +69,42 @@ export const WEB_LABEL = {
   ok: 'Har hemsida',
 };
 
+// fold = lower case, accents off (NFD without U+0300-036F), '&' -> 'och', every other run of signs -> one space, trimmed.
+// One pass over the text (EW-GATE-CPU, 2026-12-23: the send gate folds every lead's name, and normalize() plus four regex
+// passes were the dearest step of the admin's lead list). Same answers: NFD works letter by letter (it only reorders
+// combining marks, which end up as spaces or nothing either way), so each non-ASCII letter is decomposed once and
+// remembered. Text with surrogate pairs (emoji, rare scripts) takes the old way. tests/gate-cpu.test.mjs compares both.
+const foldSlow = l => l.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' och ').replace(/[^a-z0-9]+/g, ' ').trim();
+const FOLD_CHAR = new Map();
+const foldChar = c => {
+  let m = FOLD_CHAR.get(c);
+  if (m === undefined) FOLD_CHAR.set(c, m = String.fromCharCode(c).normalize('NFD').replace(/[̀-ͯ]/g, ''));
+  return m;
+};
 export function fold(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' och ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const l = String(s || '').toLowerCase();
+  let out = '', gap = false, from = -1;   // from: start of the ASCII letter/digit run being read
+  for (let i = 0; i <= l.length; i++) {
+    const c = i < l.length ? l.charCodeAt(i) : 32;
+    if ((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) {
+      if (from < 0) { if (gap && out) out += ' '; gap = false; from = i; }
+      continue;
+    }
+    if (from >= 0) { out += l.slice(from, i); from = -1; }
+    if (c === 38) { out += out ? ' och' : 'och'; gap = true; }
+    else if (c < 128) gap = true;
+    else {
+      if (c >= 0xd800 && c <= 0xdfff) return foldSlow(l);
+      const m = foldChar(c);
+      for (let j = 0; j < m.length; j++) {
+        const d = m.charCodeAt(j);
+        if ((d >= 97 && d <= 122) || (d >= 48 && d <= 57)) { if (gap && out) out += ' '; gap = false; out += m[j]; }
+        else if (d === 38) { out += out ? ' och' : 'och'; gap = true; }
+        else gap = true;
+      }
+    }
+  }
+  return out;
 }
 
 export function normName(name) { return fold(name); }
@@ -119,6 +176,8 @@ export function judgeLead(lead, blocklist = []) {
   const h = hostOf(lead.website);
   if (!out.chain && h && blockHosts.includes(h)) { out.chain = 1; out.chain_reason = 'Hemsidan tillhör en kedja (' + h + ')'; }
   if (NOT_HAIR.test(lead.name || '') && !IS_HAIR.test(lead.name || '')) out.unsure = 'Namnet tyder på annan verksamhet än frisör';
+  const wt = wrongTrade(lead);
+  if (wt) out.unsure = wt;
   return out;
 }
 
@@ -137,11 +196,21 @@ async function readLimited(res, limit) {
   return new TextDecoder('utf-8', { fatal: false }).decode(buf);
 }
 
+// Nytt försök bara när anslutningen bröts (kastat fel som inte är tidsgränsen, eller Cloudflares 520 i Workers):
+// en sida som svarar, en tidsgräns och en domän som inte finns (530 i Workers) hämtas fortfarande en gång.
 export async function fetchSite(url, fetchFn, timeoutMs = 8000) {
+  const r = await fetchOnce(url, fetchFn, timeoutMs, UA);
+  if ((r.status === 0 && r.error !== 'TimeoutError') || r.status === 520) {
+    const r2 = await fetchOnce(url, fetchFn, timeoutMs, PLAIN_UA);
+    if (r2.ok) return r2;
+  }
+  return r;
+}
+async function fetchOnce(url, fetchFn, timeoutMs, ua) {
   try {
     const res = await fetchFn(url, {
       redirect: 'follow',
-      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml', 'accept-language': 'sv,en;q=0.5' },
+      headers: { 'user-agent': ua, accept: 'text/html,application/xhtml+xml', 'accept-language': 'sv,en;q=0.5' },
       signal: AbortSignal.timeout(timeoutMs),
     });
     const ct = res.headers.get('content-type') || '';
@@ -150,17 +219,23 @@ export async function fetchSite(url, fetchFn, timeoutMs = 8000) {
     else { try { await res.body?.cancel(); } catch { /* ignorera */ } }
     return { ok: res.ok, status: res.status, finalUrl: res.url || url, html };
   } catch (e) {
+    // Out of fetches for this invocation (EW-D1-BUDGET): not an answer from the site, so no verdict; the caller stops.
+    if (e && (e.name === 'NetBudgetError' || /too many subrequests/i.test(String(e.message || e)))) throw e;   // src/netbudget.js isNetLimit
     return { ok: false, status: 0, finalUrl: url, html: '', error: String((e && e.name) || e).slice(0, 60) };
   }
 }
 
 export function analyzeHtml(html, now = new Date()) {
   const info = {};
-  const t = html.match(/<title[^>]*>([^<]{0,200})/i);
-  info.title = t ? t[1].replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim() : '';
-  info.viewport = /<meta[^>]+name=["']?viewport/i.test(html);
-  const years = [...html.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)]
-    .flatMap(m => [m[1], m[2]]).filter(Boolean).map(Number).filter(y => y > 1995 && y <= now.getFullYear() + 1);
+  // A fetched page is untrusted and up to 250 000 chars: the title, viewport, copyright and tag-strip regexes that were here
+  // backtracked quadratically on it ('©' + 40 000 spaces: 3 s); now one pass each in src/linear.js (EW-REDOS-OLD)
+  const lo = asciiLower(html);
+  const t = titleText(html, lo);                                  // was html.match(/<title[^>]*>([^<]{0,200})/i)[1]
+  info.title = t !== null ? t.replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim() : '';
+  info.viewport = hasViewportMeta(html, lo);                      // was /<meta[^>]+name=["']?viewport/i.test(html)
+  // was [...html.matchAll(/(?:©|&copy;|&#169;|copyright)\s*(?:&nbsp;|\s)*(\d{4})(?:\s*[-–]\s*(\d{4}))?/gi)]
+  const years = copyrightYears(html, lo)
+    .flatMap(m => [m[0], m[1]]).filter(Boolean).map(Number).filter(y => y > 1995 && y <= now.getFullYear() + 1);
   info.year = years.length ? Math.max(...years) : null;
   if (/new Date\(\)\.getFullYear\(\)|getFullYear\(\)/.test(html) && info.year && info.year < now.getFullYear()) info.year = null; // årtalet sätts av JS
   const bd = html.match(/https?:\/\/(?:www\.)?bokadirekt\.se\/[^"'\s<>)]+/i);
@@ -169,8 +244,11 @@ export function analyzeHtml(html, now = new Date()) {
   info.booking = other ? other[1] : null;
   const b = BUILDERS.find(([re]) => re.test(html));
   info.builder = b ? b[1] : null;
-  info.parked = (PARKED.test(html.slice(0, 60000)) && html.length < 60000) || PARKED_TITLE.test(info.title);
-  info.textLength = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ').replace(/\s+/g, ' ').trim().length;
+  // was html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, ' ')
+  const text = stripTags(html, lo).replace(/\s+/g, ' ').trim();
+  const head = html.slice(0, 60000);
+  info.parked = ((PARKED.test(head) || hostParked(head, lo.slice(0, 60000))) && html.length < 60000) || PARKED_TITLE.test(info.title) || PARKED_TEXT.test(text.slice(0, 20000));
+  info.textLength = text.length;
   return info;
 }
 
@@ -217,7 +295,7 @@ function pageMatches(html, lead) {
 }
 
 // Version av den gratis kontrollen. Höjs när den blir bättre: "ingen hemsida" från en äldre version kontrolleras om på natten.
-export const CHECK_V = 2;
+export const CHECK_V = 3;   // 3: nytt försök med enkel agent (W44)
 
 // Bedöm hemsidesläget för en salong. fetchFn = fetch (injiceras för tester).
 export async function checkLead(lead, fetchFn, now = new Date()) {
@@ -250,6 +328,16 @@ export async function checkLead(lead, fetchFn, now = new Date()) {
   const social = fixUrl(lead.facebook) || fixUrl(lead.instagram);
   if (social) return { ...res, web_status: 'social', web_url: social };
   return { ...res, info: { guessed: guessDomains(lead.name, lead), v: CHECK_V } };
+}
+
+// Most fetch() calls checkLead can make for this lead once a website from elsewhere (Google) is added, whatever that
+// website turns out to be (EW-D1-BUDGET review L2, 2026-12-24): a social page runs the full guess search (own mail domain
+// 3 tries, then every guess; fetchSite tries each one twice), any other site at most https + http, twice each.
+// Redirect hops are not in this count (src/netbudget.js keeps 10 spare for them).
+export function checkMaxFetches(lead) {
+  const mail = emailDomain(lead.email);
+  const guesses = guessList(lead.name, lead).filter(g => g.d !== mail).length;
+  return Math.max(4, (mail ? 6 : 0) + 2 * guesses);
 }
 
 // Cloudflare tillåter 6 samtidiga anslutningar per anrop; fler köar medan tidsgränsen tickar. Därför högst 5 åt gången.
@@ -352,6 +440,7 @@ export function scoreLead(l, now = new Date()) {
 
 // Rensa och normalisera en post som kommer från webbläsaren (OpenStreetMap eller manuellt tillagd).
 export function cleanIncoming(x, area) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;   // null eller annat än en post: räknas som ogiltig rad (EW-TESTGAP-b)
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(x.name, 120);
   if (!name) return null;
@@ -431,18 +520,37 @@ export const STOP_CALLS_LEFT_SQL = `SELECT COUNT(*) AS n FROM leads WHERE ${STOP
 // liksom de som sagt att de är intresserade.
 // - Nej tack, ring inte, fel i listan eller har redan hemsida: bara namn, telefon och ort behålls, så att samma
 //   salong inte hamnar i listan och blir uppringd igen. Kontaktuppgifter, adress, länkar och anteckningar tas bort.
+//   Ett nej tack på en SCB-rad når aldrig hit: nattjobbet raderar hela raden redan efter en dag, när den varaktiga
+//   spärren håller företaget (src/suppress.js pruneOptedOut, EW-NEJ-MINIMAL). Kvar här blir rader som spärren inte kan
+//   hålla: nej tack från OSM, Google och manuellt tillagda (de håller samma salong ute ur SCB-hämtningen via telefon och
+//   namn + ort, EW-NEJ-MINIMAL-c), spärrade i SCB, studsar, fel i listan och har hemsida.
+//   Vad spärren läser (EW-BLOCKROW-SLIM, 2026-12-24) och därför står kvar: source + source_id (samma OSM-nod eller
+//   Google-plats läggs inte in igen), org_nr (SCB matchar på det), phone, norm_name, city, area (scb.js findDuplicate och
+//   Google-importen: telefon eller namn + ort), name och phone_display (samma namn och nummer, för adminen), statusfälten
+//   (do_not_call, outcome, wrong_reason, chain, datum: villkoren här, ångra i adminen och räknarna) och web_checked_at /
+//   google_checked_at (utan dem kontrolleras raden igen och hemsidan hämtas tillbaka). Allt annat som beskriver salongen
+//   tas bort: kontaktuppgifter, adress, länkar, anteckningar, plats-ID, hemsidevärd, e-postserver och de uträknade
+//   texterna (why, unsure, chain_reason, brand, has_bokadirekt). score står kvar: ett tal, adminen sorterar på det.
 // - Alla andra inaktiva salonger raderas helt, med sina samtal.
 const STALE = `coalesce(ordered, 0) = 0 AND coalesce(interested, 0) = 0
   AND (follow_up IS NULL OR follow_up < date('now'))
   AND max(coalesce(created_at, ''), coalesce(updated_at, ''), coalesce(last_call, ''), coalesce(emailed, '')) < datetime('now', '-6 months')`;
-// coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras.
-const KEEP_AS_BLOCK = `(coalesce(do_not_call, 0) = 1 OR wrong_reason IS NOT NULL OR coalesce(outcome, '') IN ('not_interested', 'has_site'))`;
+// coalesce överallt: med NULL blir NOT (...) okänt i SQL och raden skulle aldrig gallras. Nej tack = varje värde utom 0
+// (EW-FAILCLOSED-b, 2026-12-24: "= 1", så 2 eller 'ja' raderades helt och kunde läggas in och mejlas igen).
+// "Vill inte bli kontaktad" (no_contact) är ett nej tack (samma som STOP_CALLS i EW-CALLLIST-NEJ): utan det raderades en
+// sådan rad helt om do_not_call inte också var satt, och salongen kunde komma tillbaka från SCB (EW-BLOCKROW-SLIM).
+// blockRow('leads.') is the same test on a named table (an UPSERT's DO UPDATE WHERE). Every automatic import or check that
+// writes onto an existing row leaves a block row as it is (EW-OSM-REFILL, 2026-12-24): the OSM re-import, the shared-name
+// flag, the free website check and the Google step would otherwise put back what the 6-month job cleared.
+export const blockRow = (t = '') => `(coalesce(${t}do_not_call, 0) <> 0 OR ${t}wrong_reason IS NOT NULL OR coalesce(${t}outcome, '') IN ('no_contact', 'not_interested', 'has_site'))`;
+const KEEP_AS_BLOCK = blockRow();
+// Kolumnerna som gallras på en spärrad rad (se ovan vad som står kvar och varför).
+export const BLOCK_ROW_DROP = ['email', 'website', 'facebook', 'instagram', 'street', 'postcode', 'lat', 'lon', 'web_url', 'web_host',
+  'web_info', 'bokadirekt_url', 'has_bokadirekt', 'notes', 'place_id', 'mail_host', 'mail_host_at', 'why', 'unsure', 'chain_reason', 'brand'];
 export const RETENTION_SQL = [
-  `UPDATE leads SET email = NULL, website = NULL, facebook = NULL, instagram = NULL, street = NULL, postcode = NULL,
-    lat = NULL, lon = NULL, web_url = NULL, web_info = NULL, bokadirekt_url = NULL, notes = NULL
+  `UPDATE leads SET ${BLOCK_ROW_DROP.map(c => c + ' = NULL').join(', ')}
     WHERE ${STALE} AND ${KEEP_AS_BLOCK}
-    AND (email IS NOT NULL OR website IS NOT NULL OR facebook IS NOT NULL OR instagram IS NOT NULL OR street IS NOT NULL
-      OR postcode IS NOT NULL OR lat IS NOT NULL OR web_url IS NOT NULL OR web_info IS NOT NULL OR bokadirekt_url IS NOT NULL OR notes IS NOT NULL)`,
+    AND (${BLOCK_ROW_DROP.map(c => c + ' IS NOT NULL').join(' OR ')})`,
   `DELETE FROM leads WHERE ${STALE} AND NOT ${KEEP_AS_BLOCK}`,
   `DELETE FROM calls WHERE lead_id NOT IN (SELECT id FROM leads)`,
 ];
@@ -459,8 +567,9 @@ export function googleTypeNote(p) {
 // kedjor når aldrig databasen. Koderna (juridisk form, storleksklass) läses från SCB:s kodtabeller och skickas in i
 // ctx, de hårdkodas inte. Fältnamn enligt SCB:s OpenAPI-fil (apiafr.scb.se/swagger/v1/swagger.json, 2026-12-16).
 
-// E-post hos stora e-posttjänster säger inget om salongens egen domän.
-const FREE_MAIL = ['gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
+// E-post hos stora e-posttjänster säger inget om salongens egen domän. fortnox.se (bokföringstjänsten) är aldrig
+// företagets egen sida (W41, 2026-12-22: fyra företag i poolen hade en adress där).
+const FREE_MAIL = ['fortnox.se', 'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.se', 'outlook.com', 'outlook.se', 'live.com', 'live.se',
   'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'yahoo.se', 'telia.com', 'spray.se', 'bredband.net', 'bahnhof.se',
   'comhem.se', 'tele2.se', 'post.com', 'mail.com', 'glocalnet.net', 'passagen.se', 'home.se', 'protonmail.com', 'proton.me', 'gmx.com', 'aol.com'];
 
@@ -530,8 +639,9 @@ const titleCase = s => (s ? s.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/
 
 // Gör om en SCB-rad (som scbKeep godkänt) till samma form som cleanIncoming ger, plus org_nr.
 // Huvudbranschen 96.220 (skönhetsvård) blir kind 'beauty', 43.210 (elinstallationer) 'trades', 43.221 (VVS) 'plumbing', 43.341 (måleri) 'painting', annars 'salon'.
+// Saknar raden huvudbransch gäller listan den kom från (listSni, t.ex. 43.210): annars fick en elfirma en frisördemo (EW-DEMO-WALK 2026-12-23).
 const KIND_FOR_SNI = { '96220': 'beauty', '43210': 'trades', '43221': 'plumbing', '43341': 'painting' };
-export function scbToLead(row, area) {
+export function scbToLead(row, area, listSni) {
   const str = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) || null);
   const name = str(row.namn, 120);
   if (!name || !isLegalEntityNr(row.orgNr)) return null;
@@ -546,6 +656,6 @@ export function scbToLead(row, area) {
     email: email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email.toLowerCase() : null,
     website: null, facebook: null, instagram: null,
     street: str(pa.gatuAdress, 120), postcode: str(pa.postNr, 12), city: titleCase(str(pa.postOrt, 60)) || str(area, 60),
-    area: str(area, 60), lat: null, lon: null, kind: KIND_FOR_SNI[mainSni(row)] || 'salon', brand: null,
+    area: str(area, 60), lat: null, lon: null, kind: KIND_FOR_SNI[mainSni(row) || digitsOnly(listSni)] || 'salon', brand: null,
   };
 }

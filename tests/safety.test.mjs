@@ -59,6 +59,8 @@ globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   if (u.host === 'scb.test') return Response.json(u.pathname.includes('/juridiskaenheter/') ? { reklamSparrTyp: 1, epostSparrTyp: 1 } : [{ reklamSparrTyp: 1, epostSparrTyp: 1 }]);
   if (u.host === 'mail.test') { mails.push(JSON.parse(init.body)); return u.pathname === '/bad' ? new Response('{"message":"API key is invalid"}', { status: 401 }) : Response.json({ id: 'm' + mails.length }); }
+  // Fake DNS over HTTPS (EW-MXGATE): every test domain has a mail server.
+  if (u.host === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: [{ type: 15, data: '10 mx.' + u.searchParams.get('name') + '.' }] });
   throw new Error('unexpected fetch ' + url);
 };
 const ASSETS = { fetch: async req => { const p = new URL(req.url).pathname; try { return new Response(readFileSync(new URL('..' + p + '.html', import.meta.url), 'utf8')); } catch { return new Response('nf', { status: 404 }); } } };

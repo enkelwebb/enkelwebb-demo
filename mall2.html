@@ -14,7 +14,7 @@
       --dark: #1C1917;
       --mid: #6B6560;
       --light: #C8C0B8;
-      --accent: #8B6F5E;
+      --accent: #80634F;
       --accent-light: #A8897A;
       --sand: #E8E0D5;
       --sand-dark: #D4C9BC;
@@ -22,6 +22,7 @@
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
+    /* Keyboard focus scrolls at once: a quick Tab during a smooth scroll left the focused item off screen (EW-SMOOTH-TAB-PAGES). */ html:has(:focus-visible){scroll-behavior:auto;}
 
     body {
       background: var(--bg);
@@ -52,8 +53,14 @@
       line-height: 15px;
     }
     .demo-banner a { color: inherit; }
+    /* W49f: hela bannerns höjd går att trycka på runt länken (var 56x13 px) */
+    .demo-banner a { position: relative; }
+    .demo-banner a::after { content: ""; position: absolute; inset: -7px -6px; }
     /* När demo-bannern tas bort hamnar menyn automatiskt högst upp */
     .demo-banner + nav { top: 29px; }
+    /* demo-banner: beställningsknappen (ew-mail-vs-site punkt 10). På telefon får bannern två rader så att knappen syns. */
+    .demo-banner a.example-order { display: inline-block; margin-left: 2px; padding: 1px 10px; border-radius: 3px; background: #111; color: #fff; text-decoration: none; }
+    @media (max-width: 560px) { .demo-banner { white-space: normal; height: 44px; line-height: 16px; padding: 6px; } .demo-banner + nav { top: 44px; } }
 
     /* ── NAV ── */
     nav {
@@ -70,7 +77,8 @@
     }
 
     .nav-logo {
-      font-family: 'Tenor Sans', serif;
+      font-family: 'Jost', sans-serif;
+      font-weight: 400;
       font-size: 1.2rem;
       color: var(--dark);
       letter-spacing: 0.12em;
@@ -79,12 +87,16 @@
     }
 
     .nav-links {
+      flex-shrink: 0;
       display: flex;
       gap: 40px;
       align-items: center;
     }
 
     .nav-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
       font-size: 0.72rem;
       font-weight: 400;
       letter-spacing: 0.18em;
@@ -102,8 +114,9 @@
       text-transform: uppercase !important;
       color: var(--white) !important;
       background: var(--dark);
-      padding: 11px 28px;
+      padding: 14px 28px;
       text-decoration: none !important;
+      white-space: nowrap;
       transition: background 0.2s !important;
     }
     .nav-book:hover { background: var(--accent) !important; color: var(--white) !important; }
@@ -139,6 +152,9 @@
       transform: translateY(16px);
       animation: fadeUp 0.7s ease forwards 0.2s;
     }
+
+    /* Tenor Sans finns bara i en tjocklek: utan fejkad fetstil, som förstör prickarna på å, ä och ö. Små texter har Jost (Ä och Ö i små Tenor Sans tappar prickarna på Windows) */
+    .hero-title, .section-heading { font-synthesis: none; }
 
     .hero-title {
       font-family: 'Tenor Sans', serif;
@@ -340,6 +356,9 @@
       background: var(--sand-dark);
     }
 
+    /* Prislistan syns direkt, även när man skrollar snabbt */
+    .service-card.reveal { opacity: 1; transform: none; }
+
     .service-card {
       background: var(--white);
       padding: 44px 36px;
@@ -365,12 +384,13 @@
     .service-num {
       font-size: 0.65rem;
       letter-spacing: 0.2em;
-      color: var(--light);
+      color: var(--mid);
       margin-bottom: 24px;
     }
 
     .service-name {
-      font-family: 'Tenor Sans', serif;
+      font-family: 'Jost', sans-serif;
+      font-weight: 400;
       font-size: 1rem;
       color: var(--dark);
       margin-bottom: 12px;
@@ -448,7 +468,8 @@
     }
 
     .team-name {
-      font-family: 'Tenor Sans', serif;
+      font-family: 'Jost', sans-serif;
+      font-weight: 400;
       font-size: 1.1rem;
       color: var(--bg);
       letter-spacing: 0.05em;
@@ -558,7 +579,8 @@
     }
 
     .review-author {
-      font-family: 'Tenor Sans', serif;
+      font-family: 'Jost', sans-serif;
+      font-weight: 400;
       font-size: 0.85rem;
       color: var(--dark);
       letter-spacing: 0.05em;
@@ -566,7 +588,7 @@
 
     .review-date {
       font-size: 0.7rem;
-      color: var(--light);
+      color: var(--mid);
       margin-top: 4px;
       letter-spacing: 0.1em;
     }
@@ -582,7 +604,7 @@
     }
 
     .booking-left .section-heading { color: var(--white); font-size: clamp(2rem, 3.5vw, 3rem); }
-    .booking-left .section-eyebrow { color: rgba(255,255,255,0.6); }
+    .booking-left .section-eyebrow { color: rgba(255,255,255,0.9); }
 
     .booking-right {
       display: flex;
@@ -591,7 +613,7 @@
     }
 
     .booking-right .section-text {
-      color: rgba(255,255,255,0.75);
+      color: rgba(255,255,255,0.9);
       max-width: 380px;
     }
 
@@ -644,7 +666,7 @@
       font-size: 0.68rem;
       letter-spacing: 0.2em;
       text-transform: uppercase;
-      color: var(--light);
+      color: var(--mid);
       padding-top: 2px;
     }
 
@@ -674,6 +696,13 @@
       border: none;
       filter: grayscale(30%) contrast(1.05);
     }
+    .map-ask { box-sizing: border-box; height: 100%; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; background: var(--white); color: var(--dark); }
+    .map-ask p { margin: 0; }
+    .map-ask-address { font-size: 1.15rem; line-height: 1.5; }
+    .map-ask-note { font-size: 0.9rem; line-height: 1.6; color: var(--mid); }
+    .map-ask-note a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: underline; }
+    .map-ask-show { min-height: 48px; padding: 12px 28px; border: 0; cursor: pointer; font-family: inherit; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; background: var(--dark); color: var(--white); }
+    .map-ask-show:focus-visible, .map-ask a:focus-visible { outline: 3px solid var(--mid); outline-offset: 3px; }
 
     /* ── FOOTER ── */
     footer {
@@ -685,7 +714,8 @@
     }
 
     .footer-logo {
-      font-family: 'Tenor Sans', serif;
+      font-family: 'Jost', sans-serif;
+      font-weight: 400;
       font-size: 1.1rem;
       color: var(--bg);
       letter-spacing: 0.12em;
@@ -697,7 +727,7 @@
       font-size: 0.68rem;
       letter-spacing: 0.15em;
       text-transform: uppercase;
-      color: var(--mid);
+      color: var(--light);
     }
 
     .footer-right {
@@ -708,7 +738,7 @@
     }
 
     .footer-right a {
-      color: var(--mid);
+      color: var(--light);
       text-decoration: none;
       transition: color 0.2s;
     }
@@ -717,10 +747,12 @@
     /* ── SCROLL REVEAL ── */
     .reveal {
       opacity: 0;
-      transform: translateY(28px);
-      transition: opacity 0.9s ease, transform 0.9s ease;
+      transform: translateY(16px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
     }
     .reveal.visible { opacity: 1; transform: translateY(0); }
+    /* EW-A11Y-1225: a keyboard user who tabs into a block that has not faded in yet sees it at once */
+    .reveal:focus-within { opacity: 1; transform: none; transition: none; }
     .reveal-delay-1 { transition-delay: 0.1s; }
     .reveal-delay-2 { transition-delay: 0.2s; }
     .reveal-delay-3 { transition-delay: 0.3s; }
@@ -734,7 +766,7 @@
     @media (max-width: 900px) {
       nav { padding: 18px 24px; }
       .nav-links a:not(.nav-book) { display: none; }
-      .nav-book { padding: 9px 18px; }
+      .nav-book { padding: 14px 18px; }
       .demo-banner { letter-spacing: 0.1em; }
       .hero { grid-template-columns: 1fr; }
       .hero-right { display: none; }
@@ -772,26 +804,34 @@
     section[id] { scroll-margin-top: 130px; }
     @media (max-width: 900px) {
       section[id] { scroll-margin-top: 104px; }
-      .hero { height: auto; min-height: 100vh; min-height: 100svh; padding-top: 110px; }
-      .hero-left { padding: 24px 24px 56px; }
+      .hero { height: auto; min-height: 0; padding-top: 110px; }
+      .hero-left { padding: 24px 24px 40px; }
       .hero-actions { gap: 20px 28px; flex-wrap: wrap; }
       .btn-primary { padding: 16px 32px; }
-      .btn-ghost { padding: 12px 0 4px; }
+      .btn-ghost { display: inline-flex; align-items: flex-end; min-height: 44px; padding: 0 0 4px; }
       .about-stats { gap: 24px 32px; flex-wrap: wrap; }
       .section-eyebrow, .hero-eyebrow, .service-num, .info-row-label, .footer-center, .footer-right, .stat-label, .review-date, .team-role { font-size: 0.75rem; }
       .demo-banner { font-size: 0.68rem; }
       .info-row { grid-template-columns: 96px 1fr; }
-      .info-row-value a, .footer-right a { display: inline-block; padding: 8px 0; }
+      .info-row-value a, .footer-right a { display: inline-flex; align-items: center; min-height: 44px; }
       .info-row-value { line-height: 1.6; }
       .map-container { height: 320px; }
       .review-card { padding: 36px 24px; }
       .service-card { padding: 32px 22px; }
+      .booking-section { gap: 24px; }
     }
     @media (max-width: 480px) {
-      nav { padding: 14px 16px; }
+      nav { padding: 14px 16px; gap: 16px; }
       .nav-logo { font-size: 1rem; letter-spacing: 0.08em; }
-      .nav-book { padding: 11px 14px; letter-spacing: 0.1em !important; }
-      .services-list { grid-template-columns: 1fr; }
+      .nav-book { padding: 14px 14px; letter-spacing: 0.1em !important; }
+      .services-list { grid-template-columns: 1fr; gap: 0; background: none; border-top: 1px solid var(--sand-dark); }
+      .service-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; align-items: baseline; padding: 22px 4px; background: none; border-bottom: 1px solid var(--sand-dark); }
+      .service-card:hover { background: none; }
+      .service-card::after { display: none; }
+      .service-num { display: none; }
+      .service-name { grid-column: 1; margin-bottom: 6px; }
+      .service-price { grid-column: 2; grid-row: 1; max-width: 12em; text-align: right; }
+      .service-desc { grid-column: 1 / -1; margin-bottom: 0; }
       .gallery-grid { grid-auto-rows: 170px; }
     }
       @media (max-width: 768px) {
@@ -801,7 +841,12 @@
   </style>
 <noscript><style>.reveal{opacity:1!important;transform:none!important;}</style></noscript>
 <style>
-:focus-visible{outline:3px solid currentColor;outline-offset:4px;}
+/* Innehållet får aldrig förbli osynligt: startar inte skriptet visas allt ändå efter 3 sekunder, och utskrifter visar hela sidan */
+@keyframes reveal-anyway{to{opacity:1;transform:none;}}
+html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
+@media print{.reveal{opacity:1!important;transform:none!important;animation:none!important;transition:none!important;}}
+/* EW-A11Y-1225: two-tone focus ring (dark line, white edge), visible on light and dark backgrounds and on filled buttons */
+:focus-visible{outline:3px solid #141210;outline-offset:2px;box-shadow:0 0 0 7px #fff;}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto;}
   *,*::before,*::after{animation:none!important;transition:none!important;}
@@ -812,7 +857,7 @@
 <body>
 
   <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-  <div class="demo-banner">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">Enkel Webb</a></div>
+  <div class="demo-banner"><span role="region" aria-label="Om den här sidan">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=premium">Beställ en sida som den här</a></span><script>document.addEventListener('DOMContentLoaded',function(){var o=document.querySelector('.demo-banner a.example-order'),f=document.querySelector('main');if(!o||!f)return;var p=document.createElement('p');p.id='example-end';p.style.cssText='text-align:center;margin:0;padding:48px 16px 40px';var a=document.createElement('a');a.className='btn-primary';a.href=o.getAttribute('href');a.textContent=o.textContent;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:52px;box-sizing:border-box';p.appendChild(a);f.appendChild(p)})</script></div>
 
   <!-- NAV -->
   <nav>
@@ -823,9 +868,11 @@
       <a href="#teamet">Teamet</a>
       <a href="#galleri">Galleri</a>
       <a href="#hitta-oss">Kontakt</a>
-      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka nu</a>
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka tid</a>
     </div>
   </nav>
+
+  <main>
 
   <!-- HERO -->
   <section class="hero" id="top">
@@ -975,7 +1022,7 @@
         </div>
         <p class="review-text">Absolut bästa salongen jag besökt. Sofia förstod exakt vad jag ville ha och resultatet översteg alla förväntningar. Kommer definitivt tillbaka.</p>
         <p class="review-author">Anna K.</p>
-        <p class="review-date">Oktober 2026</p>
+        <p class="review-date">Påhittat omdöme</p>
       </div>
       <div class="review-card reveal reveal-delay-2">
         <div class="review-stars">
@@ -983,7 +1030,7 @@
         </div>
         <p class="review-text">Fantastisk atmosfär och otroligt professionellt bemötande. Marcus är en mästare på sin konst — hår som aldrig suttit bättre.</p>
         <p class="review-author">Erik S.</p>
-        <p class="review-date">September 2026</p>
+        <p class="review-date">Påhittat omdöme</p>
       </div>
       <div class="review-card reveal reveal-delay-3">
         <div class="review-stars">
@@ -991,7 +1038,7 @@
         </div>
         <p class="review-text">Ida gjorde en fantastisk behandling på mitt sköra hår. Märker verkligen skillnaden. Hela teamet är varmt och professionellt — rekommenderas varmt!</p>
         <p class="review-author">Maja L.</p>
-        <p class="review-date">Augusti 2026</p>
+        <p class="review-date">Påhittat omdöme</p>
       </div>
     </div>
   </section>
@@ -1044,18 +1091,18 @@
       </div>
     </div>
     <div class="map-container reveal reveal-delay-2">
-      <!-- Byt ut src mot kundens Google Maps embed-länk -->
-      <iframe
-        title="Karta till salongen"
-        src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2034.9!2d18.0635!3d59.3346!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x465f9d3a0b7f9c1f%3A0x1!2sKungsgatan+38%2C+Stockholm!5e0!3m2!1ssv!2sse!4v1"
-        allowfullscreen=""
-        loading="lazy"
-        referrerpolicy="no-referrer-when-downgrade">
-      </iframe>
+      <!-- Byt ut src (data-map), adressen och länken mot kundens. Kartan hämtas från Google först när besökaren trycker. -->
+      <div class="map-ask">
+        <p class="map-ask-address">Kungsgatan 38<br>111 35 Stockholm</p>
+        <button type="button" class="map-ask-show" data-map="https://www.google.com/maps?q=Kungsgatan%2038%2C%20111%2035%20Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" data-title="Karta till salongen">Visa karta</button>
+        <p class="map-ask-note">Kartan hämtas från Google när du trycker.<br><a href="https://www.google.com/maps/search/?api=1&amp;query=Kungsgatan%2038%2C%20111%2035%20Stockholm%2C%20Sverige" target="_blank" rel="noopener">Öppna i Google Maps</a></p>
+      </div>
     </div>
   </section>
 
   <!-- FOOTER -->
+  </main>
+
   <footer>
     <span class="footer-logo">Atelier Hår</span>
     <span class="footer-center">© <span class="js-year">2026</span> Atelier Hår · Alla rättigheter förbehållna</span>
@@ -1066,6 +1113,17 @@
 
   <script>
     document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    // Kartan hämtas från Google först när besökaren trycker på "Visa karta"
+    const mapButton = document.querySelector('.map-ask-show');
+    if (mapButton) mapButton.addEventListener('click', () => {
+      const map = document.createElement('iframe');
+      map.title = mapButton.dataset.title;
+      map.allowFullscreen = true;
+      map.referrerPolicy = 'no-referrer-when-downgrade';
+      map.src = mapButton.dataset.map;
+      mapButton.closest('.map-ask').replaceWith(map);
+      map.focus();
+    });
     const reveals = document.querySelectorAll('.reveal');
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(e => {
@@ -1074,8 +1132,9 @@
           observer.unobserve(e.target);
         }
       });
-    }, { threshold: 0.1 });
+    }, { threshold: 0, rootMargin: '0px 0px -8% 0px' });
     reveals.forEach(el => observer.observe(el));
+    document.documentElement.classList.add('reveal-ready');
   </script>
 
 <!-- STATISTIK — ta bort denna script-tagg innan leverans till kund (den skickar bara från enkelwebben.se) -->

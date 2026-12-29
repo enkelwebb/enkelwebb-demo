@@ -1,5 +1,6 @@
 // Outreach safety and volume rules (S4, Oliver's scheduling brief 2026-12-18, part 9 + Atlas's design notes).
 // Pure functions over counts; the Worker reads the counts from outreach_events and stores the result in settings.
+import { authErrorText } from './linear.js';
 
 export const BOUNCE_MAX = 0.02;     // pause when hard bounces are above 2 % ...
 export const BOUNCE_MIN_SENT = 20;  // ... of at least 20 sent mails
@@ -17,7 +18,9 @@ export function pauseReason(counts) {
 }
 
 // A send error that means the account itself is wrong (not one bad address): pause at once.
-export const isAuthError = msg => /\b(401|403)\b|auth|unauthori[sz]ed|forbidden|credentials|sender.*not.*(allowed|verified)/i.test(String(msg || ''));
+// Was /\b(401|403)\b|auth|unauthori[sz]ed|forbidden|credentials|sender.*not.*(allowed|verified)/i, which backtracks
+// quadratically on many 'sender'/'not' (EW-REDOS-USER-REST, 2026-12-25); authErrorText gives the same answer in one pass.
+export const isAuthError = msg => authErrorText(String(msg || ''));
 
 // Weekly volume step (run once a week, on the first send day of the week). week = counts for the last 7 days.
 // During the launch: launchLevel moves up a quarter of the range (never past the high end).

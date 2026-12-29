@@ -30,6 +30,7 @@
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 140px; }
+    /* Keyboard focus scrolls at once: a quick Tab during a smooth scroll left the focused item off screen (EW-SMOOTH-TAB-PAGES). */ html:has(:focus-visible){scroll-behavior:auto;}
     body { font-family: 'Public Sans', sans-serif; color: var(--ink); background: var(--paper); line-height: 1.6; font-size: 1rem; }
     h1, h2, h3 { font-family: var(--heading); font-weight: 600; line-height: 1.1; }
     h1 { font-size: clamp(2.5rem, 5vw, 4.25rem); letter-spacing: -0.035em; text-wrap: balance; }
@@ -39,7 +40,8 @@
     a:hover { text-decoration-thickness: 2px; }
     button { font: inherit; cursor: pointer; }
     a, button { -webkit-tap-highlight-color: transparent; }
-    :focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+    /* EW-A11Y-1225: two-tone focus ring (dark line, white edge) shows on light and dark backgrounds and on filled buttons; currentColor vanished on buttons whose text matches the page */
+    :focus-visible { outline: 3px solid #141210; outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
     img { display: block; width: 100%; height: auto; }
     .icon { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .container { width: min(1180px, calc(100% - 64px)); margin-inline: auto; }
@@ -59,7 +61,7 @@
     .btn-outline:hover { background: var(--navy-2); border-color: rgba(255, 255, 255, 0.5); }
     .btn-dark { background: var(--navy); color: var(--white); }
     .btn-dark:hover { background: var(--navy-3); }
-    .btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+    .btn:focus-visible { outline-offset: 2px; }
     .skip-link { position: fixed; top: 8px; left: 16px; z-index: 1000; padding: 12px 20px; background: var(--white); border-radius: var(--r-control); transform: translateY(-180%); }
     .skip-link:focus { transform: none; }
 
@@ -71,12 +73,18 @@
     /* ── DEMO BANNER & NAV ── */
     .site-header { position: sticky; top: 0; z-index: 100; }
     .demo-banner { padding: 4px 16px; background: var(--yellow); color: var(--navy); text-align: center; font-size: 0.75rem; font-weight: 600; }
+    /* W49f: hela bannerns höjd går att trycka på runt länken (var 61x12 px) */
+    .demo-banner a { position: relative; }
+    .demo-banner a::after { content: ""; position: absolute; inset: -8px -6px; }
+    /* demo-banner: beställningsknappen (ew-mail-vs-site punkt 10) */
+    .demo-banner a.example-order { display: inline-block; margin-left: 2px; padding: 2px 10px; border-radius: 4px; background: var(--navy); color: #fff; text-decoration: none; }
     /* Bannern ingår i flödet. Utan den hamnar menyn automatiskt högst upp. */
     .site-nav { background: rgba(255, 255, 255, 0.96); border-bottom: 1px solid var(--line); backdrop-filter: saturate(1.4) blur(8px); }
     .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 76px; }
-    .logo { display: inline-flex; align-items: center; gap: 12px; font-family: var(--heading); font-size: 1.125rem; line-height: 1.2; text-decoration: none; font-weight: 600; }
+    .logo { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-family: var(--heading); font-size: 1.125rem; line-height: 1.2; text-decoration: none; font-weight: 600; }
     .logo-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-control); background: var(--navy); color: var(--yellow); flex-shrink: 0; }
-    .logo-mark .icon { width: 22px; height: 22px; fill: var(--yellow); stroke: none; }
+    /* Målarens roller (EW-WALK-TR-b): en linjeikon, så den ritas med gult streck i stället för att fyllas som VVS-mallens droppe */
+    .logo-mark .icon { width: 22px; height: 22px; fill: none; stroke: var(--yellow); stroke-width: 2; }
     .logo small { display: block; font-family: 'Public Sans', sans-serif; font-size: 0.75rem; font-weight: 400; color: var(--muted); margin-top: 4px; }
     .nav-links { display: flex; list-style: none; align-items: center; gap: 28px; }
     .nav-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; font-weight: 500; text-decoration: none; }
@@ -85,6 +93,11 @@
     .nav-links .nav-call:hover { background: var(--navy-3); text-decoration: none; }
     .nav-links .nav-call .icon { width: 16px; height: 16px; }
     .nav-status { color: var(--muted); }
+    /* EW-RELEASE-PICWALK (2026-12-25): with a long company name ('Provfärg Måleri & Fasadservice i Västra Götaland AB')
+       the computer-size header squeezed the links: 'Om / oss', 'Exempel: öppet / nu' and '070-555 01 / 07' broke over two
+       lines. Links, status and phone button never wrap now; the name takes the lines it needs. */
+    .nav-links a, .nav-status { white-space: nowrap; }
+    .logo { min-width: 0; }
     .nav-toggle { display: none; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-control); color: var(--navy); background: var(--white); font-weight: 600; }
 
     /* ── HERO ── */
@@ -171,20 +184,28 @@
     .contact-row { display: grid; grid-template-columns: 108px 1fr; gap: 16px; padding-block: 16px; border-top: 1px solid var(--line); }
     .contact-row dt { font-weight: 600; font-size: 0.875rem; }
     .contact-row dd { color: var(--muted); overflow-wrap: anywhere; }
-    .contact-row a { display: inline-block; padding-block: 4px; color: var(--navy); font-weight: 600; }
+    .contact-row a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; color: var(--navy); font-weight: 600; }
     .contact-row address { font-style: normal; }
     .map-container { align-self: stretch; }
     .map-container iframe { display: block; width: 100%; height: 440px; border: 0; border-radius: var(--r-card); background: var(--paper); }
     .map-container figcaption { margin-top: 12px; }
+    .map-ask { box-sizing: border-box; min-height: 440px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; background: var(--paper); color: var(--navy); border-radius: var(--r-card); }
+    .map-ask p { margin: 0; }
+    .map-ask-address { font-size: 1.15rem; line-height: 1.5; }
+    .map-ask-note { font-size: 0.9rem; line-height: 1.6; color: var(--muted); }
+    .map-ask-note a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: underline; }
+    .map-ask-show { min-height: 48px; padding: 12px 28px; border: 0; border-radius: var(--r-control); cursor: pointer; font-family: inherit; font-size: 1rem; font-weight: 600; background: var(--navy); color: var(--white); }
+    .map-ask-show:focus-visible, .map-ask a:focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
     .contact .actions { margin-top: 24px; }
     .site-footer { background: var(--navy); color: var(--white); padding-block: 40px; }
     .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
     .footer-copy { color: var(--pale); font-size: 0.8125rem; }
     .footer-copy span { white-space: nowrap; }
-    .footer-link { display: inline-block; padding-block: 8px; font-size: 0.875rem; }
+    .footer-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; }
 
-    /* Ringlist i mobilen: syns bara på små skärmar */
+    /* Ringlist i mobilen: syns bara på små skärmar. Den kliver undan medan heroknapparna syns, så att den inte täcker dem. */
     .call-bar { display: none; }
+    .call-bar{transition:transform .25s,visibility .25s}.call-bar.is-away{transform:translateY(110%);visibility:hidden}
 
     /* ── MOBIL ── */
     @media (max-width: 1000px) {
@@ -200,6 +221,8 @@
       .section { padding-block: 64px; }
       .section-head { margin-bottom: 32px; }
       .nav-inner { flex-wrap: wrap; gap: 0; padding-block: 12px; min-height: 68px; }
+      .logo { flex: 1 1 0; min-width: 0; margin-right: 16px; overflow-wrap: anywhere; }
+      .nav-toggle { flex-shrink: 0; white-space: nowrap; }
       .nav-links { flex-basis: 100%; flex-wrap: wrap; gap: 8px 20px; padding-top: 16px; }
       .nav-ready .nav-toggle { display: inline-flex; align-items: center; gap: 8px; }
       .nav-ready .nav-links { display: none; }
@@ -214,12 +237,24 @@
       .reviews-grid { grid-template-columns: 1fr; }
       .footer-inner { flex-direction: column; align-items: flex-start; }
       body { padding-bottom: 76px; }
+      html { scroll-padding-bottom: 100px; } /* EW-A11Y-1225: Tab never leaves the focused link under the fixed call bar (WCAG 2.4.11) */
       .call-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, 0.97); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(10, 25, 35, 0.08); }
       .call-bar .btn { min-height: 48px; padding: 8px 16px; }
       .call-bar .btn-ghost { border-color: var(--line); color: var(--navy); background: var(--white); }
       .call-bar .status { font-size: 0.75rem; font-weight: 400; opacity: 0.85; }
       .call-bar .btn-primary { flex-direction: column; gap: 0; line-height: 1.25; }
       .call-bar .btn-primary .call-main { display: inline-flex; align-items: center; gap: 8px; }
+    }
+    /* EW-RELEASE-PICWALK (2026-12-25): under 380 px the call bar's 'Ring 070-555 01 03' wrapped and left the last two
+       digits alone on a second line. Less side padding and no wrapping keep the number whole (14 characters fit at 320 px). */
+    @media (max-width: 379px) {
+      .call-bar { padding-left: 12px; padding-right: 12px; }
+      .call-bar .btn { padding-left: 10px; padding-right: 10px; }
+      .call-bar .btn-primary { padding-left: 6px; padding-right: 6px; }
+      /* EW-COLDREV-LOWS (2026-12-25): no hard nowrap. A number that does not fit (a foreign or hand-typed phone_display)
+         wraps in even halves inside the button instead of running off the screen; normal Swedish numbers fit on one line
+         from 300 px (tests/callbar-narrow.test.mjs measures it in Chrome and WebKit). */
+      .call-bar .btn-primary .call-main { gap: 6px; text-wrap: balance; overflow-wrap: anywhere; }
     }
     @media (max-width: 480px) {
       .demo-banner { font-size: 0.6875rem; }
@@ -231,15 +266,26 @@
       .hero-photo img { aspect-ratio: 1 / 1; }
       .quote { width: 82%; padding: 16px; }
       .hero-strip ul { grid-template-columns: 1fr; gap: 12px; }
-      .services-grid, .steps, .gallery-grid { grid-template-columns: 1fr; }
-      .service-card { padding: 24px; }
+      .services-grid, .steps { grid-template-columns: 1fr; }
+      .services-grid { gap: 12px; }
+      /* Tjänsterna i mobilen: ikonen bredvid rubriken, så att listan går att överblicka */
+      .service-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 16px; align-items: start; padding: 20px; }
+      .service-icon { grid-row: 1 / span 2; margin-bottom: 0; }
+      .service-card h3 { margin-bottom: 4px; padding-top: 2px; }
+      .service-card h3:last-child { grid-row: 1 / span 2; align-self: center; margin-bottom: 0; padding-top: 0; }
+      .steps { gap: 28px; }
       .actions .btn { width: 100%; }
-      .gallery-grid figcaption { flex-wrap: wrap; gap: 4px 16px; }
+      .gallery-grid { gap: 20px 12px; }
+      .gallery-grid img { aspect-ratio: 1 / 1; }
+      .gallery-grid figcaption { flex-direction: column; gap: 2px; padding-top: 8px; font-size: 0.9375rem; line-height: 1.3; }
+      .review-card { padding: 24px; }
+      .review-card blockquote { margin-bottom: 20px; }
       .contact-row { grid-template-columns: 1fr; gap: 4px; }
       .map-container iframe { height: 300px; }
+      .map-ask { min-height: 300px; }
       .credentials { padding-inline: 20px; }
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .service-card { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .service-card, .call-bar { transition: none; } .btn:active { transform: none; } }
   </style>
 </head>
 <body>
@@ -247,7 +293,6 @@
        För VVS eller måleri: byt även branschtext och behörighetsuppgifter. Layouten kan behållas.
        Ta bort demo-banner och statistik, ta bort DEMO i titeln och noindex inför kundleverans. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></symbol>
     <symbol id="i-brush" viewBox="0 0 24 24"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 .79.37 6 6 0 0 0 4.775-2.38"/></symbol>
     <symbol id="i-roller" viewBox="0 0 24 24"><rect width="16" height="6" x="2" y="2" rx="2"/><path d="M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect width="4" height="6" x="8" y="16" rx="1"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
@@ -264,11 +309,11 @@
   <a class="skip-link" href="#innehall">Hoppa till innehållet</a>
   <header class="site-header">
     <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-    <div class="demo-banner">Demo · Påhittat företag · Gjord av <a href="https://enkelwebben.se">Enkel Webb</a></div>
+    <div class="demo-banner">Demo · Påhittat företag · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=grund&amp;bransch=maleri">Beställ en sida som den här</a><script>document.addEventListener('DOMContentLoaded',function(){var o=document.querySelector('.demo-banner a.example-order'),f=document.querySelector('main');if(!o||!f)return;var p=document.createElement('p');p.id='example-end';p.style.cssText='text-align:center;margin:0;padding:40px 16px 40px';var a=document.createElement('a');a.className='btn btn-dark';a.href=o.getAttribute('href');a.textContent=o.textContent;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:52px;box-sizing:border-box';p.appendChild(a);f.appendChild(p)})</script></div>
     <nav class="site-nav" aria-label="Huvudmeny">
       <div class="container nav-inner">
-        <a href="#top" class="logo"><span class="logo-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-drop"/></svg></span><span>Norrbergs Måleri AB<small>Din målare i Björkvik</small></span></a>
-        <button class="nav-toggle" type="button" aria-label="Öppna menyn" aria-controls="nav-links" aria-expanded="false">Meny <span aria-hidden="true">+</span></button>
+        <a href="#top" class="logo"><span class="logo-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-roller"/></svg></span><span>Norrbergs Måleri AB<small>Din målare i Björkvik</small></span></a>
+        <button class="nav-toggle" type="button" aria-controls="nav-links" aria-expanded="false">Meny <span aria-hidden="true">+</span></button>
         <ul class="nav-links" id="nav-links">
           <li><a href="#tjanster">Tjänster</a></li>
           <li><a href="#om-oss">Om oss</a></li>
@@ -374,7 +419,7 @@
           <p class="eyebrow">Om Norrbergs Måleri</p><h2 id="about-title">En lokal målerifirma.<br>En person att ringa.</h2>
           <p class="text">Vi är en liten målerifirma i Björkvik. Hos oss har du samma kontakt från första frågan till den sista genomgången.</p>
           <p class="text">Vi lyssnar på vad du behöver, förklarar alternativen och lämnar arbetsplatsen städad efter oss.</p>
-          <p class="note">Demotext: företaget och uppgifterna om behörighet, försäkring och F-skatt är påhittade.</p>
+          <p class="note">Demotext: företaget och uppgifterna om försäkring och F-skatt är påhittade.</p>
         </div>
         <!-- Kontrollera kundens auktorisation, företagsregistrering, försäkring och F-skatt före publicering.
              Vid byte till VVS eller måleri ersätts dessa uppgifter med kundens relevanta behörigheter. -->
@@ -437,8 +482,12 @@
           <div class="actions"><a class="btn btn-dark" href="mailto:hej@norrbergsmaleri.example?subject=Offertf%C3%B6rfr%C3%A5gan"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>Begär offert via mejl</a></div>
         </div>
         <figure class="map-container">
-          <!-- Byt ut src mot kundens Google Maps embed-länk. Kartan är en generell exempelkarta. -->
-          <iframe title="Exempelkarta över Stockholm, inte företagets adress" src="https://www.google.com/maps?q=Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          <!-- Byt ut src (data-map), adressen och länken mot kundens. Kartan hämtas från Google först när besökaren trycker. -->
+          <div class="map-ask">
+            <p class="map-ask-address">Exempelkarta: Stockholm</p>
+            <button type="button" class="map-ask-show" data-map="https://www.google.com/maps?q=Stockholm%2C%20Sverige&amp;output=embed&amp;hl=sv" data-title="Exempelkarta över Stockholm, inte företagets adress">Visa karta</button>
+            <p class="map-ask-note">Kartan hämtas från Google när du trycker.<br><a href="https://www.google.com/maps/search/?api=1&amp;query=Stockholm%2C%20Sverige" target="_blank" rel="noopener">Öppna i Google Maps</a></p>
+          </div>
           <figcaption class="note">Exempelkarta över Stockholm. Företaget och adressen i den här mallen är påhittade.</figcaption>
         </figure>
       </div>
@@ -454,7 +503,7 @@
   <!-- FOOTER -->
   <footer class="site-footer">
     <div class="container footer-inner">
-      <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-drop"/></svg></span><span>Norrbergs Måleri AB</span></a>
+      <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-roller"/></svg></span><span>Norrbergs Måleri AB</span></a>
       <p class="footer-copy">© <span class="js-year">2026</span> Norrbergs Måleri AB<br>Org.nr 556xxx-xxxx · Påhittat demoföretag</p>
       <a class="footer-link" href="#top">Till toppen ↑</a>
     </div>
@@ -462,12 +511,22 @@
 
   <script>
     document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    // Kartan hämtas från Google först när besökaren trycker på "Visa karta"
+    const mapButton = document.querySelector('.map-ask-show');
+    if (mapButton) mapButton.addEventListener('click', () => {
+      const map = document.createElement('iframe');
+      map.title = mapButton.dataset.title;
+      map.allowFullscreen = true;
+      map.referrerPolicy = 'no-referrer-when-downgrade';
+      map.src = mapButton.dataset.map;
+      mapButton.closest('.map-ask').replaceWith(map);
+      map.focus();
+    });
     const nav = document.querySelector('.site-nav');
     const toggle = document.querySelector('.nav-toggle');
     const links = document.querySelector('.nav-links');
     function setMenu(open) {
       toggle.setAttribute('aria-expanded', String(open));
-      toggle.setAttribute('aria-label', open ? 'Stäng menyn' : 'Öppna menyn');
       toggle.querySelector('span').textContent = open ? '−' : '+';
       links.classList.toggle('is-open', open);
     }
@@ -486,6 +545,8 @@
     });
     window.matchMedia('(max-width: 800px)').addEventListener('change', () => setMenu(false));
     nav.classList.add('nav-ready');
+    // Ringlisten i mobilen kliver undan medan heroknapparna syns (utan skript står den kvar som förut)
+    (function(){var a=document.querySelector('.hero .actions'),b=document.querySelector('.call-bar');if(!a||!b||!window.IntersectionObserver)return;new IntersectionObserver(function(e){b.classList.toggle('is-away',e[0].isIntersecting)}).observe(a)})();
 
     // Statuslampan: öppettider måndag–fredag 07–16 (svensk tid). Byt OPEN per kund.
     const OPEN = { days: [1, 2, 3, 4, 5], from: 7, to: 16 };

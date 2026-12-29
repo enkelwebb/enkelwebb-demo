@@ -37,6 +37,34 @@ eq(L.judgeLead({ name: 'Klipp & Stil' }, [{ kind: 'name', pattern: 'klipp och st
 eq(L.judgeLead({ name: 'X', website: 'https://www.kedja.se' }, [{ kind: 'domain', pattern: 'kedja.se' }]).chain, 1);
 ok(L.judgeLead({ name: 'Nagelstudio Lisa' }).unsure);
 eq(L.judgeLead({ name: 'Hår & Naglar Lisa' }).unsure, null);
+// W46b: hantverkare med namn från en annan bransch (6 av 7 fel bransch i handkollen 2026-12-22)
+for (const [name, kind] of [['KELOMEC-Underentreprenaden AB', 'trades'], ['TNT Säkerhet AB', 'trades'], ['BERGHOGENS MASKIN AKTIEBOLAG', 'painting'],
+  ['EKA Solceller AB', 'plumbing'], ['Gävle Kylarservice AB', 'plumbing'], ['LL EL O LINJEENTREPRENAD AKTIEBOLAG', 'trades']]) {
+  ok(L.wrongTrade({ name, kind }), name);
+  ok(/annan bransch/.test(L.judgeLead({ name, kind }).unsure), name + ' unsure');
+}
+// ... men inte riktiga hantverkare (samma handkoll) eller salonger
+for (const [name, kind] of [['ANDERS EDH VVS OCH KYLA AKTIEBOLAG', 'plumbing'], ['Stockholms El & Kyla AB', 'trades'], ['Olsen Energi i Trollhättan AB', 'trades'],
+  ['Lövblad Montage och Service AB', 'trades'], ['Regnsäters Elkraft & Fastighetsservice AB', 'trades'], ['Målerimästarna AB', 'painting']]) {
+  eq(L.wrongTrade({ name, kind }), null, name);
+  eq(L.judgeLead({ name, kind }).unsure, null, name + ' unsure');
+}
+eq(L.wrongTrade({ name: 'Säkerhetsfrisören', kind: 'salon' }), null, 'only trade kinds');
+// EW-DEMO-SWEEP 2026-12-23: real pool names that got a demo for the wrong trade
+for (const [name, kind] of [['Mariebergs Brasvärme & Solenergi i Kungens Kurva AB', 'plumbing'], ['Breids Kaminer AB', 'plumbing'], ['7H Kamincenter AB', 'plumbing'],
+  ['FIREPROTECTION SWEDEN AB', 'plumbing'], ['LIDKÖPINGS BRANDSERVICE AB', 'trades'], ['SÖRÄNGETS BLÄSTERSERVICE AKTIEBOLAG', 'painting'],
+  ['Svenska takmontage AB', 'trades'], ['Adams Cistern & Rörisolering AB', 'painting'], ['J.R Kabel-TV AB', 'trades'], ['Östjim Invest Holding AB', 'trades'],
+  ['Aurora Event & Produktion AB', 'salon'], ['Little italy barbersupplier AB', 'salon']]) {
+  ok(L.wrongTrade({ name, kind }), name);
+  ok(/annan bransch/.test(L.judgeLead({ name, kind }).unsure), name + ' unsure');
+}
+// ... and the real firms next to them in the same pool stay
+for (const [name, kind] of [['Kyl & VVS-teknik i Gävle AB', 'plumbing'], ['Brandt El AB', 'trades'], ['El - Tele & Dataservice M S i Gävle AB', 'trades'],
+  ['Koppla El & Larm i Uppland AB', 'trades'], ['Investera Måleri AB', 'painting'], ['Hair & Health Investment i Gävle AB', 'salon'],
+  ['Klinik Pangea Hud & Spa i Uddevalla AB', 'beauty'], ['Johnsson\'s Herrfrisering AB', 'salon'], ['Eventyr Frisör AB', 'salon'], ['Takt El AB', 'trades']]) {
+  eq(L.wrongTrade({ name, kind }), null, name);
+}
+eq(L.wrongTrade({ name: 'Maskin AB' }), null, 'no kind = not a trade');
 
 // Domängissningar
 ok(L.guessDomains('Salong Hårfin').includes('salongharfin.se'));
@@ -87,6 +115,48 @@ ok(!L.guessDomains('Freddes VVS AB', { email: 'kalle77@gmail.com' }).some(d => d
   eq(await st({ name: 'Säkrahus AB' }), 'ok', '.com-gissning med namn och ort');
   const none = await L.checkLead({ name: 'Finns Ej AB', city: 'Gävle' }, f);
   eq([none.web_status, none.info.v], ['none', L.CHECK_V], '"ingen hemsida" sparar kontrollens version');
+}
+
+// Falsklarm från W41 (2026-12-22): webbhotellens tomma sidor, LinkedIn och fortnox.se gav "möjlig hemsida"
+{
+  const page = (title, text) => `<html><head><title>${title}</title></head><body>${text}</body></html>`;
+  const ad = 'Registrera en ny domän hos oss. Webbhotell, e-post och hemsidebyggare till bra priser. '.repeat(4);
+  const salon = page('Salong Exempel', 'Salong Exempel i Gävle, ring 026-12 34 56. Klippning och färg. '.repeat(4));
+  const web = {
+    'https://tomwebsupport.se/': page('Websupport | En av Europas största leverantörer av Webbhotell och Domännamn!',
+      '<h1>Det finns inget <br> på den här<br> domänen än</h1><p>Det kan finnas flera anledningar till att inget innehåll visas.</p>' + ad),
+    'https://tomdoman.se/': page('Domänen tomdoman.se är parkerad', '<h1>Domänen tomdoman.se är parkerad</h1>Den här domänen är aktiv, men har ännu inget innehåll. ' + ad),
+    'https://salongexempel.se/': salon,
+    'https://flyttat.se/': page('Flyttat Måleri', 'Domänen flyttat.se är vår nya adress. Flyttat Måleri i Gävle målar hus. '.repeat(3)),
+    'https://magnuslinde.se/': page('Magnus Linde | LinkedIn', 'Magnus Linde, målare i Gävle. Se hela profilen på LinkedIn. '.repeat(3)),
+    'https://fortnox.se/': page('Fortnox – bokföring', 'Bokföring och fakturering för företag i hela Sverige. '.repeat(6)),
+    'https://exempelbygg.se/': page('Exempelbygg', 'Exempelbygg bygger hus. '.repeat(6)),
+  };
+  const f = async u => {
+    if (!web[u]) throw new TypeError('fetch failed');
+    const final = u === 'https://magnuslinde.se/' ? 'https://se.linkedin.com/in/magnuslinde' : u;
+    return { ok: true, status: 200, url: final, headers: new Headers({ 'content-type': 'text/html' }), text: async () => web[u] };
+  };
+  const st = async l => (await L.checkLead({ city: 'Gävle', ...l }, f)).web_status;
+  // 1. Webbhotellens tomma sidor räknas som parkerade, både som angiven hemsida och som egen e-postdomän
+  ok(L.analyzeHtml(web['https://tomwebsupport.se/']).parked, 'Websupports tomma sida känns igen på rubriken');
+  eq(await st({ name: 'Tom AB', website: 'tomwebsupport.se' }), 'parked');
+  eq(await st({ name: 'Tom AB', email: 'info@tomwebsupport.se' }), 'none', 'Websupports tomma sida är ingen hemsida');
+  eq(await st({ name: 'Tom AB', website: 'tomdoman.se' }), 'parked', '"Domänen x.se är parkerad"');
+  eq(await st({ name: 'Tom AB', email: 'info@tomdoman.se' }), 'none');
+  ok(L.analyzeHtml(page('Domanen tomdoman.se ar parkerad', ad)).parked, 'utan å/ä/ö');
+  eq(await st({ name: 'Salong Exempel AB', website: 'salongexempel.se' }), 'ok', 'en vanlig salongssida är fortfarande en hemsida');
+  eq(await st({ name: 'Flyttat Måleri AB', website: 'flyttat.se' }), 'ok', '"Domänen x.se är" utan "parkerad" är en vanlig sida');
+  // 2. LinkedIn räknas som sociala medier
+  eq(L.classifyUrl('https://se.linkedin.com/in/x').kind, 'social');
+  eq(L.classifyUrl('https://www.linkedin.com/company/x').kind, 'social');
+  eq(L.classifyUrl('https://linkedinfo.se/').kind, 'site', 'bara linkedin.com, inte namnar');
+  eq(await st({ name: 'Magnus Linde AB' }), 'none', 'en gissad domän som leder till LinkedIn är ingen hemsida');
+  // 3. fortnox.se räknas som gratis e-post
+  eq(L.emailDomain('kund123@fortnox.se'), null);
+  eq(L.emailDomain('info@exempelbygg.se'), 'exempelbygg.se', 'ett vanligt företags domän är inte gratis e-post');
+  eq(await st({ name: 'Nagelstudio Exempel AB', email: 'kund123@fortnox.se' }), 'none', 'Fortnox sida är inte företagets');
+  eq(await st({ name: 'Annat AB', email: 'info@exempelbygg.se' }), 'possible', 'egen domän provas som förut');
 }
 
 // Låtsade hemsidor
@@ -213,6 +283,7 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, city TEXT, email TEXT, website TEXT, facebook TEXT,
     instagram TEXT, street TEXT, postcode TEXT, lat REAL, lon REAL, web_url TEXT, web_info TEXT, bokadirekt_url TEXT, notes TEXT,
+    web_host TEXT, has_bokadirekt INTEGER, place_id TEXT, mail_host TEXT, mail_host_at TEXT, why TEXT, unsure TEXT, chain_reason TEXT, brand TEXT,
     ordered INTEGER DEFAULT 0, interested INTEGER DEFAULT 0, do_not_call INTEGER DEFAULT 0, wrong_reason TEXT, outcome TEXT,
     follow_up TEXT, last_call TEXT, emailed TEXT, created_at TEXT, updated_at TEXT);
     CREATE TABLE calls (id INTEGER PRIMARY KEY, lead_id INTEGER, ts TEXT, result TEXT);`);
@@ -324,6 +395,34 @@ ok(!L.GOOGLE_FIELDS.some(f => /review|rating|photo|editorial/i.test(f)), 'inga d
   const withMail = L.scoreLead({ ...l, web_status: 'none' }, now), noMail = L.scoreLead({ ...l, email: null, web_status: 'none' }, now);
   eq(withMail.score - noMail.score, 5); ok(/e-post utan spärr/.test(withMail.why));
   eq(L.scoreLead({ source: 'osm', email: 'a@b.se', phone: '+4626123456', web_status: 'none' }, now).score, 85, 'bonusen gäller bara SCB-poster');
+}
+
+// W44 (2026-12-22): robotskydd som stänger anslutningen för varje "Mozilla"-agent men svarar en enkel agent.
+{
+  const calls = [];
+  const salon = `<html><head><title>Korp VVS</title></head><body>${'Korp VVS i Ljungskile, rörmokare. Ring oss. '.repeat(4)}</body></html>`;
+  const resp = (u, status, h = salon) => { const r = new Response(h, { status, headers: { 'content-type': 'text/html; charset=utf-8' } }); Object.defineProperty(r, 'url', { value: u }); return r; };
+  const shield = async (u, o) => {
+    const ua = o.headers['user-agent'], moz = /^Mozilla/.test(ua); calls.push(ua);
+    if (u === 'https://korpvvs.se/') { if (moz) throw new TypeError('fetch failed'); return resp(u, 200); }
+    if (u === 'https://cf520.se/') return moz ? resp(u, 520, '') : resp(u, 200);
+    if (u === 'https://finnsinte.se/') return resp(u, 530, '');
+    if (u === 'https://seg.se/') { const e = new Error('t'); e.name = 'TimeoutError'; throw e; }
+    if (u === 'https://vanlig.se/') return resp(u, 200);
+    throw new TypeError('fetch failed');
+  };
+  const one = async u => { calls.length = 0; const r = await L.fetchSite(u, shield); return [r.ok, r.status, calls.map(c => c === L.UA ? 'ua' : c === L.PLAIN_UA ? 'plain' : c)]; };
+  eq(await one('https://korpvvs.se/'), [true, 200, ['ua', 'plain']], 'anslutningen bryts för Mozilla-agenten: nytt försök med enkel agent');
+  eq(await one('https://allaagenter.se/'), [false, 0, ['ua', 'plain']], 'bryts för båda: samma svar som förut');
+  eq(await one('https://cf520.se/'), [true, 200, ['ua', 'plain']], 'Cloudflares 520 i Workers räknas som bruten anslutning');
+  eq(await one('https://finnsinte.se/'), [false, 530, ['ua']], 'domän som inte finns: bara ett försök');
+  eq(await one('https://seg.se/'), [false, 0, ['ua']], 'tidsgräns: inget nytt försök');
+  eq(await one('https://vanlig.se/'), [true, 200, ['ua']], 'en sida som svarar hämtas en gång');
+  ok(!/^Mozilla/.test(L.PLAIN_UA) && /EnkelWebbCheck/.test(L.PLAIN_UA), 'den enkla agenten säger fortfarande vem vi är');
+  const korp = { name: 'Korp VVS AB', city: 'Ljungskile', email: 'info@korpvvs.se' };
+  eq((await L.checkLead(korp, shield)).web_status, 'ok', 'egen domän bakom robotskyddet hittas');
+  eq((await L.checkLead({ ...korp, email: 'korp@gmail.com' }, shield)).web_status, 'ok', 'gissad domän bakom robotskyddet hittas');
+  eq((await L.checkLead({ ...korp, name: 'Alla Agenter AB', email: 'info@allaagenter.se' }, shield)).web_status, 'none', 'stängt för alla agenter: fortfarande ingen hemsida');
 }
 
 console.log(`${n} kontroller av säljverktyget gick igenom.`);

@@ -16,11 +16,12 @@
       --dark2: #1A1A1A;
       --grey: #2A2A2A;
       --text: #E0D8CC;
-      --text-muted: #7A7060;
+      --text-muted: #9A9080;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
+    /* Keyboard focus scrolls at once: a quick Tab during a smooth scroll left the focused item off screen (EW-SMOOTH-TAB-PAGES). */ html:has(:focus-visible){scroll-behavior:auto;}
 
     body {
       background: var(--black);
@@ -51,8 +52,14 @@
       line-height: 15px;
     }
     .demo-banner a { color: inherit; }
+    /* W49f: hela bannerns höjd går att trycka på runt länken (var 56x13 px) */
+    .demo-banner a { position: relative; }
+    .demo-banner a::after { content: ""; position: absolute; inset: -7px -6px; }
     /* När demo-bannern tas bort hamnar menyn automatiskt högst upp */
     .demo-banner + nav { top: 29px; }
+    /* demo-banner: beställningsknappen (ew-mail-vs-site punkt 10). På telefon får bannern två rader så att knappen syns. */
+    .demo-banner a.example-order { display: inline-block; margin-left: 2px; padding: 1px 10px; border-radius: 3px; background: #111; color: #fff; text-decoration: none; }
+    @media (max-width: 560px) { .demo-banner { white-space: normal; height: 44px; line-height: 16px; padding: 6px; } .demo-banner + nav { top: 44px; } }
 
     /* ── NAV ── */
     nav {
@@ -63,7 +70,14 @@
       justify-content: space-between;
       align-items: center;
       padding: 22px 48px;
-      background: linear-gradient(to bottom, rgba(10,10,10,0.95), transparent);
+      background-color: transparent;
+      background-image: linear-gradient(to bottom, rgba(10,10,10,0.95), transparent);
+      transition: background-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    /* Rullad sida: menyn blir helt mörk med en tunn linje, så att texten under inte syns bakom loggan */
+    nav.scrolled {
+      background-color: var(--black);
+      box-shadow: 0 1px 0 var(--grey);
     }
 
     .nav-logo {
@@ -75,7 +89,28 @@
       text-decoration: none;
     }
 
+    .nav-links { display: flex; align-items: center; gap: 32px; }
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .nav-link:hover { color: var(--gold); }
+    .nav-link[hidden] { display: none; }
+
     .nav-book {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      white-space: nowrap;
       font-family: 'Barlow Condensed', sans-serif;
       font-size: 0.75rem;
       font-weight: 700;
@@ -83,7 +118,7 @@
       text-transform: uppercase;
       color: var(--black);
       background: var(--gold);
-      padding: 10px 24px;
+      padding: 14px 24px;
       text-decoration: none;
       transition: background 0.2s;
     }
@@ -105,6 +140,15 @@
       background:
         linear-gradient(to right, rgba(10,10,10,0.92) 40%, rgba(10,10,10,0.4) 100%),
         url('img/salon-interior-1600.webp') center/cover no-repeat;
+    }
+    /* Phones get the middle of the same photo (900x1200, 60 kB instead of 140 kB): cover shows the same part.
+       A customer's own photo replaces both urls (ew-deliver withPhotos). */
+    @media (max-width: 600px) and (max-aspect-ratio: 3/4) {
+      .hero-bg {
+        background-image:
+          linear-gradient(to right, rgba(10,10,10,0.92) 40%, rgba(10,10,10,0.4) 100%),
+          url('img/salon-interior-phone.webp');
+      }
     }
 
     .hero-bg::after {
@@ -267,7 +311,6 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 1px;
-      background: var(--grey);
       max-width: 900px;
       margin: 0 auto;
     }
@@ -275,8 +318,11 @@
     .service-item {
       background: var(--dark);
       padding: 40px 36px;
+      box-shadow: 0 0 0 1px var(--grey);
       transition: background 0.2s;
     }
+    /* Prislistan syns direkt, även när man skrollar snabbt */
+    .service-item.reveal { opacity: 1; transform: none; }
     .service-item:hover { background: var(--dark2); }
 
     .service-name {
@@ -422,13 +468,15 @@
     /* ── SCROLL ANIMATIONS ── */
     .reveal {
       opacity: 0;
-      transform: translateY(32px);
-      transition: opacity 0.8s ease, transform 0.8s ease;
+      transform: translateY(16px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
     }
     .reveal.visible {
       opacity: 1;
       transform: translateY(0);
     }
+    /* EW-A11Y-1225: a keyboard user who tabs into a block that has not faded in yet sees it at once */
+    .reveal:focus-within { opacity: 1; transform: none; transition: none; }
     .reveal-delay-1 { transition-delay: 0.1s; }
     .reveal-delay-2 { transition-delay: 0.2s; }
     .reveal-delay-3 { transition-delay: 0.3s; }
@@ -461,14 +509,27 @@
   
     /* ── MOBIL ── */
     html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    /* ankarlänkar hamnar inte under den fasta menyn (demo-banner + meny: 107px på dator, upp till 130px i mobil) */
+    html { scroll-padding-top: 120px; }
+    /* en länk till ett id i Hitta oss (t.ex. öppettiderna) visar också rubriken ovanför, även medan blocket glider in */
+    .info-grid [id] { scroll-margin-top: 72px; }
     .hero { height: 100vh; height: 100svh; }
     @media (max-width: 768px) {
+      html { scroll-padding-top: 140px; }
       .hero { min-height: 560px; }
       .section-label, .info-block-label { font-size: 0.75rem; }
       .demo-banner { font-size: 0.68rem; letter-spacing: 0.06em; }
       .nav-logo { font-size: 1.15rem; }
-      .nav-book { padding: 12px 18px; }
-      .info-block-value a { display: inline-block; padding: 8px 0; }
+      .nav-book { padding: 14px 18px; }
+      .nav-link { display: none; }
+      .services-grid { max-width: 560px; gap: 0; border-top: 1px solid var(--grey); }
+      .service-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; align-items: baseline; padding: 20px 0; background: none; box-shadow: none; border-bottom: 1px solid var(--grey); }
+      .service-item:hover { background: none; }
+      .service-name { grid-column: 1; margin-bottom: 4px; }
+      .service-price { grid-column: 2; grid-row: 1; max-width: 12em; text-align: right; font-size: 1.25rem; }
+      .service-desc { grid-column: 1 / -1; margin-bottom: 0; font-size: 0.875rem; }
+      .services-header { margin-bottom: 40px; }
+      .info-block-value a { display: inline-flex; align-items: center; min-height: 44px; }
       .info-block-value { line-height: 1.6; }
       .hero-cta, .btn-gold { padding: 18px 28px; }
     }
@@ -480,7 +541,12 @@
   </style>
 <noscript><style>.reveal{opacity:1!important;transform:none!important;}</style></noscript>
 <style>
-:focus-visible{outline:3px solid currentColor;outline-offset:4px;}
+/* Innehållet får aldrig förbli osynligt: startar inte skriptet visas allt ändå efter 3 sekunder, och utskrifter visar hela sidan */
+@keyframes reveal-anyway{to{opacity:1;transform:none;}}
+html:not(.reveal-ready) .reveal{animation:reveal-anyway 0.6s ease 3s forwards;}
+@media print{.reveal{opacity:1!important;transform:none!important;animation:none!important;transition:none!important;}}
+/* EW-A11Y-1225: two-tone focus ring (dark line, white edge), visible on light and dark backgrounds and on filled buttons */
+:focus-visible{outline:3px solid #141210;outline-offset:2px;box-shadow:0 0 0 7px #fff;}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto;}
   *,*::before,*::after{animation:none!important;transition:none!important;}
@@ -491,13 +557,19 @@
 <body>
 
   <!-- DEMO-BANNER — ta bort denna rad innan leverans till kund -->
-  <div class="demo-banner">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">Enkel Webb</a></div>
+  <div class="demo-banner"><span role="region" aria-label="Om den här sidan">Demo · Påhittad salong · Gjord av <a href="https://enkelwebben.se">EnkelWebben</a> · <a class="example-order" href="/enkel-webb-formular-public.html?paket=grund">Beställ en sida som den här</a></span><script>document.addEventListener('DOMContentLoaded',function(){var o=document.querySelector('.demo-banner a.example-order'),f=document.querySelector('main');if(!o||!f)return;var p=document.createElement('p');p.id='example-end';p.style.cssText='text-align:center;margin:0;padding:48px 16px 40px';var a=document.createElement('a');a.className='btn-gold';a.href=o.getAttribute('href');a.textContent=o.textContent;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-height:52px;box-sizing:border-box';p.appendChild(a);f.appendChild(p)})</script></div>
 
   <!-- NAV -->
   <nav>
     <a href="#top" class="nav-logo">Salongen Strand</a>
-    <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka nu</a>
+    <div class="nav-links">
+      <a href="#priser" class="nav-link">Prislista</a>
+      <a href="#kontakt" class="nav-link">Kontakta oss</a>
+      <a href="https://www.bokadirekt.se" target="_blank" rel="noopener" class="nav-book">Boka tid</a>
+    </div>
   </nav>
+
+  <main>
 
   <!-- HERO -->
   <section class="hero" id="top">
@@ -528,7 +600,7 @@
 
   <!-- SERVICES -->
   <section class="services">
-    <div class="services-header reveal">
+    <div class="services-header reveal" id="priser">
       <p class="section-label">Våra tjänster</p>
       <h2 class="section-title">Det vi erbjuder</h2>
     </div>
@@ -565,7 +637,7 @@
   </section>
 
   <!-- INFO -->
-  <section class="info-section">
+  <section class="info-section" id="kontakt">
     <div style="text-align:center" class="reveal">
       <p class="section-label">Hitta oss</p>
       <h2 class="section-title">Besök oss</h2>
@@ -599,6 +671,8 @@
   </section>
 
   <!-- FOOTER -->
+  </main>
+
   <footer>
     <span class="footer-logo">Salongen Strand</span>
     <span class="footer-copy">© <span class="js-year">2026</span> Salongen Strand. Alla rättigheter förbehållna.</span>
@@ -606,6 +680,11 @@
 
   <script>
     document.querySelectorAll('.js-year').forEach(el => el.textContent = new Date().getFullYear());
+    document.querySelectorAll('.nav-link').forEach(a => { if (!document.getElementById(a.hash.slice(1))) a.hidden = true; });
+    const nav = document.querySelector('nav');
+    const navSolid = () => nav.classList.toggle('scrolled', window.scrollY > nav.offsetHeight);
+    window.addEventListener('scroll', navSolid, { passive: true });
+    navSolid();
     const reveals = document.querySelectorAll('.reveal');
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(e => {
@@ -614,8 +693,9 @@
           observer.unobserve(e.target);
         }
       });
-    }, { threshold: 0.12 });
+    }, { threshold: 0, rootMargin: '0px 0px -8% 0px' });
     reveals.forEach(el => observer.observe(el));
+    document.documentElement.classList.add('reveal-ready');
   </script>
 
 <!-- STATISTIK — ta bort denna script-tagg innan leverans till kund (den skickar bara från enkelwebben.se) -->

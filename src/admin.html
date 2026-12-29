@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="robots" content="noindex, nofollow"/>
 <meta name="theme-color" content="#060807"/>
-<title>Enkel Webb Admin</title>
+<title>EnkelWebben Admin</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%233D5A45'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='16' text-anchor='middle' fill='%23fff'%3EEW%3C/text%3E%3C/svg%3E"/>
 <link href="/fonts/fonts.css" rel="stylesheet"/>
 <style>
@@ -426,7 +426,7 @@ dialog.palette::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(4px)}
 </defs></svg>
 
 <header class="top">
-  <div class="logo">Enkel Webb<span>Admin</span></div>
+  <div class="logo">EnkelWebben<span>Admin</span></div>
   <nav class="tabs" aria-label="Huvudmeny">
     <button class="tab" data-view="oversikt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="tl">Översikt</span></button>
     <button class="tab" data-view="ring" data-calls><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg><span class="tl">Ring</span><span class="count hidden" id="ring-count"></span></button>
@@ -723,6 +723,9 @@ const OUTCOME = {
 };
 const MAIL_OUTCOMES = ['email_info', 'interested'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+// The address part of a mailto: link, each half encoded and the last '@' kept (RFC 6068). EMAIL_RE lets ? & % = through,
+// so a raw lead address could add bcc= or cc= to Oliver's own mail client (EW-SEND-LOWS L3, 2026-12-24).
+const mailtoAddr = a => { const s = String(a || ''), i = s.lastIndexOf('@'); return i < 0 ? encodeURIComponent(s) : encodeURIComponent(s.slice(0, i)) + '@' + encodeURIComponent(s.slice(i + 1)); };
 // Resultatet styr de gamla fälten (intresserad, får mejla osv.) så att statistik och kö stämmer.
 // Svarade salonger ringer du inte igen, utom när de själva bett om det (callback).
 function outcomePatch(o, v = {}) {
@@ -753,7 +756,7 @@ const toEmail = l => !!l.email_ok && !l.emailed && !l.do_not_call && !l.ordered;
 // (outbox/enkelwebben-outreach-template.md) med rad om var adressen kommer ifrån och hur man slipper fler mejl.
 const FIRST_WEB = ['none', 'bokadirekt', 'booking', 'social', 'dead', 'parked'];
 const firstMail = l => l.source === 'scb' && EMAIL_RE.test(l.email || '') && !l.emailed && !l.email_ok && !l.interested
-  && !l.ordered && !l.do_not_call && !l.chain && !l.wrong_reason && !l.outcome && FIRST_WEB.includes(l.web_status);
+  && !l.ordered && !l.do_not_call && !l.chain && !l.wrong_reason && !l.outcome && FIRST_WEB.includes(l.web_status) && l.gate === null;   // bara ett uträknat "inget stoppar" (null); saknas fältet mejlas inget
 // Dagens tak för första mejl: en ny avsändare som skickar många kalla mejl på en gång hamnar lätt i skräpposten.
 // Räknar dagens "Skickat" på SCB-salonger som inte själva bett om mejl. Taket går att ändra och sparas i webbläsaren.
 function getMailCap() { try { return Math.max(1, Number(localStorage.getItem('ew-mail-cap')) || 15); } catch { return 15; } }
@@ -767,11 +770,17 @@ const capLink = after => h('button', { class: 'link', type: 'button', title: 'Da
   `${fmt(firstSentToday())} av ${fmt(getMailCap())} skickade idag`);
 const NICHE_LINE = {
   salon: 'Den visar era tjänster och priser och har en knapp direkt till er bokning.',
-  beauty: 'Den har plats för bilder på ert arbete, behandlingar och priser, och en länk till bokningen.',
+  beauty: 'Den visar era behandlingar och priser, var ni finns och när ni har öppet, och har en länk till bokningen.',
   trades: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   plumbing: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.',
   painting: 'Den visar vad ni gör och vilket område ni jobbar i, och kunder kan ringa eller mejla er direkt för en offert.' };
+// Utan egen demo länkar mejlet en påhittad firmas exempelsida: inget 'era' / 'er bokning' om den (W49i, samma som outreach.js).
+const EXAMPLE_LINE = {
+  salon: 'Den visar tjänster och priser och har en knapp direkt till bokningen.',
+  beauty: 'Den visar behandlingar och priser, adress och öppettider, och har en länk till bokningen.' };
 const EXAMPLE_PAGE = { trades: '/mall3.html', plumbing: '/mall3-vvs.html', painting: '/mall3-maleri.html' };
+// Underskriftens länk: hantverkare får startsidan med sin egen branschs ord (samma som demosidans banner, W48b).
+const HOME_PAGE = { trades: '/?bransch=el', plumbing: '/?bransch=vvs', painting: '/?bransch=maleri', beauty: '/hemsida-for-skonhetssalonger' };
 // Egen demosida per salong (enkelwebben.se/demo/<namn>, dold för Google, raderas efter 30 dagar). Den skapas när du
 // trycker Skriv mejl eller Kopiera text. Gick det inte, säger mejlet ärligt att länken är ett exempel.
 async function ensureDemo(l) {
@@ -783,18 +792,19 @@ async function ensureDemo(l) {
 function firstMailFor(l, demoUrl = l._demo) {
   const name = l.name || 'er salong';
   const subject = demoUrl ? `Gjorde ett förslag på hemsida åt ${name}` : `Hemsida för ${name}`;
+  // En rad per stycke (telefonen bryter själv). Exempelsidan är en påhittad firma: 'era' bara på egen demo (W49h, W49i).
+  const k = NICHE_LINE[l.kind] ? l.kind : 'salon';
+  const niche = demoUrl ? NICHE_LINE[k] : EXAMPLE_LINE[k] || NICHE_LINE[k];
   const body = ['Hej!', '',
-    `Jag heter Oliver och bygger enkla hemsidor åt småföretag i ${l.city || l.area || 'er kommun'}. Jag hittade ingen hemsida`,
-    demoUrl ? `för ${name}, så jag gjorde ett förslag på hur en skulle kunna se ut:` : `för ${name}, så här skulle en kunna se ut:`, '',
+    `Jag heter Oliver. Jag bygger enkla hemsidor åt småföretag och hittade ingen hemsida för ${name} i ${l.city || l.area || 'er kommun'}, ` + (demoUrl ? 'så jag gjorde ett förslag på hur en skulle kunna se ut:' : 'så här skulle en kunna se ut:'), '',
     demoUrl || `${SITE}${EXAMPLE_PAGE[l.kind] || '/mall1.html'}`, '',
-    NICHE_LINE[l.kind] || NICHE_LINE.salon, '',
-    'Den kostar 3 000 kr, en gång – ingen månadsavgift. Vill ni ha den kan jag anpassa texter och',
-    'bilder efter er, och hjälpa till att lägga upp den om ni vill.', '',
+    niche, '',
+    'Den kostar 3 000 kr, en gång, och jag tar ingen månadsavgift. Ingen moms tillkommer. Domän och webbhotell betalar ni själva, från ungefär 350 kr om året utan moms. Vill ni ha den kan jag anpassa texter och bilder efter er, och lägga upp den åt er för 500 kr om ni vill.', '',
     'Svara bara på det här mejlet om det låter intressant, så tar vi det därifrån.', '',
-    'Vänliga hälsningar', 'Oliver Norr Wass', 'EnkelWebben – enkelwebben.se', '',
+    'Vänliga hälsningar', 'Oliver Norr Wass', `EnkelWebben – ${HOME_PAGE[l.kind] ? SITE + HOME_PAGE[l.kind] : 'enkelwebben.se'}`, '',
     '---', 'Vill du inte få fler mejl från mig? Svara "nej tack", så hör jag inte av mig igen.',
     'Jag hittade er e-postadress via SCB:s företagsregister. Så hanterar jag uppgifter: enkelwebben.se/integritet'].join('\r\n');
-  return { href: `mailto:${l.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${l.email}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
+  return { href: `mailto:${mailtoAddr(l.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${l.email}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
 }
 const noOutcome = l => !!l.answered && !l.outcome && !l.interested && !l.email_ok && !l.ordered && !l.do_not_call && !l.follow_up && !l.wrong_reason;
 // Färdigt mejl med länkarna. Oliver kan ändra texten innan han skickar.
@@ -810,9 +820,9 @@ function mailFor(l) {
     'Så här kan din hemsida se ut:', `Grundpaket, 3 000 kr: ${SITE}/mall1.html`, `Premiumpaket, 5 000 kr: ${SITE}/mall2.html`, '',
     'Priset är en engångsbetalning. Domän och webbhotell ingår inte och betalas direkt till leverantören. Vill du att jag laddar upp sidan åt dig kostar det 500 kr extra.', '',
     `Så går det till: ${SITE}/`, `Vill du beställa? Fyll i formuläret här: ${form}`, '',
-    'Hör av dig om du har frågor.', '', 'Vänliga hälsningar', 'Oliver Wass', 'Enkel Webb', '+46 72 213 26 87', 'enkelwebben.se'].join('\r\n');
+    'Hör av dig om du har frågor.', '', 'Vänliga hälsningar', 'Oliver Wass', 'EnkelWebben', '+46 72 213 26 87', 'enkelwebben.se'].join('\r\n');
   const to = EMAIL_RE.test(l.email || '') ? l.email : '';
-  return { href: `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${to}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
+  return { href: `mailto:${mailtoAddr(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, text: `Till: ${to}\nÄmne: ${subject}\n\n${body.replace(/\r\n/g, '\n')}` };
 }
 function mailActions(l, after, make = mailFor) {
   const m = make(l);
@@ -849,6 +859,9 @@ async function noThanks(l, after) {
 // Spärrlistan (projects/enkelwebben/optout.csv): klistra in den, så markeras matchande salonger "kontakta inte".
 // Matchar på org.nr, e-post eller domän. Inget skickas någonstans utom till adminens egen lista.
 function parseOptout(text) {
+  // Org.nr as 10 digits like src/suppress.js orgTen: 16-prefix and the VAT form SE5591234567 01 too (EW-SUPPRESS-RED:
+  // slice(-10) turned SE559123456701 into 9123456701). Anything else stays digits; the server refuses what is no org.nr.
+  const orgTen = v => { const s = String(v || '').trim(), d = s.replace(/\D/g, ''); return d.length === 12 && /^se/i.test(s) && d.endsWith('01') ? d.slice(0, 10) : d.length === 12 && d.startsWith('16') ? d.slice(2) : d; };
   const lines = String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   if (!lines.length) return [];
   const head = lines[0].toLowerCase().split(',').map(x => x.trim());
@@ -856,16 +869,17 @@ function parseOptout(text) {
   const hasHead = at('orgnr') >= 0 || at('email') >= 0 || at('domain') >= 0;
   return (hasHead ? lines.slice(1) : lines).map(line => {
     const c = line.split(',').map(x => x.trim().replace(/^"|"$/g, ''));
-    if (!hasHead) { const v = c[0].toLowerCase(); return v.includes('@') ? { email: v } : /^\d[\d-]{9,}$/.test(v) ? { orgnr: v.replace(/\D/g, '').slice(-10) } : { domain: v.replace(/^@/, '') }; }
-    return { orgnr: (c[at('orgnr')] || '').replace(/\D/g, '').slice(-10), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, '') };
+    if (!hasHead) { const v = c[0].toLowerCase(); return v.includes('@') ? { email: v } : /^(se)?\s*\d[\d\s-]{9,}$/.test(v) ? { orgnr: orgTen(v) } : { domain: v.replace(/^@/, '') }; }
+    return { orgnr: orgTen(c[at('orgnr')]), email: (c[at('email')] || '').toLowerCase(), domain: (c[at('domain')] || '').toLowerCase().replace(/^@/, ''),
+      reason: at('reason') >= 0 ? c[at('reason')] || '' : '', note: at('note') >= 0 ? c[at('note')] || '' : '' };
   }).filter(r => r.orgnr || r.email || r.domain);
 }
-function optoutMatches(rows) {
-  const org = new Set(rows.map(r => r.orgnr).filter(x => x && x.length === 10));
-  const mail = new Set(rows.map(r => r.email).filter(Boolean));
-  const dom = new Set(rows.map(r => r.domain).filter(Boolean));
-  return S.leads.filter(l => !l.do_not_call && ((l.org_nr && org.has(String(l.org_nr).replace(/\D/g, '').slice(-10)))
-    || (l.email && (mail.has(l.email.toLowerCase()) || dom.has(l.email.toLowerCase().split('@')[1])))));
+// The leads the server's paste holds (suppress/add answers matched: lead ids), by the same rule as its keys: Gmail dots,
+// +tags, googlemail.com, subdomains, the lead's own website. One rule, on the server (EW-SEC-d-b): the old exact-address
+// check here missed salong.prick@gmail.com for salongprick@gmail.com and marked every gmail lead for a pasted "gmail.com".
+function optoutMatches(rows, r) {
+  const ids = new Set((r && r.matched) || []);
+  return S.leads.filter(l => !l.do_not_call && ids.has(l.id));
 }
 function optoutCard(after) {
   const ta = h('textarea', { rows: 4, placeholder: 'added,orgnr,email,domain,reason,note\n2027-01-05,5561234567,info@firma.se,,nej-tack,svar', 'aria-label': 'Spärrlista' });
@@ -873,21 +887,39 @@ function optoutCard(after) {
   const run = async () => {
     const rows = parseOptout(ta.value);
     if (!rows.length) { out.textContent = 'Klistra in optout.csv först.'; return; }
-    const hit = optoutMatches(rows);
-    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Inget företag i listan matchar (eller så är de redan markerade).`; return; }
+    // Varaktig spärr (EW-SUPPRESS): alla rader sparas på servern (bara org.nr och företagsdomän), också de som inte
+    // matchar något företag nu, så att nattens SCB-hämtning aldrig lägger in dem igen.
+    let kept = '', r;
+    try { r = await api('suppress/add', { rows }); kept = ` Den varaktiga spärren har nu ${fmt(r.total)} rader (org.nr och domäner).`; }
+    catch (err) { out.textContent = 'Spärren kunde inte sparas: ' + err.message; return; }
+    const hit = optoutMatches(rows, r);
+    if (!hit.length) { out.textContent = `${fmt(rows.length)} rader lästa. Inget företag i listan matchar (eller så är de redan markerade).${kept}`; return; }
     if (!confirm(`${fmt(hit.length)} företag matchar spärrlistan. Markera som "kontakta inte"?`)) return;
     let n = 0;
     for (const l of hit) { try { await save(l.id, { ...outcomePatch('no_contact'), notes: [l.notes, `Spärrlista ${today()}`].filter(Boolean).join('\n') }); n++; } catch { break; } }
-    out.textContent = `${fmt(n)} av ${fmt(hit.length)} markerade som kontakta inte.`;
+    out.textContent = `${fmt(n)} av ${fmt(hit.length)} markerade som kontakta inte.${kept}`;
     toast(`${fmt(n)} markerade som kontakta inte`);
     after && after();
   };
   return h('details', { class: 'card optout', style: 'margin-bottom:16px' },
     h('summary', {}, h('strong', {}, 'Spärrlista (nej tack)')),
-    h('p', { class: 'sub', style: 'margin:8px 0' }, 'Klistra in optout.csv. Salonger med samma org.nr, e-post eller domän markeras som kontakta inte och försvinner från mejllistorna.'),
-    ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: run }, 'Markera matchande')), out);
+    h('p', { class: 'sub', style: 'margin:8px 0' }, 'Klistra in optout.csv. Salonger med samma org.nr, e-post eller domän markeras som kontakta inte och försvinner från mejllistorna. Org.nr och företagsdomän sparas också för gott, så att de inte kommer tillbaka med nästa hämtning från SCB.'),
+    ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: run }, 'Markera matchande')), out, suppressList());
 }
-// Automatiska mejl i Trial (plan C3 steg 3): vad nattjobbet skulle ha skickat i natt. Inget skickas härifrån.
+// Den varaktiga spärren (EW-SUPPRESS): bara org.nr och företagsdomäner. Ta bort en rad = ångra (företaget kan hämtas igen).
+function suppressList() {
+  const box = h('div', { class: 'small muted' });
+  const load = () => api('suppress').then(d => box.replaceChildren(d.suppress.length ? h('div', { class: 'chips' }, d.suppress.map(r => h('span', { class: 'chip', style: 'cursor:default' },
+    `${r.key} (${r.reason === 'erasure' ? 'raderad' : 'nej tack'}, ${r.added})`,
+    h('button', { class: 'btn ghost', type: 'button', style: 'min-height:28px;padding:2px 6px', 'aria-label': 'Ta bort spärr för ' + r.key, onclick: async () => {
+      if (!confirm(`Ta bort ${r.key} ur den varaktiga spärren? Företaget kan då hämtas från SCB och mejlas igen.`)) return;
+      await api('suppress/delete', { kind: r.kind, key: r.key }); toast('Borttagen ur spärren'); load();
+    } }, icon('x'))))) : 'Inga företag i den varaktiga spärren än.')).catch(() => {});
+  const el = h('details', { style: 'margin-top:12px' }, h('summary', {}, 'Varaktig spärr (org.nr och domäner)'), box);
+  el.addEventListener('toggle', () => { if (el.open) load(); });
+  return el;
+}
+// Automatiska mejl i Trial (plan C3 steg 3): vad 5-minutersjobbet skulle ha skickat i dag (kön i provläge). Inget skickas härifrån.
 function trialCard() {
   const box = h('div', { class: 'sub', style: 'margin:8px 0' }, 'Hämtar …');
   const el = h('details', { class: 'card', style: 'margin-bottom:16px' },
@@ -897,8 +929,8 @@ function trialCard() {
     el.dataset.loaded = '1';
     try {
       const d = await api('outreach/trial');
-      if (d.mode !== 'trial') { box.textContent = 'Av. Nattjobbet väljer inga mejl förrän OUTREACH_MODE = trial är satt i Cloudflare.'; return; }
-      if (!d.rows.length) { box.textContent = 'Inga mejl i natt: inga nya företag att mejla och inga påminnelser.'; return; }
+      if (d.mode !== 'trial') { box.textContent = 'Av. Utskicket väljer inga mejl förrän OUTREACH_MODE = trial är satt i Cloudflare.'; return; }
+      if (!d.rows.length) { box.textContent = 'Inga provmejl än: inget planerat mejl har passerat sin tid i dag.'; return; }
       box.replaceChildren(h('p', {}, `${fmt(d.rows.length)} mejl skulle ha gått ut ${d.rows[0].day}. Inget har skickats.`),
         ...d.rows.map(r => h('details', { style: 'margin:6px 0' },
           h('summary', {}, `${r.kind === 'followup' ? 'Påminnelse' : 'Första mejl'} · ${r.to_addr} · ${r.subject}`),
@@ -965,6 +997,29 @@ async function ensureLive(l) {
   return S.byId.get(l.id);
 }
 function setLeads(list) { S.leads = list.map(hydrate); S.byId = new Map(list.map(l => [l.id, l])); }
+// GET leads svarar med rader utan nycklar (EW-LEADLIST-SLIM): cols namnger dem. Bara listans kolumner, så varje rad märks
+// _slim; lådan och ring-läget hämtar hela posten (ensureFull). gate: bara ett skäl (sträng) eller ett uttryckligt null
+// ("inget stoppar") blir ett gate-fält; false (inte uträknad) och allt annat ger inget fält, och firstMail mejlar bara gate === null.
+function listRows(d) {
+  const c = d.cols, gi = c.indexOf('gate');
+  const keep = (i, v) => i !== gi || v === null || typeof v === 'string';
+  return d.rows.map(a => { const o = { _slim: true }; for (let i = 0; i < c.length; i++) if (keep(i, a[i])) o[c[i]] = a[i]; return o; });
+}
+async function ensureFull(l) {
+  if (!l || !l._slim) return l;
+  const d = await api('leads/' + l.id);
+  // Kom en nyare rad medan hämtningen var ute (t.ex. "Skickat" bockat, eller listan laddad om), vinner den: det här svaret
+  // kan vara läst före sparningen och skulle annars lägga tillbaka salongen i "Nya att mejla".
+  const cur = S.byId.get(l.id);
+  if (cur !== l) {
+    if (!cur) throw new Error('Posten finns inte.');
+    return cur._slim ? ensureFull(cur) : cur;
+  }
+  if (!d.lead) throw new Error('Posten finns inte.');
+  if (l._demo) d.lead._demo = l._demo;
+  putLead(d.lead);
+  return S.byId.get(l.id);
+}
 function putLead(l) {
   if (!l) return;
   hydrate(l);
@@ -974,7 +1029,7 @@ function putLead(l) {
 }
 // Demosidan öppnad (plan C6): räknas av sidans egen besöksräknare (utan kakor; dina egna besök räknas inte), per salong.
 const demoSeen = l => S.demoViews && S.demoViews.get(l.id);
-async function loadLeads() { const d = await api('leads'); S.demoViews = new Map((d.demoViews || []).map(v => [v.id, v])); setLeads(d.leads); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
+async function loadLeads() { const d = await api('leads'); S.demoViews = new Map((d.demoViews || []).map(v => [v.id, v])); setLeads(listRows(d)); S.today = d.today || today(); refreshAreaSelects(); updateRingCount(); }
 
 function areas() {
   const m = new Map();
@@ -1379,6 +1434,16 @@ function renderRing() {
   }
   S.ringId = lead.id;
   const bar = gAreaBar(visible, 'kön');
+  // Samtalskortet visar hela posten (skäl, adress, osäkerhet, hemsidans uppgifter): hämtas först (EW-LEADLIST-SLIM).
+  if (lead._slim) {
+    const wait = h('div', { class: 'card loading' }, 'Hämtar posten …');
+    body.replaceChildren(...[bar].filter(Boolean), wait);
+    ensureFull(lead).then(() => { if (S.view === 'ring') renderRing(); }, e => {
+      // T.ex. raderad i natt (404): visa felet och låt Oliver gå vidare till nästa i kön i stället för att fastna här.
+      if (wait.isConnected) wait.replaceWith(fullFailCard(lead, e.message));
+    });
+    return;
+  }
   if (lead.source === 'google' && !lead.live) {
     const err = S.gFail.get(lead.id);
     if (!err) {
@@ -1391,6 +1456,17 @@ function renderRing() {
   }
   const pos = visible.findIndex(l => l.id === lead.id);
   body.replaceChildren(...[bar].filter(Boolean), h('div', { class: 'call-layout' }, callCard(lead, pos, visible.length), queueSide(visible, lead)));
+}
+
+// Posten gick inte att hämta (t.ex. raderad sedan listan laddades): felet och vägen vidare till nästa i kön.
+function fullFailCard(l, err) {
+  return h('article', { class: 'call-card' },
+    h('div', { class: 'call-head' }, h('div', { class: 'call-pos' }, h('span', {}, 'Vald salong'), h('span', {}, l.area || '')),
+      h('h2', { class: 'call-name unloaded' }, nm(l)),
+      h('div', { class: 'notice bad', style: 'margin-top:12px' }, icon('warn'), h('span', {}, 'Kunde inte hämta posten: ' + err))),
+    h('div', { class: 'step row' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { S.skipped.add(l.id); nextLead(); } }, 'Nästa i kön'),
+      h('button', { class: 'btn', type: 'button', onclick: () => renderRing() }, 'Försök igen')));
 }
 
 // Salong från Google som inte gick att hämta (t.ex. dagens gräns nådd).
@@ -1669,15 +1745,56 @@ addEventListener('resize', () => { const m = matchMedia('(max-width:720px)').mat
 
 // ── Detaljpanel ───────────────────────────────────────────
 async function openDrawer(id) {
-  const l0 = S.byId.get(id); if (!l0) return;
+  let l0 = S.byId.get(id); if (!l0) return;
+  // Listan har bara listans kolumner (EW-LEADLIST-SLIM): hela posten först, annars öppnas lådan inte (tomma fält sparas aldrig).
+  if (l0._slim) { try { l0 = await ensureFull(l0); } catch (e) { toast('Kunde inte hämta posten: ' + e.message, true); return; } }
+  if (!l0) return;
   if (l0.source === 'google' && !l0.live && S.g.configured && !S.gFail.has(id)) {
     try { toast('Hämtar från Google …'); await ensureLive(l0); toast('Hämtad från Google'); } catch (e) { S.gFail.set(id, e.message); toast(e.message, true); }
   }
   drawDrawer(id);
 }
+// Radera (EW-RADERA-ERASURE, 2026-12-23). Förvalt sparas företagets org.nr och företagsdomän i den varaktiga spärren som
+// "raderad", så att ett företag som bett oss radera sina uppgifter aldrig kommer tillbaka med nästa hämtning från SCB.
+// Bara en fel post eller en dubblett raderas utan spärr, och bara om rutan bockas ur. Har företaget sagt nej tack sparas
+// spärren alltid (servern gör det också, vad knappen än skickar). Ångra: ta bort raden under Spärrlista > Varaktig spärr.
+const saidNo = l => !!(l.do_not_call || l.outcome === 'not_interested' || l.outcome === 'no_contact');
+const deleteBody = (l, keep) => ({ erasure: saidNo(l) || keep !== false });
+// Andra poster för samma företag (samma org.nr eller samma e-postadress): de slutar också mejlas om spärren sparas.
+function sameCompany(l) {
+  const org = String(l.org_nr || '').replace(/\D/g, '').slice(-10), mail = String(l.email || '').trim().toLowerCase();
+  return S.leads.filter(x => x.id !== l.id && ((org.length === 10 && String(x.org_nr || '').replace(/\D/g, '').slice(-10) === org)
+    || (mail && String(x.email || '').trim().toLowerCase() === mail)));
+}
+function deletePanel(l, box, done) {
+  const no = saidNo(l), others = no ? [] : sameCompany(l);
+  const keep = h('input', { type: 'checkbox', checked: true, disabled: no, style: 'margin-top:3px;flex-shrink:0' });
+  const go = h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+    go.disabled = true;
+    try {
+      const body = deleteBody(l, keep.checked);
+      const r = await api(`leads/${l.id}/delete`, body);
+      done(!body.erasure ? 'Raderad. Inget sparat i spärren.'
+        : r && r.kept === 0 ? 'Raderad. Inget kunde sparas i spärren (ingen org.nr eller företagsdomän).'
+        : 'Raderad. Org.nr och företagsdomän ligger kvar i den varaktiga spärren.');
+    } catch (err) { go.disabled = false; toast(err.message, true); }
+  } }, 'Radera för gott');
+  box.replaceChildren(...[
+    h('p', {}, h('strong', {}, `Radera ${nm(l)} helt?`), ' Det går inte att ångra.'),
+    h('label', { style: 'display:flex;gap:10px;align-items:flex-start;cursor:pointer' }, keep, h('span', { class: 'small' }, no
+      ? 'Företaget har sagt nej tack: org.nr och företagsdomän sparas i den varaktiga spärren, så att det aldrig hämtas eller mejlas igen.'
+      : 'Spara org.nr och företagsdomän i den varaktiga spärren, så att företaget aldrig hämtas eller mejlas igen. Rätt när de bett oss radera sina uppgifter. Bocka bara ur om posten är fel eller en dubblett.')),
+    others.length ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, `${others.length === 1 ? '1 annan post' : others.length + ' andra poster'} har samma org.nr eller e-post. `
+      + `Sparas spärren slutar ${others.length === 1 ? 'den' : 'de'} också att mejlas. Är det här en dubblett: bocka ur rutan.`)) : null,
+    h('div', { class: 'row' }, go, h('button', { class: 'btn', type: 'button', onclick: () => { box.hidden = true; } }, 'Avbryt'))].filter(Boolean));
+  box.hidden = false;
+  box.scrollIntoView({ block: 'nearest' });
+  go.focus();
+}
 function drawDrawer(id) {
   const l = S.byId.get(id); if (!l) return;
   const dlg = $('#drawer');
+  const gateSlot = l.gate === undefined && l.source === 'scb' && !l.emailed ? h('div', { hidden: true }) : null;   // se slutet
   const L = links(l), info = webInfo(l);
   const f = (label, key, type = 'text', attrs = {}) => {
     const input = h(type === 'textarea' ? 'textarea' : 'input', { type: type === 'textarea' ? null : type, ...attrs });
@@ -1695,6 +1812,7 @@ function drawDrawer(id) {
     ...Object.entries(OUTCOME).map(([k, [t]]) => h('option', { value: k }, t)));
   oc.value = l.outcome || '';
   const close = () => dlg.close();
+  const delBox = h('div', { class: 'stack', hidden: true });   // Radera-rutan (deletePanel), visas först när man trycker Radera
   dlg.replaceChildren(
     h('div', { class: 'drawer-head' }, h('div', { style: 'min-width:0' }, h('h2', { id: 'd-title' }, nm(l)), h('div', { class: 'small muted' }, [l.city, l.area !== l.city ? l.area : null].filter(Boolean).join(' · '))),
       h('button', { class: 'btn ghost', type: 'button', 'aria-label': 'Stäng', onclick: close }, icon('x'))),
@@ -1704,6 +1822,8 @@ function drawDrawer(id) {
       l.source === 'google' && !l.live ? h('div', { class: 'notice bad' }, icon('warn'), h('span', {}, 'Uppgifterna från Google är inte hämtade. ' + (S.gFail.get(l.id) || ''))) : null,
       l.chain_reason ? h('div', { class: 'notice bad' }, h('span', {}, l.chain_reason)) : null,
       l.unsure ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, l.unsure)) : null,
+      l.gate && l.gate !== 'kedja' ? h('div', { class: 'notice' }, icon('warn'), h('span', {}, 'Mejlas inte: ' + l.gate)) : null,
+      gateSlot,
       h('div', { class: 'row' },
         CALLS_ON && l.phone && callable(l) ? h('button', { class: 'btn primary', type: 'button', onclick: () => { S.ringId = l.id; S.keepRing = true; close(); show('ring'); } }, 'Öppna i ring-läget') : null,
         h('a', { class: 'btn', href: L.google, target: '_blank', rel: 'noopener' }, 'Google'),
@@ -1771,12 +1891,19 @@ function drawDrawer(id) {
           if (!confirm(`Rensa samtal, resultat, anteckningar och e-post för ${nm(l)}?\n\nSalongen ligger kvar i listan och kommer tillbaka i kön. Det går inte att ångra.`)) return;
           close(); await resetCallInfo([l.id], 'Samtalsinfon är rensad');
         } }, 'Rensa samtalsinfo') : null,
-        h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-          if (!confirm(`Radera ${nm(l)} helt? Det går inte att ångra.`)) return;
-          try { await api(`leads/${l.id}/delete`, {}); S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast('Raderad'); render(); updateRingCount(); } catch (err) { toast(err.message, true); }
-        } }, 'Radera'))));
+        h('button', { class: 'btn danger', type: 'button', onclick: () => deletePanel(l, delBox, msg => {
+          S.leads = S.leads.filter(x => x.id !== l.id); S.byId.delete(l.id); close(); toast(msg); render(); updateRingCount();
+        }) }, 'Radera')),
+      delBox));
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
+  // Leadlistan räknar bara ut spärren för poster som kan hamna i "Nya att mejla" (EW-GATE-CPU-b, CPU-gränsen): för andra
+  // SCB-poster som inte är mejlade hämtas "Mejlas inte"-raden här och sätts in på samma plats (inget annat ritas om).
+  if (gateSlot) api('leads/' + l.id + '/gate').then(d => {
+    if (d.gate === undefined) return;
+    if (l.gate === undefined) l.gate = d.gate;
+    if (d.gate && d.gate !== 'kedja' && gateSlot.isConnected) gateSlot.replaceWith(h('div', { class: 'notice' }, icon('warn'), h('span', {}, 'Mejlas inte: ' + d.gate)));
+  }).catch(() => {});
 }
 $('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
@@ -1787,7 +1914,8 @@ let stopFlag = false, busy = false;
 function renderHamta() {
   renderGoogleCard();
   renderScbCard();
-  const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source !== 'google' || l.live)).length;
+  // Spärrade rader kontrollerar servern inte (verifyLeads, EW-OSM-REFILL); Google-poster går via google/verify som förut.
+  const un = S.leads.filter(l => !l.web_checked_at && !l.chain && (l.source === 'google' ? l.live : !blockRow(l))).length;
   const waiting = S.leads.filter(l => !l.web_checked_at && !l.chain && l.source === 'google' && !l.live).length;
   $('#ver-sub').textContent = (un ? `${fmt(un)} företag har inte fått hemsidan kontrollerad än.` : 'Alla hemsidor är kontrollerade.') +
     (waiting ? ` ${fmt(waiting)} Google-salonger kontrolleras när de har hämtats från Google.` : '');
@@ -1842,15 +1970,24 @@ function osmToLead(e, barbers) {
   };
 }
 // from = var på stapeln kontrollen börjar (SCB-hämtningen har redan fyllt halva), så att stapeln aldrig går bakåt.
-async function verifyLoop(barSel, textSel, from = 0) {
-  let total = null, done = 0;
+async function verifyLoop(barSel, textSel, from = 0, res = {}) {
+  let total = null, done = 0, left = 0;
   while (!stopFlag) {
     const d = await api('verify', { limit: 3 });
     done += d.checked;
     if (total == null) total = d.remaining + d.checked;
     setProg(barSel, textSel, from + (1 - from) * (total ? done / total : 1), `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
+    // A call that finished none (out of external fetches for that call, EW-D1-BUDGET) ends the loop for this time, and the
+    // admin is told how many are left instead of the bar just stopping (EW-VERIFYLOOP-QUIET, as verifyGoogleLoop).
+    if (!d.checked && d.remaining) left = d.remaining;
     if (!d.remaining || !d.checked) break;
   }
+  const msg = left ? `${fmt(left)} hann inte kontrolleras (för många anrop utåt i en körning). Kör igen senare.` : '';
+  if (left) {
+    setProg(barSel, textSel, from + (1 - from) * (total ? done / total : 1), `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}. ${msg}`);
+    toast(msg, true);
+  }
+  res.left = left; res.msg = msg;   // for a caller that would otherwise say 'Klart' over the warning
   return done;
 }
 $('#imp-form').addEventListener('submit', async e => {
@@ -1867,20 +2004,24 @@ $('#imp-form').addEventListener('submit', async e => {
     const leads = (data.elements || []).map(x => osmToLead(x, barbers)).filter(Boolean);
     if (!leads.length) { log(`Hittade inga frisörer för "${area}". Kontrollera stavningen, t.ex. "Karlstad", "Göteborg" eller "Värmlands län".`, 'err'); return; }
     log(`Hittade ${fmt(leads.length)} frisörer i kartdatan.`);
-    const sum = { added: 0, existing: 0, chains: 0 };
+    const sum = { added: 0, existing: 0, chains: 0, blocked: 0 };
     for (let i = 0; i < leads.length; i += 100) {
       const r = await api('import', { area: area.charAt(0).toUpperCase() + area.slice(1), leads: leads.slice(i, i + 100) });
-      sum.added += r.added; sum.existing += r.existing; sum.chains += r.chains;
+      sum.added += r.added; sum.existing += r.existing; sum.chains += r.chains; sum.blocked += r.blocked || 0;
       setProg('#imp-bar', '#imp-prog', .1 + .1 * Math.min(1, (i + 100) / leads.length), 'Sparar …');
     }
-    log(`${fmt(sum.added)} nya, ${fmt(sum.existing)} fanns redan. ${fmt(sum.chains)} kedjor sorterades bort.`, 'ok');
+    log(`${fmt(sum.added)} nya, ${fmt(sum.existing)} fanns redan. ${fmt(sum.chains)} kedjor sorterades bort.` + (sum.blocked ? ` ${fmt(sum.blocked)} hölls tillbaka: de har sagt nej eller är spärrade.` : ''), 'ok');
     await loadLeads();
     log('Kontrollerar hemsidorna. Det tar ungefär en sekund per salong, och du kan använda resten av panelen under tiden.');
-    const n = await verifyLoop('#imp-bar', '#imp-prog');
+    const v = {};
+    const n = await verifyLoop('#imp-bar', '#imp-prog', 0, v);
     await loadLeads();
     const fresh = S.leads.filter(l => l.area && l.area.toLowerCase() === area.toLowerCase());
     const good = fresh.filter(l => callable(l) && l.score >= 60).length;
-    log(stopFlag ? `Stoppad efter ${fmt(n)} kontroller. Fortsätt med "Kontrollera resten".` : `Klart. ${fmt(good)} salonger i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
+    // No 'Klart' over the loop's warning (EW-VERIFYLOOP-QUIET): the rest are checked with "Kontrollera resten".
+    if (stopFlag) log(`Stoppad efter ${fmt(n)} kontroller. Fortsätt med "Kontrollera resten".`, 'ok');
+    else if (v.left) log(`${fmt(n)} kontrollerade. ${v.msg.replace('Kör igen senare.', 'Kör "Kontrollera resten" senare.')}`, 'err');
+    else log(`Klart. ${fmt(good)} salonger i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
     if (!stopFlag) $('#imp-log').append(h('div', { style: 'margin-top:8px' }, (CALLS_ON ? h('button', { class: 'btn primary', 'data-goto': 'ring' }, 'Börja ringa') : h('button', { class: 'btn primary', 'data-goto': 'lista' }, 'Öppna listan'))));
   } catch (err) { log(err.message, 'err'); }
   finally { busy = false; $('#imp-go').disabled = false; $('#imp-stop').classList.add('hidden'); renderHamta(); updateRingCount(); }
@@ -1889,7 +2030,17 @@ $('#imp-stop').addEventListener('click', () => { stopFlag = true; toast('Stoppar
 $('#ver-go').addEventListener('click', async () => {
   if (busy) return;
   busy = true; stopFlag = false; $('#ver-go').disabled = true; $('#ver-status').classList.remove('hidden');
-  try { await verifyLoop('#ver-bar', '#ver-prog'); await verifyGoogleLoop('#ver-bar', '#ver-prog'); await loadLeads(); toast('Klart'); } catch (e) { toast(e.message, true); }
+  try {
+    const v = {}, g = {};
+    await verifyLoop('#ver-bar', '#ver-prog', 0, v);
+    await verifyGoogleLoop('#ver-bar', '#ver-prog', undefined, g);
+    await loadLeads();
+    // 'Klart' only when everything was checked: otherwise the loops' 'N hann inte kontrolleras ... Kör igen senare.' stays up
+    // (EW-D1-BUDGET review c, EW-VERIFYLOOP-QUIET).
+    if (!g.left && !v.left) toast('Klart');
+    // The Google loop may have written over the free loop's warning in the progress text: put it back.
+    else if (v.left && !$('#ver-prog').textContent.includes(v.msg)) $('#ver-prog').textContent += ' ' + v.msg;
+  } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); }
 });
 $('#add-form').addEventListener('submit', async e => {
@@ -1991,16 +2142,27 @@ async function gSearch(stack, maxReq, onProg) {
   }
   return { found, leaves, pending: stack, used, err };
 }
-async function verifyGoogleLoop(barSel, textSel, area) {
+async function verifyGoogleLoop(barSel, textSel, area, res = {}) {
   const todo = S.leads.filter(l => l.source === 'google' && l.live && !l.web_checked_at && !l.chain && (!area || l.area === area));
-  let done = 0;
+  const total = todo.length;
+  let done = 0, left = 0;
   for (let i = 0; i < todo.length && !stopFlag; i += 3) {
     const chunk = todo.slice(i, i + 3);
     const d = await api('google/verify', { items: chunk.map(liveItem) });
     d.leads.forEach(putLead);
-    done += chunk.length;
-    setProg(barSel, textSel, done / todo.length, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(todo.length)}`);
+    // Out of external fetches for that call (EW-D1-BUDGET): the unchecked ones go again at the end (each call finishes one).
+    // A call that finished none of its chunk ends them for this time, and the admin is told (EW-D1-BUDGET review L3).
+    const again = chunk.filter(l => (d.unfinished || []).includes(l.source_id));
+    if (again.length < chunk.length) todo.push(...again); else left += again.length;
+    done += chunk.length - again.length;
+    setProg(barSel, textSel, done / total, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}`);
   }
+  if (left) {
+    const msg = `${fmt(left)} hann inte kontrolleras (för många anrop utåt i en körning). Kör igen senare.`;
+    setProg(barSel, textSel, done / total, `Kontrollerade hemsidor: ${fmt(done)} av ${fmt(total)}. ${msg}`);
+    toast(msg, true);
+  }
+  res.left = left;   // how many were not finished, for a caller that would otherwise say 'Klart' over the warning
   return done;
 }
 $('#g-form').addEventListener('submit', async e => {
@@ -2072,7 +2234,10 @@ function renderScbCard() {
   renderScbGoogle();
 }
 // SCB-salonger där den gratis kontrollen inte hittade någon hemsida: fråga Google (bara plats-ID, sedan hemsidan).
-const scbNoSite = () => S.leads.filter(l => l.source === 'scb' && !l.chain && l.web_checked_at && !l.google_checked_at && ['none', 'possible'].includes(l.web_status));
+// Spärrade rader (nej tack, SCB-spärr, fel i listan, har hemsida) tar servern aldrig (src/leads.js blockRow, EW-OSM-REFILL):
+// räknas de här blir knappens antal aldrig noll. Samma villkor som KEEP_AS_BLOCK.
+function blockRow(l) { return (l.do_not_call != null && l.do_not_call !== 0) || l.wrong_reason != null || ['no_contact', 'not_interested', 'has_site'].includes(l.outcome); }
+const scbNoSite = () => S.leads.filter(l => l.source === 'scb' && !l.chain && l.web_checked_at && !l.google_checked_at && ['none', 'possible'].includes(l.web_status) && !blockRow(l));
 function renderScbGoogle() {
   const el = $('#scb-google'), todo = scbNoSite();
   if (!S.g.configured || !todo.length) { el.replaceChildren(); return; }
@@ -2086,21 +2251,29 @@ function renderScbGoogle() {
 const scbGoogleLeft = () => Math.min(gLeft('details'), gLeft('idsearch'));
 async function scbFindSites(btn) {
   if (busy) return;
-  const todo = scbNoSite().slice(0, scbGoogleLeft());
+  const todo = scbNoSite().slice(0, scbGoogleLeft()), total = todo.length;
   if (!todo.length) return;
   busy = true; stopFlag = false; btn.disabled = true;
   $('#scb-status').classList.remove('hidden');
   const sum = { checked: 0, found: 0, noSite: 0, noPlace: 0 };
-  let stopped = null;
+  let stopped = null, left = 0;
   try {
     for (let i = 0; i < todo.length && !stopFlag && !stopped; i += 3) {
-      const d = await api('google/findsite', { ids: todo.slice(i, i + 3).map(l => l.id) });
+      const chunk = todo.slice(i, i + 3);
+      const d = await api('google/findsite', { ids: chunk.map(l => l.id) });
       setUsage(d.usage); d.leads.forEach(putLead); stopped = d.stopped;
+      // Out of external fetches for that call (EW-D1-BUDGET): the unchecked ones go again at the end, while calls make progress.
+      // A call that finished none of its chunk ends them for this time, and the admin is told (EW-D1-BUDGET review L3).
+      const again = chunk.filter(l => (d.unfinished || []).includes(l.id));
+      if (again.length < chunk.length) todo.push(...again); else left += again.length;
       for (const k in sum) sum[k] += d[k] || 0;
-      setProg('#scb-bar', '#scb-prog', Math.min(1, sum.checked / todo.length), `Google: ${fmt(sum.checked)} av ${fmt(todo.length)} kontrollerade`);
+      setProg('#scb-bar', '#scb-prog', Math.min(1, sum.checked / total), `Google: ${fmt(sum.checked)} av ${fmt(total)} kontrollerade`);
     }
     $('#scb-log').append(h('div', { class: 'ok' }, `Google: ${fmt(sum.found)} hade en hemsida (kontrollerad), ${fmt(sum.noSite)} saknar hemsida hos Google, ${fmt(sum.noPlace)} finns inte på Google Maps.`));
     if (stopped) $('#scb-log').append(h('div', { class: 'err' }, stopped));
+    if (left) $('#scb-log').append(h('div', { class: 'err' }, `${fmt(left)} hann inte kontrolleras via Google (för många anrop utåt i en körning). Kör igen senare.`));
+    // Raderna ovan saknar spärrens svar (firstMail mejlar då inget): ladda listan igen så "Nya att mejla" stämmer (EW-GATE-CPU-b-review).
+    await loadLeads();
   } catch (e) { toast(e.message, true); }
   finally { busy = false; renderHamta(); updateRingCount(); }
 }
@@ -2137,13 +2310,16 @@ $('#scb-form').addEventListener('submit', async e => {
       setProg('#scb-bar', '#scb-prog', .5, `Stoppad efter ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
       slog(`Stoppad. Hämta igen för att ta resten (redan sparade ${word} dubbleras inte).`); return;
     }
+    const v = {};
     if (sum.added) {
       slog('Kontrollerar hemsidorna gratis (egen e-postdomän och troliga namn) …');
-      await verifyLoop('#scb-bar', '#scb-prog', .5);
+      await verifyLoop('#scb-bar', '#scb-prog', .5, v);
       await loadLeads();
     }
     const good = S.leads.filter(l => l.area === area && l.source === 'scb' && callable(l) && l.score >= 60
       && (tk ? l.kind === tk : !Object.values(SCB_TRADE_KIND).includes(l.kind))).length;
+    // No 'Klart' over the loop's warning (EW-VERIFYLOOP-QUIET): its progress text stays up and the log says what to do.
+    if (v.left) { slog(`${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB sparade. ${v.msg.replace('Kör igen senare.', 'Kör "Kontrollera resten" senare.')}`, 'err'); return; }
     setProg('#scb-bar', '#scb-prog', 1, `Klart: ${fmt(pages)} ${pages === 1 ? 'sida' : 'sidor'} från SCB.`);
     slog(`Klart. ${fmt(good)} SCB-${word} i ${area} är bra kandidater att ${CALLS_ON ? 'ringa' : 'kontakta'}.`, 'ok');
   } catch (err) { slog(err.message, 'err'); }
@@ -2174,7 +2350,7 @@ async function renderOrders() {
         h('h2', {}, o.company || '(utan namn)'), h('span', { class: 'badge ' + cls }, label)),
       h('p', { class: 'sub' }, [fmtDate(o.created), o.package, o.phone, o.email].filter(Boolean).join(' · ')),
       h('div', { class: 'row', style: 'gap:8px;margin:10px 0;flex-wrap:wrap' },
-        o.email ? h('a', { class: 'btn', href: 'mailto:' + o.email }, 'Mejla kunden') : null,
+        o.email ? h('a', { class: 'btn', href: 'mailto:' + mailtoAddr(o.email) }, 'Mejla kunden') : null,
         o.phone ? h('a', { class: 'btn', href: 'tel:' + o.phone.replace(/[^+\d]/g, '') }, 'Ring') : null,
         o.status !== 'läst' && o.status !== 'klar' ? h('button', { class: 'btn', onclick: () => setStatus(o, 'läst') }, 'Markera som läst') : null,
         o.status !== 'klar' ? h('button', { class: 'btn primary', onclick: () => setStatus(o, 'klar') }, 'Klar') : h('button', { class: 'btn', onclick: () => setStatus(o, 'ny') }, 'Ångra klar')),
@@ -2219,7 +2395,8 @@ async function outreachControl(action, btn) {
   if (!confirm(text)) return;
   btn.disabled = true;
   try { await api('outreach/' + action, {}); toast({ pause: 'Pausat.', stop: 'Nödstopp på.', resume: 'Igång igen.' }[action]); }
-  catch (e) { toast(e.message, true); }
+  // Say plainly what did NOT happen (EW-FAILCLOSED-c review 4): a Pausa that answered 409 left sending running.
+  catch (e) { toast({ pause: 'Pausen sparades INTE, utskicken går som förut. ', stop: 'Nödstoppet sparades INTE. ', resume: 'Utskicken startade INTE. ' }[action] + e.message, true); }
   renderOutreach();
 }
 // Inställningar (S3 del 2): servern kontrollerar allt igen (cleanSettingsPatch i src/sendcal.js).
@@ -2230,12 +2407,14 @@ function outreachSettingsCard(o) {
   const check = (id, on, label) => h('label', { class: 'field ut-check' }, h('input', { id, type: 'checkbox', checked: !!on }), h('span', {}, label));
   const chips = (items, onRemove) => h('div', { class: 'ut-chips' }, ...items.map(([key, text]) => h('button', { class: 'btn ghost', type: 'button', title: 'Ta bort', onclick: () => onRemove(key) }, text + ' ×')));
   const save = async (patch, msg) => {
-    try { await api('outreach/settings', patch); toast(msg || 'Sparat.'); } catch (e) { toast(e.message, true); }
+    try { await api('outreach/settings', patch); toast(msg || 'Sparat.'); } catch (e) { toast('Ändringen sparades INTE. ' + e.message, true); }
     renderOutreach();
   };
   const own = Object.entries(s.dayLimits || {}).sort();
   return h('div', { class: 'card span2', id: 'ut-settings' }, h('h2', {}, 'Inställningar'),
     h('p', { class: 'sub' }, 'Gränserna är tak, inte mål. Helgdagar och helger är alltid 0. Ändringar gäller från nästa planering (kl. 00).'),
+    // The stored row couldn't be read (EW-FAILCLOSED-c): what shows here are the defaults, not what was saved.
+    s.unreadable ? h('div', { class: 'notice bad', style: 'margin-bottom:12px' }, icon('warn'), h('span', {}, 'De sparade inställningarna gick inte att läsa. Värdena nedan är standardvärden, inte det som var sparat. Kontrollera dem, spara och tryck sedan Starta igen.')) : null,
     h('div', { class: 'ut-form' },
       field('Nivå i lanseringen', num('ut-level', s.launchLevel, 0, 1, 0.25), '0 = lägsta antalet i varje lanseringssteg, 1 = högsta. Höjs själv när studsar och svar tillåter.'),
       field('Högst per dag efter lanseringen', num('ut-max', s.dailyMax, 0, 100), 'Från februari, före säsong och veckodag.'),
@@ -2265,7 +2444,8 @@ async function renderOutreach() {
   let o;
   try { o = await api('outreach/overview'); } catch (e) { body.replaceChildren(h('div', { class: 'notice bad' }, e.message)); return; }
   const kpi = (label, value, note) => h('div', { class: 'kpi' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note ? h('div', { class: 'note' }, note) : null);
-  const st = o.settings, stopped = st.emergencyStop ? 'Nödstopp är på' : st.paused ? 'Pausat' + (st.pauseReason ? ': ' + st.pauseReason : '') : null;
+  // With the nödstopp on, the reason shows too (EW-FAILCLOSED-c): an unreadable settings row holds with both, and its reason says what to do.
+  const st = o.settings, stopped = st.emergencyStop ? 'Nödstopp är på' + (st.pauseReason ? ' · ' + st.pauseReason : '') : st.paused ? 'Pausat' + (st.pauseReason ? ': ' + st.pauseReason : '') : null;
   const mode = o.mode === 'live' ? 'Skarpt läge: mejlen skickas.' : o.mode === 'trial' ? 'Provläge: allt planeras och kontrolleras, men inget mejl skickas.' : 'Utskicken är avstängda.';
   const ctrl = h('div', { class: 'row', style: 'margin-top:12px' },
     stopped ? h('button', { class: 'btn primary', type: 'button', onclick: e => outreachControl('resume', e.currentTarget) }, 'Starta igen')

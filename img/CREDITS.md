@@ -13,6 +13,7 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `long-hair-900.webp` | https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=900&q=80 |
 | `salon-interior-1200.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1200&q=80 |
 | `salon-interior-1600.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=1600&q=80 |
+| `salon-interior-phone.webp` | middle 900x1200 of `salon-interior-1600.webp` (same source; W53b 2026-12-22, Pillow WebP q75): the mall1 hero on phones |
 | `salon-interior-500.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500&q=60 |
 | `salon-interior-800.webp` | https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=60 |
 | `hair-styling-800.webp` | https://images.unsplash.com/photo-1562322140-8baeececf3df?w=800&q=80 |
@@ -37,3 +38,18 @@ Saved as WebP at the requested dimensions. The two largest hero images were addi
 | `painter-facade-900.webp` | https://images.unsplash.com/photo-1742900280864-bcc27353ceba?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Savannah du Toit, Unsplash License) |
 | `painter-prep-900.webp` | https://images.unsplash.com/photo-1768839725085-829e6ac7ac26?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Sasun Bughdaryan, Unsplash License) |
 | `painter-window-900.webp` | https://images.unsplash.com/photo-1734475318787-b2b737296469?fm=webp&fit=crop&crop=entropy&w=900&h=600&q=80 (Patrick, Unsplash License) |
+| `nails-polish-600.webp` | https://images.unsplash.com/photo-1457972729786-0411a3b2b626?fm=jpg&w=1200&q=90 (Kris Atomic, Unsplash License; page https://unsplash.com/photos/person-doing-manicure-Xa8fX8bQCgs ("Free to use under the Unsplash License"), licence https://unsplash.com/license read 2026-12-23; EW-NAIL-PHOTO: Pillow 600x400 WebP q80, hands only, no logos or text) |
+
+The `dela-*.jpg` files (preview when a demo link is shared) are 1200:630 crops of photos above: salong = salon-interior-1200, barber = barber-haircut-600, skonhet = makeup-portrait-600, naglar = nails-polish-600 (same source, 600x315), el = electrician-socket-1000, vvs = plumber-pipe-1000, maleri = painter-roller-900.
+
+The `mall*-preview-480.webp` / `-960.webp` files (front page template cards, W50 2026-12-22) are screenshots of our own
+templates (mall1, mall2, mall3, mall3-vvs, mall3-maleri), so they carry the photo credits above. `mall3-preview-800.webp`
+is the older single-size version. Re-shoot after a template change: serve this folder locally (e.g. on port 8891), then
+`node <vault>/projects/enkelwebben/shots/w50/shoot-previews.mjs <this repo> http://127.0.0.1:8891`
+(1280x800 at 2x, demo banner and end button removed, reduced motion; Pillow WebP q80 at 480x300 and 960x600).
+
+W53 (2026-12-22): `electrician-socket-500.webp`, `plumber-pipe-500.webp` and `painter-wall-500.webp` are 500 px wide copies of the
+900/1000 px photos above (same sources), for the small phone picture on the front page in trade mode.
+`dela-enkelwebben.jpg` (1200x630, the front page's share picture) is our own card: EnkelWebben text on the site's colours
+plus the mall2 and mall3 template previews (so the credits of those photos apply). `logo-512.png` is the EW mark from the
+favicon, drawn in Arial Bold on the site's green.

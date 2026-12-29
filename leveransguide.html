@@ -4,11 +4,17 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="robots" content="noindex"/>
-<title>Enkel Webb — Leveransguide</title>
+<meta name="description" content="Så laddar du upp din färdiga hemsida från EnkelWebben: vad som finns i .zip-filen, val av webbhotell och domän, och uppladdning steg för steg."/>
+<meta name="theme-color" content="#141210"/>
+<title>EnkelWebben — Leveransguide</title>
+<!-- W52: rubrikens och brödtextens typsnitt hämtas direkt, så texten inte hoppar när de byts in (layout shift) -->
+<link rel="preload" href="fonts/syne/normal-400-500-600-700-800-latin.woff2" as="font" type="font/woff2" crossorigin/>
+<link rel="preload" href="fonts/epilogue/normal-300-400-500-600-700-latin.woff2" as="font" type="font/woff2" crossorigin/>
 <link href="fonts/fonts.css" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;}
+/* Keyboard focus scrolls at once: a quick Tab during a smooth scroll left the focused item off screen (EW-SMOOTH-TAB-PAGES). */ html:has(:focus-visible){scroll-behavior:auto;}
 body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-weight:300;min-height:100vh;padding:0;}
 
 .page{max-width:760px;margin:0 auto;padding:64px 48px;}
@@ -17,7 +23,7 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 .header{border-bottom:2px solid #141210;padding-bottom:32px;margin-bottom:48px;}
 .brand{font-family:'Syne',sans-serif;font-size:0.78rem;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:#3D5A45;margin-bottom:12px;}
 .header h1{font-family:'Syne',sans-serif;font-size:2.2rem;font-weight:800;line-height:1.05;letter-spacing:-0.02em;color:#141210;margin-bottom:8px;}
-.header p{font-size:0.88rem;color:#7A756E;line-height:1.6;}
+.header p{font-size:0.88rem;color:#5E574E;line-height:1.6;}
 
 /* INTRO BOX */
 .intro-box{background:#141210;color:#F2EFE9;padding:28px 32px;margin-bottom:48px;}
@@ -26,16 +32,17 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 
 /* SECTION */
 .section{margin-bottom:48px;}
-.section-label{font-size:0.62rem;letter-spacing:0.25em;text-transform:uppercase;color:#C4BDB4;margin-bottom:8px;}
+.section-label{font-size:0.62rem;letter-spacing:0.25em;text-transform:uppercase;color:#5E574E;margin-bottom:8px;}
+.zip-note{font-size:0.88rem;line-height:1.7;color:#5A544D;margin-bottom:16px;}
 .section h2{font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;letter-spacing:-0.01em;color:#141210;margin-bottom:20px;padding-bottom:10px;border-bottom:1px solid #E0DAD2;}
 
 /* STEPS */
 .steps{display:flex;flex-direction:column;gap:0;}
 .step{display:grid;grid-template-columns:48px 1fr;gap:20px;padding:18px 0;border-bottom:1px solid #E0DAD2;align-items:start;}
 .step:last-child{border-bottom:none;}
-.step-num{font-family:'Syne',sans-serif;font-size:0.7rem;font-weight:700;color:#C4BDB4;background:#E0DAD2;padding:4px 8px;text-align:center;margin-top:2px;}
+.step-num{font-family:'Syne',sans-serif;font-size:0.7rem;font-weight:700;color:#5E574E;background:#E0DAD2;padding:4px 8px;text-align:center;margin-top:2px;}
 .step-content h3{font-family:'Syne',sans-serif;font-size:0.9rem;font-weight:700;color:#141210;margin-bottom:5px;}
-.step-content p{font-size:0.83rem;color:#7A756E;line-height:1.65;}
+.step-content p{font-size:0.83rem;color:#5E574E;line-height:1.65;}
 .step-content code{font-size:0.8rem;background:#E0DAD2;padding:2px 7px;color:#141210;font-family:monospace;}
 .step-content .tip{font-size:0.76rem;color:#3D5A45;margin-top:6px;padding:6px 10px;background:#EAF2EB;border-left:2px solid #3D5A45;}
 
@@ -45,33 +52,33 @@ body{background:#F2EFE9;color:#141210;font-family:'Epilogue',sans-serif;font-wei
 .file-item:last-child{border-bottom:none;}
 .file-icon{font-size:1.1rem;flex-shrink:0;margin-top:1px;}
 .file-name{font-family:monospace;font-size:0.82rem;font-weight:600;color:#141210;margin-bottom:3px;}
-.file-desc{font-size:0.78rem;color:#7A756E;}
+.file-desc{font-size:0.78rem;color:#5E574E;}
 
 /* PROVIDERS TABLE */
 .providers{width:100%;border-collapse:collapse;margin-top:4px;}
-.providers th{font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:#C4BDB4;padding:8px 12px;text-align:left;font-weight:400;border-bottom:1.5px solid #E0DAD2;}
+.providers th{font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:#5E574E;padding:8px 12px;text-align:left;font-weight:400;border-bottom:1.5px solid #E0DAD2;}
 .providers td{padding:12px;font-size:0.82rem;border-bottom:1px solid #E0DAD2;vertical-align:top;}
 .providers td:first-child{font-weight:500;color:#141210;}
-.providers td{color:#7A756E;}
+.providers td{color:#5E574E;}
 .providers tr:last-child td{border-bottom:none;}
 .badge{display:inline-block;font-size:0.65rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;padding:2px 7px;background:#EAF2EB;color:#3D5A45;margin-left:6px;}
 
 /* CONTACT BOX */
 .contact-box{background:#FAFAF8;border:1.5px solid #E0DAD2;padding:24px 28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;}
-.contact-item-label{font-size:0.62rem;letter-spacing:0.2em;text-transform:uppercase;color:#C4BDB4;margin-bottom:6px;}
+.contact-item-label{font-size:0.62rem;letter-spacing:0.2em;text-transform:uppercase;color:#5E574E;margin-bottom:6px;}
 .contact-item-val{font-size:0.88rem;color:#141210;}
 .contact-item-val a{color:#3D5A45;text-decoration:none;}
 
 /* NOT INCLUDED */
 .not-included{background:#FAFAF8;border:1.5px solid #E0DAD2;padding:20px 24px;}
-.ni-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #E0DAD2;font-size:0.82rem;color:#7A756E;}
+.ni-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #E0DAD2;font-size:0.82rem;color:#5E574E;}
 .ni-item:last-child{border-bottom:none;}
-.ni-item::before{content:'×';color:#C4BDB4;font-weight:700;font-size:0.85rem;flex-shrink:0;width:16px;}
+.ni-item::before{content:'×';color:#5E574E;font-weight:700;font-size:0.85rem;flex-shrink:0;width:16px;}
 
 /* FOOTER */
 .footer{border-top:1px solid #E0DAD2;padding-top:28px;margin-top:48px;display:flex;justify-content:space-between;align-items:center;}
 .footer-logo{font-family:'Syne',sans-serif;font-size:0.82rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#141210;}
-.footer-copy{font-size:0.72rem;color:#C4BDB4;}
+.footer-copy{font-size:0.72rem;color:#5E574E;}
 
 @media(max-width:600px){
   .page{padding:32px 20px;}
@@ -93,34 +100,45 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 
 .section-label,.providers th,.contact-item-label{font-size:0.72rem;}
 .badge,.step-num{font-size:0.72rem;}
+/* EW-RELEASE-PICWALK (2026-12-25): three columns did not fit on phones. At 320-360 px the fixed layout with
+   overflow-wrap:anywhere split 'STRATO.s/e', 'Loopia.s/e', 'Hostinge/r', ran the LEVERANTÖR and PRIS headings into
+   each other and left the comment one word per line. Under 601 px each provider is now a block: name, then
+   'Pris:' and 'Kommentar:' lines. The heading row stays for screen readers, out of sight. */
 @media(max-width:600px){
-  .providers{table-layout:fixed;}
-  .providers th{letter-spacing:0.06em;padding:8px 4px;}
-  .providers th:nth-child(2),.providers td:nth-child(2){width:72px;}
-  .providers td{padding:10px 4px;overflow-wrap:anywhere;}
+  /* EW-COLDREV-LOWS (2026-12-25, cold review LOW 6): display:block makes WebKit/VoiceOver drop the table semantics, so the
+     table, its row groups, rows, headings and cells carry explicit ARIA roles in the markup and still read as a table. */
+  .providers,.providers tbody,.providers tr,.providers td{display:block;width:auto;}
+  .providers thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  .providers tr{padding:12px 0;border-bottom:1px solid #E0DAD2;}
+  .providers tr:last-child{border-bottom:none;}
+  .providers td{padding:2px 0;border-bottom:none;}
+  .providers td:first-child{font-size:0.9rem;padding-bottom:6px;}
+  .providers td[data-label]::before{content:attr(data-label) ": ";font-weight:500;color:#141210;}
+  .badge{margin:0 0 0 6px;vertical-align:1px;}
 }
-.contact-item-val a{display:inline-block;padding:10px 0;margin:-10px 0;}
+.contact-item-val a{display:inline-flex;align-items:center;min-height:44px;padding:0;margin:-15px 0;}
 </style>
 </head>
 <body>
-<div class="page">
+<main class="page">
 
   <!-- HEADER -->
   <div class="header">
-    <div class="brand">Enkel Webb</div>
+    <div class="brand">EnkelWebben</div>
     <h1>Din hemsida<br>är levererad.</h1>
     <p>Den här guiden hjälper dig att komma igång. Läs igenom den en gång — det är enklare än det låter.</p>
   </div>
 
   <!-- INTRO -->
   <div class="intro-box">
-    <p>I den här mappen finns din färdiga hemsida som <strong>HTML/CSS-filer</strong>. För att den ska synas på internet behöver du ett <strong>webbhotell</strong> och en <strong>domän</strong> (t.ex. dinsalong.se). Det tar ungefär 15–30 minuter att komma igång — vi guidar dig steg för steg nedan.</p>
+    <p>I den här mappen finns din färdiga hemsida som <strong>HTML/CSS-filer</strong>. För att den ska synas på internet behöver du ett <strong>webbhotell</strong> och en <strong>domän</strong> (t.ex. dittforetag.se). Vi guidar dig steg för steg nedan.</p>
   </div>
 
   <!-- SECTION: FILER -->
   <div class="section">
     <div class="section-label">Steg 1</div>
     <h2>Det här finns i din .zip</h2>
+    <p class="zip-note">Packa upp .zip-filen först: på en PC högerklickar du på den och väljer "Extrahera alla", på en Mac dubbelklickar du. Uppladdningen i steg 3 är enklast att göra på en dator.</p>
     <div class="file-list">
       <div class="file-item">
         <div class="file-icon">📄</div>
@@ -132,8 +150,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
       <div class="file-item">
         <div class="file-icon">📁</div>
         <div>
-          <div class="file-name">images/ &nbsp;<span style="font-weight:300;font-family:'Epilogue',sans-serif">(om du skickat egna bilder)</span></div>
-          <div class="file-desc">Mappen med dina bilder. Flytta hela mappen tillsammans med index.html — de måste ligga på samma ställe.</div>
+          <div class="file-name">fonts/ och img/</div>
+          <div class="file-desc">Sidans typsnitt och bilder. Flytta båda mapparna tillsammans med index.html — de måste ligga på samma ställe.</div>
         </div>
       </div>
       <div class="file-item">
@@ -150,26 +168,31 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <div class="section">
     <div class="section-label">Steg 2</div>
     <h2>Välj webbhotell &amp; domän</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Du behöver betala för ett webbhotell (ungefär 30–60 kr/månad) och en domän (ungefär 100–150 kr/år). Nedan är tre bra alternativ för nybörjare:</p>
-    <table class="providers">
-      <thead>
-        <tr><th>Leverantör</th><th>Pris ca</th><th>Kommentar</th></tr>
+    <p style="font-size:0.85rem;color:#5E574E;margin-bottom:16px;line-height:1.6">Du behöver ett webbhotell och en domän, och betalar båda direkt till leverantören. Första året är ofta kraftigt rabatterat, så jämför priset <strong>efter</strong> rabatten. Nedan är fyra alternativ. Priserna läste vi på deras sidor den 21 december 2026 och de kan ha ändrats:</p>
+    <table class="providers" role="table">
+      <thead role="rowgroup">
+        <tr role="row"><th role="columnheader">Leverantör</th><th role="columnheader">Pris</th><th role="columnheader">Kommentar</th></tr>
       </thead>
-      <tbody>
-        <tr>
-          <td>Loopia.se <span class="badge">Rekommenderas</span></td>
-          <td>~40 kr/mån</td>
-          <td>Svensk support, enkelt gränssnitt, bra för nybörjare</td>
+      <tbody role="rowgroup">
+        <tr role="row">
+          <td role="cell">STRATO.se <span class="badge">Lågt pris</span></td>
+          <td role="cell" data-label="Pris">Webbhotell Starter, 12 månader: 19 kr/mån första halvåret, sedan 29 kr/mån. En domän ingår. Ungefär 350 kr/år efter rabatten. Utan moms.</td>
+          <td role="cell" data-label="Kommentar">Tyskt företag med svensk sida och kundtjänst på svenska. Avtalet gäller ett år och förlängs om du inte säger upp det minst en månad innan. Betalas med kort.</td>
         </tr>
-        <tr>
-          <td>One.com</td>
-          <td>~35 kr/mån</td>
-          <td>Enkelt att använda, bra pris, populärt i Sverige</td>
+        <tr role="row">
+          <td role="cell">Loopia.se</td>
+          <td role="cell" data-label="Pris">Webbhotell Privat: 49 kr/mån första året, sedan 159 kr/mån. Domän .se: 9 kr första året, sedan 289 kr/år. Ungefär 2 200 kr/år efter rabatten. Utan moms.</td>
+          <td role="cell" data-label="Kommentar">Svensk sida och svensk support</td>
         </tr>
-        <tr>
-          <td>Hostinger</td>
-          <td>~25 kr/mån</td>
-          <td>Billigaste alternativet, engelskspråkigt gränssnitt</td>
+        <tr role="row">
+          <td role="cell">One.com</td>
+          <td role="cell" data-label="Pris">Webbhotell: se one.com. Domän .se: 9 kr första året, sedan 269 kr/år. Utan moms.</td>
+          <td role="cell" data-label="Kommentar">Svensk sida och support på svenska</td>
+        </tr>
+        <tr role="row">
+          <td role="cell">Hostinger</td>
+          <td role="cell" data-label="Pris">Premium: 35,90 kr/mån om du betalar 48 månader i förskott, sedan 117,90 kr/mån. Domän .se: 258,90 kr/år. Ungefär 1 700 kr/år efter rabatten.</td>
+          <td role="cell" data-label="Kommentar">Svensk sida, support på flera språk</td>
         </tr>
       </tbody>
     </table>
@@ -184,7 +207,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <span class="step-num">01</span>
         <div class="step-content">
           <h3>Logga in på ditt webbhotell</h3>
-          <p>Gå till din leverantörs webbplats och logga in på ditt konto (Loopia, One.com, Hostinger etc.).</p>
+          <p>Gå till din leverantörs webbplats och logga in på ditt konto (STRATO, Loopia, One.com, Hostinger etc.).</p>
         </div>
       </div>
       <div class="step">
@@ -192,21 +215,21 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <div class="step-content">
           <h3>Öppna filhanteraren</h3>
           <p>Hitta "Filhanterare", "File Manager" eller "cPanel" i kontrollpanelen. Det är här du laddar upp filer.</p>
-          <div class="tip">Hos Loopia heter det "Filhanteraren". Hos One.com heter det "File Manager".</div>
+          <div class="tip">Hos STRATO: välj ditt paket, sedan "Databaser och webbutrymme" och "Hantera webbutrymme". Där går det också att ladda upp ett arkiv och packa upp det på plats. Hos One.com och Hostinger heter det "File Manager". Loopias egna guider visar hur du laddar upp med FTP, till exempel med gratisprogrammet FileZilla.</div>
         </div>
       </div>
       <div class="step">
         <span class="step-num">03</span>
         <div class="step-content">
           <h3>Navigera till rätt mapp</h3>
-          <p>Gå till mappen som heter <code>public_html</code>, <code>www</code> eller <code>htdocs</code>. Det är i den mappen din hemsida ska ligga.</p>
+          <p>Hos STRATO är det den översta mappen, om du inte har ställt in något annat för domänen. Hos Loopia och Hostinger heter mappen <code>public_html</code>. Hos One.com är det den översta mappen för din domän (<code>httpd.www</code>, eller en mapp under <code>webroots</code>). Hos andra kan den heta <code>www</code> eller <code>htdocs</code>. Det är i den mappen din hemsida ska ligga.</p>
         </div>
       </div>
       <div class="step">
         <span class="step-num">04</span>
         <div class="step-content">
           <h3>Ladda upp filerna</h3>
-          <p>Ladda upp <code>index.html</code> och mappen <code>images/</code> (om den finns) till rätt mapp. Se till att <code>index.html</code> ligger direkt i den mappen — inte i en undermapp.</p>
+          <p>Ladda upp <code>index.html</code> och mapparna <code>fonts/</code> och <code>img/</code> till rätt mapp. Se till att <code>index.html</code> ligger direkt i den mappen — inte i en undermapp.</p>
           <div class="tip">De flesta filhanterare har en "Ladda upp"-knapp eller drag-and-drop-stöd.</div>
         </div>
       </div>
@@ -215,6 +238,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         <div class="step-content">
           <h3>Koppla din domän</h3>
           <p>Om du köpt domänen hos samma leverantör som webbhotellet kopplas den oftast automatiskt. Annars finns guider på respektive webbhotells supportsidor.</p>
+          <div class="tip">Slå också på det kostnadsfria SSL-certifikatet i kontrollpanelen, om det inte redan är på. Då börjar adressen med https och webbläsaren visar inte att sidan är osäker.</div>
         </div>
       </div>
       <div class="step">
@@ -228,11 +252,43 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
     </div>
   </div>
 
+  <!-- SECTION: GOOGLE -->
+  <div class="section">
+    <div class="section-label">Steg 4</div>
+    <h2>Bli hittad på Google</h2>
+    <p style="font-size:0.85rem;color:#5E574E;margin-bottom:16px;line-height:1.6">Många hittar ett företag via rutan med karta, öppettider och telefonnummer i Google. Den kommer från Googles företagsprofil, som är gratis. Lägg in din nya hemsida där när den är uppe.</p>
+    <div class="steps">
+      <div class="step">
+        <span class="step-num">01</span>
+        <div class="step-content">
+          <h3>Har företaget redan en profil?</h3>
+          <p>Logga in på Google med kontot som har hand om profilen och sök på företagets namn. Välj "Redigera profil", fyll i hela adressen till hemsidan under webbplats, med <code>https://</code> först, och välj "Spara".</p>
+          <div class="tip">Google granskar ändringen innan den syns. Kontrollera samtidigt att telefonnummer och öppettider är samma som på hemsidan.</div>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">02</span>
+        <div class="step-content">
+          <h3>Saknas profilen?</h3>
+          <p>Gå till <code>business.google.com/add</code> och följ stegen. Finns företaget redan på Google Maps utan att någon har hand om det, sök upp det där och välj "Gör anspråk på företaget".</p>
+          <div class="tip">Google kontrollerar att företaget är ditt, till exempel med en kod via telefon, sms, e-post eller vykort. Vilket sätt det blir väljer Google. Tar du inte emot kunder på adressen kan du välja att inte visa den.</div>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">03</span>
+        <div class="step-content">
+          <h3>Ge det lite tid</h3>
+          <p>Det kan ta några dagar till ett par veckor, ibland längre, innan en ny hemsida syns i sökresultaten. Ingen kan lova en viss plats i Google.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- SECTION: BOKADIREKT -->
   <div class="section">
     <div class="section-label">Att tänka på</div>
     <h2>Din bokningsknapp</h2>
-    <p style="font-size:0.85rem;color:#7A756E;line-height:1.65">Din hemsida har en "Boka nu"-knapp som är länkad till din Bokadirekt-sida. Om din Bokadirekt-länk förändras eller om du byter bokningssystem behöver länken i hemsidan uppdateras. Kontakta Enkel Webb för hjälp med det, eller sök på <code>bokadirekt.se</code> i filen för att hitta länken och byta ut den själv.</p>
+    <p style="font-size:0.85rem;color:#5E574E;line-height:1.65">Har din hemsida en bokningsknapp som är länkad till Bokadirekt eller en annan bokningssida? Om länken förändras eller om du byter bokningssystem behöver länken i hemsidan uppdateras. Kontakta EnkelWebben för hjälp med det, eller sök på <code>bokadirekt.se</code> i filen för att hitta länken och byta ut den själv.</p>
   </div>
 
   <!-- SECTION: INGÅR INTE -->
@@ -242,7 +298,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
     <div class="not-included">
       <div class="ni-item">Domän och webbhotell — det betalar du direkt till din leverantör</div>
       <div class="ni-item">Uppladdning och driftsättning — om du behöver hjälp erbjuds det som tillval</div>
-      <div class="ni-item">Löpande uppdateringar och ändringar efter leverans</div>
+      <div class="ni-item">Löpande uppdateringar och ändringar efter leverans — en ändring kostar 300 kr per tillfälle, fel som vi har gjort rättar vi utan kostnad</div>
       <div class="ni-item">Bokadirekt-abonnemang och externa bokningssystem</div>
       <div class="ni-item">Större designändringar utöver ingående ändringsrundor</div>
     </div>
@@ -251,8 +307,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   <!-- SECTION: KONTAKT -->
   <div class="section">
     <div class="section-label">Behöver du hjälp?</div>
-    <h2>Kontakta Enkel Webb</h2>
-    <p style="font-size:0.85rem;color:#7A756E;margin-bottom:16px;line-height:1.6">Har du frågor om din hemsida, behöver en ändring eller vill ha hjälp med uppladdning? Hör av dig så hjälper vi dig.</p>
+    <h2>Kontakta EnkelWebben</h2>
+    <p style="font-size:0.85rem;color:#5E574E;margin-bottom:16px;line-height:1.6">Har du frågor om din hemsida, behöver en ändring eller vill ha hjälp med uppladdning? Hör av dig så hjälper vi dig.</p>
     <div class="contact-box">
       <div>
         <div class="contact-item-label">E-post</div>
@@ -267,10 +323,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 
   <!-- FOOTER -->
   <div class="footer">
-    <span class="footer-logo">Enkel Webb</span>
-    <span class="footer-copy">Tack för att du valde Enkel Webb.</span>
+    <span class="footer-logo">EnkelWebben</span>
+    <span class="footer-copy">Tack för att du valde EnkelWebben.</span>
   </div>
 
-</div>
+</main>
 </body>
 </html>

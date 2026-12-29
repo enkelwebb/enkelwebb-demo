@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { listRows } from './lead-list.mjs';   // the admin's own decoder of GET leads (EW-LEADLIST-SLIM)
 
 registerHooks({
   load(url, ctx, next) {
@@ -15,12 +16,14 @@ registerHooks({
   },
 });
 const worker = (await import('../src/worker.js')).default;
+const { DEMO_DAYS } = await import('../src/demo.js');
 console.error = () => {};
 const db = new DatabaseSync(':memory:');
 function stmt(sql, args = []) {
   return {
     bind: (...a) => stmt(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
+    raw: async () => db.prepare(sql).all(...args).map(r => Object.values(r)),   // D1 .raw(): rows as arrays (EW-LEADLIST-SLIM)
     first: async col => { const r = db.prepare(sql).get(...args); return r == null ? null : col ? r[col] : r; },
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
     exec() { const p = db.prepare(sql); return p.columns().length ? p.all(...args) : p.run(...args); },
@@ -71,7 +74,7 @@ const views = Object.fromEntries(d.demoViews.map(v => [v.id, v]));
 assert.equal(views[1].n, 2, 'lead 1: demo opened twice');
 assert.match(views[1].last, /^\d{4}-\d{2}-\d{2}$/);
 assert.equal(views[2], undefined, 'lead 2: never opened');
-assert.equal(d.leads.length, 4);
+assert.equal(listRows(d).length, 4);
 
 // The site's own numbers leave demo pages out; demos get their own line.
 const v = await admin('visitors?days=30');
@@ -80,11 +83,23 @@ assert.ok(v.pages.every(p => !p.path.startsWith('/demo/')), 'no company names in
 assert.equal(v.series.reduce((s, x) => s + x.pv, 0), 1);
 assert.deepEqual({ ...v.demos }, { pages: 3, pv: 4 });
 
+// W32: every demo address without a page gives the same friendly 404, so it says nothing about a company.
+const gone = async (slug, method = 'GET') => { const r = await worker.fetch(new Request(SITE + '/demo/' + slug, { method }), env, ctx); return { status: r.status, robots: r.headers.get('x-robots-tag'), cache: r.headers.get('cache-control'), html: await r.text() }; };
+const unknown = await gone('finns-inte-ab');
+assert.equal(unknown.status, 404);
+assert.match(unknown.robots, /noindex/);
+assert.match(unknown.html, /Förslaget ligger inte uppe längre/);
+assert.match(unknown.html, new RegExp(`uppe i ${DEMO_DAYS} dagar`), 'same number of days as the code');
+for (const s of ['gammal-demo-ab', 'nej-tack-ab', 'Fel_Adress', 'x'.repeat(80), '']) assert.deepEqual(await gone(s), unknown, `/demo/${s} looks like an unknown address`);
+assert.deepEqual(await gone('finns-inte-ab', 'HEAD'), { ...unknown, html: '' });
+assert.notEqual((await gone('ingen-visning-ab')).status, 404, 'a live demo is not gone (500 here: this test has no template)');
+
 // Nightly job: the old (31 days) and the refused demo go, and their hits with them; the live demo's hits stay.
 await worker.scheduled({}, env, ctx);
 await Promise.all(pending.splice(0));
 const left = db.prepare("SELECT path, COUNT(*) AS n FROM hits GROUP BY path ORDER BY path").all().map(r => `${r.path}:${r.n}`);
 assert.deepEqual(left, ['/:1', '/demo/harstudio-asa-ab:2']);
+assert.deepEqual(await gone('gammal-demo-ab'), unknown, 'the same page after the row is deleted');
 d = await admin('leads');
 assert.deepEqual(d.demoViews.map(x => [x.id, x.n]), [[1, 2]]);
 
