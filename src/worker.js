@@ -1688,6 +1688,61 @@ async function receiveOrder(req, env) {
   if (!(Number(res && res.meta && res.meta.changes) > 0)) return json({ error: 'Många beställningar från samma uppkoppling i dag.' }, 429);
   return json({ ok: true, id: res.meta?.last_row_id ?? null });
 }
+// The lasting block list's paste (EW-SUPPRESS): the admin's Spärrlista (suppress/add) and Atlas's opt-out endpoint
+// (/api/stats/optout, EW-OPTOUT-ENDPOINT) share it, so both keep the same keys. Returns [status, body].
+async function suppressAdd(env, all) {
+  // Over 5 000 rows was cut at 5 000 without a word (EW-SEC-d-b): the rest were never kept. Refused whole instead.
+  if (all.length > 5000) return [413, { error: `För många rader på en gång (${all.length} rader). Klistra in högst 5 000 rader åt gången; inget sparades.` }];
+  const rows = all.map(r => (r && typeof r === 'object' ? r : {}));
+  // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad gav en fråga per rad, och med testets budget på 50
+  // frågor sparades inte en optout.csv med fler än ~45 rader. D1:s egen gräns är 1 000 frågor per anrop på Workers Free
+  // (en batch räknas som en; developers.cloudflare.com/d1/platform/limits/, sidan från 2026-12-23); 50 är externa anrop.
+  let skipped = 0;
+  const want = new Map();   // kind|key -> reason: each key written once, an erasure in any row wins (EW-SEC-d)
+  // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
+  // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
+  // "Markera matchande" was confirmed. One query for the whole paste (few queries per call): the whole lead table, which also
+  // answers which leads the paste holds (matched, below) and which website hosts more than one company uses (those
+  // never become keys, EW-SEC-d-b).
+  const leads = (await env.DB.prepare('SELECT id, org_nr, norm_name, email, website, do_not_call FROM leads').all()).results;
+  const byMail = new Map();
+  let sites = null;   // website host -> leads, built only when a matched lead has a website (CPU time)
+  for (const l of leads) {
+    const m = SUP.mailboxOf(l.email);
+    if (m) (byMail.get(m) || byMail.set(m, []).get(m)).push(l);
+  }
+  const hold = new Map(), held = new Set();   // hold: every key the rows name (a bounce row too), for matched
+  for (const r of rows) {
+    const why = SUP.reasonOf(r && r.reason, r && r.note);
+    const same = (r.email && byMail.get(SUP.mailboxOf(r.email))) || [];
+    for (const l of same) held.add(l.id);
+    const k = SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
+      .concat(...same.map(l => SUP.suppressKeys(l, l.website ? (sites ??= SUP.siteIndex(leads)) : null))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i);
+    for (const x of k) hold.set(x.kind + '|' + x.key, x);
+    if (!why || !k.length) { skipped++; continue; }
+    for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
+  }
+  // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past the test's 50-query budget half-way: 500, part of
+  // the list written, and the admin then marked no company (D1's own limit is 1 000 queries per invocation on Free). A paste that can't fit in one call is refused before anything is
+  // written (EW-SEC-d); 40 batches of 500 leave room for the session, the lead lookup and the count.
+  if (want.size > 40 * 500) return [413, { error: `För många rader på en gång (${want.size} nycklar). Klistra in högst 3 000 rader åt gången; inget sparades.` }];
+  const stmts = [];
+  // Erasures first (EW-SEC-d-b): should a later batch fail, no erasure is lost.
+  for (const why of ['erasure', 'optout']) {
+    const k = [...want].filter(([, r]) => r === why).map(([id]) => { const i = id.indexOf('|'); return { kind: id.slice(0, i), key: id.slice(i + 1) }; });
+    stmts.push(...SUP.suppressStmts(env.DB, k, why));
+  }
+  for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
+  // Which leads this paste holds, by the same rule as the send gate and the demo page (suppressedBy) plus the leads
+  // whose mailbox a row names. The admin's "Markera matchande" marks exactly these (EW-SEC-d-b: it compared addresses
+  // exactly, so a Gmail nej written with other dots was not marked, and a pasted "gmail.com" marked every gmail lead).
+  // After the writes (EW-SEC-d-c): this checks every lead, the dearest step, so should the Worker run out of CPU here the
+  // keys are already kept. A lead already marked kontakta inte is never in matched, so it is not checked.
+  const holds = SUP.suppressMatcher([...hold.values()]);
+  for (const l of leads) if (!Number(l.do_not_call) && !held.has(l.id) && holds(l)) held.add(l.id);
+  const matched = leads.filter(l => held.has(l.id) && !Number(l.do_not_call)).map(l => l.id);
+  return [200, { ok: true, rows: rows.length, keys: want.size, skipped, matched, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 }];
+}
 async function api(req, env, path) {
   if (req.method !== 'GET') {
     if (!sameOrigin(req) || req.headers.get('x-ew') !== '1') return json({ error: 'Ogiltig förfrågan.' }, 403);
@@ -1776,58 +1831,8 @@ async function api(req, env, path) {
   // Den varaktiga spärren (EW-SUPPRESS): visa, fyll på från optout.csv (Spärrlistan), ta bort en rad (ångra).
   if (path === 'suppress' && req.method === 'GET') return json({ suppress: await getSuppress(env) });
   if (path === 'suppress/add' && req.method === 'POST') {
-    const all = Array.isArray(body.rows) ? body.rows : [];
-    // Over 5 000 rows was cut at 5 000 without a word (EW-SEC-d-b): the rest were never kept. Refused whole instead.
-    if (all.length > 5000) return json({ error: `För många rader på en gång (${all.length} rader). Klistra in högst 5 000 rader åt gången; inget sparades.` }, 413);
-    const rows = all.map(r => (r && typeof r === 'object' ? r : {}));
-    // Alla nycklar i några få batch-anrop (EW-SEC-b): ett anrop per rad gav en fråga per rad, och med testets budget på 50
-    // frågor sparades inte en optout.csv med fler än ~45 rader. D1:s egen gräns är 1 000 frågor per anrop på Workers Free
-    // (en batch räknas som en; developers.cloudflare.com/d1/platform/limits/, sidan från 2026-12-23); 50 är externa anrop.
-    let skipped = 0;
-    const want = new Map();   // kind|key -> reason: each key written once, an erasure in any row wins (EW-SEC-d)
-    // A row's address that is a lead's address now also keeps that lead's org.nr (and own domains), as its Nej tack button
-    // would (EW-SUPPRESS-RED): a "nej" from salongx@gmail.com gave no key at all, so the company stayed mailable unless
-    // "Markera matchande" was confirmed. One query for the whole paste (few queries per call): the whole lead table, which also
-    // answers which leads the paste holds (matched, below) and which website hosts more than one company uses (those
-    // never become keys, EW-SEC-d-b).
-    const leads = (await env.DB.prepare('SELECT id, org_nr, norm_name, email, website, do_not_call FROM leads').all()).results;
-    const byMail = new Map();
-    let sites = null;   // website host -> leads, built only when a matched lead has a website (CPU time)
-    for (const l of leads) {
-      const m = SUP.mailboxOf(l.email);
-      if (m) (byMail.get(m) || byMail.set(m, []).get(m)).push(l);
-    }
-    const hold = new Map(), held = new Set();   // hold: every key the rows name (a bounce row too), for matched
-    for (const r of rows) {
-      const why = SUP.reasonOf(r && r.reason, r && r.note);
-      const same = (r.email && byMail.get(SUP.mailboxOf(r.email))) || [];
-      for (const l of same) held.add(l.id);
-      const k = SUP.suppressKeys({ orgnr: r.orgnr, email: r.email, domain: r.domain })
-        .concat(...same.map(l => SUP.suppressKeys(l, l.website ? (sites ??= SUP.siteIndex(leads)) : null))).filter((x, i, a) => a.findIndex(y => y.kind === x.kind && y.key === x.key) === i);
-      for (const x of k) hold.set(x.kind + '|' + x.key, x);
-      if (!why || !k.length) { skipped++; continue; }
-      for (const x of k) { const id = x.kind + '|' + x.key; if (want.get(id) !== 'erasure') want.set(id, why); }
-    }
-    // Since EW-SUPPRESS-RED a row can give 6 keys, so a big paste ran past the test's 50-query budget half-way: 500, part of
-    // the list written, and the admin then marked no company (D1's own limit is 1 000 queries per invocation on Free). A paste that can't fit in one call is refused before anything is
-    // written (EW-SEC-d); 40 batches of 500 leave room for the session, the lead lookup and the count.
-    if (want.size > 40 * 500) return json({ error: `För många rader på en gång (${want.size} nycklar). Klistra in högst 3 000 rader åt gången; inget sparades.` }, 413);
-    const stmts = [];
-    // Erasures first (EW-SEC-d-b): should a later batch fail, no erasure is lost.
-    for (const why of ['erasure', 'optout']) {
-      const k = [...want].filter(([, r]) => r === why).map(([id]) => { const i = id.indexOf('|'); return { kind: id.slice(0, i), key: id.slice(i + 1) }; });
-      stmts.push(...SUP.suppressStmts(env.DB, k, why));
-    }
-    for (let i = 0; i < stmts.length; i += 500) await env.DB.batch(stmts.slice(i, i + 500));
-    // Which leads this paste holds, by the same rule as the send gate and the demo page (suppressedBy) plus the leads
-    // whose mailbox a row names. The admin's "Markera matchande" marks exactly these (EW-SEC-d-b: it compared addresses
-    // exactly, so a Gmail nej written with other dots was not marked, and a pasted "gmail.com" marked every gmail lead).
-    // After the writes (EW-SEC-d-c): this checks every lead, the dearest step, so should the Worker run out of CPU here the
-    // keys are already kept. A lead already marked kontakta inte is never in matched, so it is not checked.
-    const holds = SUP.suppressMatcher([...hold.values()]);
-    for (const l of leads) if (!Number(l.do_not_call) && !held.has(l.id) && holds(l)) held.add(l.id);
-    const matched = leads.filter(l => held.has(l.id) && !Number(l.do_not_call)).map(l => l.id);
-    return json({ ok: true, rows: rows.length, keys: want.size, skipped, matched, total: Number(await env.DB.prepare('SELECT count(*) n FROM suppress').first('n')) || 0 });
+    const [status, out] = await suppressAdd(env, Array.isArray(body.rows) ? body.rows : []);
+    return json(out, status);
   }
   if (path === 'suppress/delete' && req.method === 'POST') {
     await env.DB.prepare('DELETE FROM suppress WHERE kind = ? AND key = ?').bind(String(body.kind || ''), String(body.key || '')).run();
@@ -1960,6 +1965,39 @@ export default {
           (SELECT COUNT(*) FROM mail_log) AS mail_log, (SELECT COUNT(*) FROM outreach_events) AS outreach_events,
           (SELECT COUNT(*) FROM calls) AS calls, datetime('now') AS at`).first();
         return json(r, 200, { 'cache-control': 'no-store' });
+      }
+      // Nej tack från mejlsvar direkt till den varaktiga spärren (EW-OPTOUT-ENDPOINT, Oliver kort ew-outbound-block svar 2A,
+      // 2027-01-02): Atlas slipper be Oliver klistra in optout.csv i adminen. Bara POST, bara med STATS_TOKEN, högst 50 rader.
+      // Kan bara lägga till: samma nycklar som Spärrlistan (suppressAdd) och samma "kontakta inte" som dess Markera matchande.
+      // Tar aldrig bort, ändrar inget annat, och en radering (erasure) gör Oliver själv i adminen: en sådan rad stoppar hela anropet.
+      if (p === '/api/stats/optout') {
+        if (req.method !== 'POST') return json({ error: 'Finns inte.' }, 405, { allow: 'POST' });
+        const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.STATS_TOKEN || env.STATS_TOKEN.length < 24) return json({ error: 'Finns inte.' }, 404);
+        if (!safeEqual(tok, env.STATS_TOKEN)) return json({ error: 'Fel nyckel.' }, 401);
+        let body = null;
+        try { body = await req.json(); } catch { /* below */ }
+        const rows = body && typeof body === 'object' && Array.isArray(body.rows) ? body.rows : null;
+        if (!rows || !rows.length) return json({ error: 'Skicka { rows: [{ orgnr, email, domain, reason, note }] }.' }, 400);
+        if (rows.length > 50) return json({ error: `Högst 50 rader per anrop (${rows.length}); inget sparades.` }, 413);
+        const FIELDS = ['orgnr', 'email', 'domain', 'reason', 'note'];
+        for (const r of rows) {
+          if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some(k => !FIELDS.includes(k)) || Object.values(r).some(v => typeof v !== 'string'))
+            return json({ error: 'Varje rad får bara ha texterna orgnr, email, domain, reason och note; inget sparades.' }, 400);
+          if (SUP.reasonOf(r.reason, r.note) === 'erasure') return json({ error: 'Radering gör Oliver i adminen; inget sparades.' }, 400);
+        }
+        const [status, out] = await suppressAdd(env, rows);
+        if (status !== 200) return json(out, status);
+        // The leads the rows hold get "kontakta inte", as the admin's Markera matchande (outcomePatch no_contact) would; a
+        // customer who ordered keeps that outcome. Only leads not marked yet (matched never holds a marked one).
+        const note = `Spärrlista ${SC.stockholmParts().date} (Atlas, mejlsvar)`;   // as the admin's note; a bounce row marks its lead too
+        const marks = out.matched.map(id => env.DB.prepare(`UPDATE leads SET do_not_call = 1, follow_up = NULL,
+          outcome = CASE WHEN (outcome = 'ordered' OR coalesce(ordered, 0) <> 0) THEN outcome ELSE 'no_contact' END, interested = CASE WHEN (outcome = 'ordered' OR coalesce(ordered, 0) <> 0) THEN interested ELSE 0 END,
+          email_ok = CASE WHEN (outcome = 'ordered' OR coalesce(ordered, 0) <> 0) THEN email_ok ELSE 0 END,
+          notes = CASE WHEN coalesce(notes, '') = '' THEN ? ELSE notes || char(10) || ? END, updated_at = datetime('now')
+          WHERE id = ? AND coalesce(do_not_call, 0) = 0`).bind(note, note, id));
+        for (let i = 0; i < marks.length; i += 500) await env.DB.batch(marks.slice(i, i + 500));
+        return json({ ok: true, rows: out.rows, keys: out.keys, skipped: out.skipped, marked: marks.length, total: out.total }, 200, { 'cache-control': 'no-store' });
       }
       // Läs-API för Atlas veckorapport (S4/S7): bara med STATS_TOKEN (Cloudflare-hemlighet), bara siffror, inga adresser.
       if (p === '/api/stats/outreach' && req.method === 'GET') {
