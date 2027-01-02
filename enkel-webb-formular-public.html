@@ -591,7 +591,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
       <p class="fsec-note">Du får färdiga HTML/CSS-filer i en .zip-fil. Domän, webbhotell och uppladdning ordnar du själv, och eventuella kostnader för dem ingår inte i engångspriset. Vill du ha hjälp med uppladdningen kan du välja publiceringshjälp.</p>
       <div class="radio-opts" role="radiogroup" aria-labelledby="h-pub">
         <label class="radio-opt"><input type="radio" name="publicering" value="nej" checked onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Nej tack — jag laddar upp själv</span></label>
-        <label class="radio-opt"><input type="radio" name="publicering" value="ja" onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Ja tack — Publiceringshjälp (+500 kr) &nbsp;<span style="font-size:0.72rem;color:var(--mid)">EnkelWebben laddar upp sidan på ditt webbhotell</span></span></label>
+        <label class="radio-opt"><input type="radio" name="publicering" value="ja" onchange="updateTotalPrice()"/><div class="rdot"></div><span class="radio-opt-text">Ja tack — Publiceringshjälp (+500 kr) &nbsp;<span style="font-size:0.72rem;color:var(--mid)">EnkelWebben laddar upp sidan på ditt webbhotell<span class="pub-when" data-until="2027-01-17T00:00:00+01:00">, bokas efter 16 januari</span></span></span></label>
       </div>
     </div>
 
@@ -606,7 +606,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px
         <div class="order-row"><span>Leveranstid</span><strong>Förhandsvisning inom 48 h från komplett underlag · Filer efter betalning</strong></div>
         <div class="order-row"><span>Betalningsvillkor</span><strong>Faktura 14 dagar</strong></div>
         <div class="order-row"><span>Överlämning</span><strong>.zip-filer levereras efter full betalning</strong></div>
-        <div class="order-row" id="pub-row" style="display:none"><span>Publiceringshjälp</span><strong>+500 kr — uppladdning på ditt webbhotell</strong></div>
+        <div class="order-row" id="pub-row" style="display:none"><span>Publiceringshjälp</span><strong>+500 kr — uppladdning på ditt webbhotell<span class="pub-when" data-until="2027-01-17T00:00:00+01:00">, bokas efter 16 januari</span></strong></div>
         <div class="order-row"><span>Moms</span><strong>Ingen moms tillkommer</strong></div>
         <div class="order-total"><span>Totalt</span><span id="legal-price">3 000 kr</span></div>
       </div>
@@ -1319,6 +1319,17 @@ function applyTrade() {
 // ══════════════════════════════════════════
 // TOTAL PRICE (paket + publicering)
 // ══════════════════════════════════════════
+// EW-UPLOAD-HELP-DATE (Oliver 2027-01-02, card answer 3A): upload help is booked after 16 January
+// (exams). The note hides itself from its data-until time; a queued task removes it afterwards.
+function hideExpiredPubWhen(now) {
+  const t = (now || new Date()).getTime();
+  document.querySelectorAll('.pub-when[data-until]').forEach(el => {
+    const until = Date.parse(el.getAttribute('data-until'));
+    if (!isNaN(until) && t >= until) el.remove();
+  });
+}
+hideExpiredPubWhen();
+
 function updateTotalPrice() {
   const isPremium = document.querySelector('input[name="paket"]:checked')?.value.includes('5 000');
   const isPub     = document.querySelector('input[name="publicering"]:checked')?.value === 'ja';
